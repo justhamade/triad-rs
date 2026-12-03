@@ -2817,6 +2817,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "tasks"
+version = "0.0.1"
+dependencies = [
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "triad-core",
+]
+
+[[package]]
+name = "tasks-server"
+version = "0.0.1"
+dependencies = [
+ "axum",
+ "tasks",
+ "tokio",
+ "triad-http",
+ "triad-runtime",
+]
+
+[[package]]
+name = "tasks-triad"
+version = "0.0.1"
+dependencies = [
+ "tasks",
+ "triad-cli",
+]
+
+[[package]]
 name = "thiserror"
 version = "2.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
