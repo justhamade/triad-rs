@@ -5,9 +5,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -rf crates/cargo-triad/templates/skills
+count=0
 for dir in plugin/skills/*/; do
   name="$(basename "$dir")"
+  count=$((count + 1))
   mkdir -p "crates/cargo-triad/templates/skills/$name"
   cp "$dir/SKILL.md" "crates/cargo-triad/templates/skills/$name/SKILL.md"
 done
-echo "synced $(ls plugin/skills | wc -l) skills; update SKILLS in crates/cargo-triad/src/scaffold.rs if the list changed"
+echo "synced $count skills; update SKILLS in crates/cargo-triad/src/scaffold.rs if the list changed"
