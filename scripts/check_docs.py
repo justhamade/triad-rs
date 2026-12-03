@@ -5,14 +5,20 @@
 2. Every ```console block in CONSOLE_DOCS whose first line starts with `$ ` is re-run and its
    output must match exactly (so documented CLI output stays real). A non-zero exit status
    must be shown as a final `[exit N]` line.
+   `cargo triad ...` commands run the freshly built `cargo-triad` from this checkout. A line
+   `<!-- check-cwd: PATH -->` right before a block sets the working directory (relative to the
+   repo root); `@my-app` means a project scaffolded by `cargo triad new my-app` (path source).
 3. Plugin manifests parse; every skill/command has frontmatter and is listed in docs/skills.md.
 
 Usage: scripts/check_docs.py [--update-cli]   (--update-cli rewrites the console blocks)
 """
 import pathlib
 import re
+import os
+import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKIP_DIRS = {"target", ".git", ".terraform", "research", "node_modules"}
@@ -74,6 +80,32 @@ def check_links():
     return errors
 
 
+_CARGO_TRIAD = {}
+_SCAFFOLD = {}
+CWD_DIRECTIVE = re.compile(r"<!-- check-cwd: (\S+) -->\n$")
+# `cargo triad` is run as the cargo-triad built from this checkout, never an installed one.
+SHIM = 'cargo() { if [ "${1:-}" = triad ]; then shift; "$CARGO_TRIAD" triad "$@"; else command cargo "$@"; fi; }; '
+
+
+def cargo_triad():
+    if "bin" not in _CARGO_TRIAD:
+        subprocess.run(["cargo", "build", "-q", "-p", "cargo-triad"], cwd=ROOT, check=True)
+        target = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
+        _CARGO_TRIAD["bin"] = str(target / "debug" / "cargo-triad")
+    return _CARGO_TRIAD["bin"]
+
+
+def scaffold_my_app():
+    """A fresh `cargo triad new my-app`, created once per run in a temp dir outside the repo."""
+    if "dir" not in _SCAFFOLD:
+        tmp = tempfile.mkdtemp(prefix="triad-docs-")
+        subprocess.run([cargo_triad(), "triad", "new", "my-app", "--path-to-triad", str(ROOT)],
+                       cwd=tmp, check=True, capture_output=True)
+        _SCAFFOLD["tmp"] = tmp
+        _SCAFFOLD["dir"] = pathlib.Path(tmp) / "my-app"
+    return _SCAFFOLD["dir"]
+
+
 def check_console(rel, update):
     path = ROOT / rel
     text = path.read_text()
@@ -85,7 +117,15 @@ def check_console(rel, update):
         if not first.startswith("$ "):
             continue
         command = first[2:]
-        run = subprocess.run(["bash", "-c", "{ " + command + "; } 2>&1"], cwd=ROOT, capture_output=True, text=True)
+        cwd = ROOT
+        directive = CWD_DIRECTIVE.search(text[:block.start()])
+        if directive:
+            cwd = scaffold_my_app() if directive.group(1) == "@my-app" else ROOT / directive.group(1)
+        env = dict(os.environ)
+        if "cargo triad" in command:
+            env["CARGO_TRIAD"] = cargo_triad()
+        run = subprocess.run(["bash", "-c", SHIM + "{ " + command + "; } 2>&1"], cwd=cwd, env=env,
+                             capture_output=True, text=True)
         actual = f"$ {command}\n{run.stdout}"
         if not actual.endswith("\n"):
             actual += "\n"
@@ -150,7 +190,11 @@ def check_plugin():
 
 def main():
     update = "--update-cli" in sys.argv
-    errors = check_links() + check_cli(update) + check_plugin()
+    try:
+        errors = check_links() + check_cli(update) + check_plugin()
+    finally:
+        if "tmp" in _SCAFFOLD:
+            shutil.rmtree(_SCAFFOLD["tmp"], ignore_errors=True)
     for e in errors:
         print(e, file=sys.stderr)
     if errors:

@@ -32,7 +32,7 @@ Aggregate + Spec + app()  ──▶  Runtime + Store + triad-http  ──▶  ba
 
 ## Golden rules
 
-1. **Orient before you edit.** Read `app()` in `examples/<app>/src/lib.rs`, then run `cargo run -q -p <app>-triad -- describe --json --no-schemas` and `query uncovered_commands`.
+1. **Orient before you edit.** Read `app()` in `examples/<app>/src/lib.rs`, then run `cargo triad describe --json --no-schemas` and `query uncovered_commands`.
 2. **Domain crates are pure and synchronous.** They may not use tokio, axum, sqlx and the like; `scripts/check.sh` enforces this. Async code goes in crates marked `[package.metadata.triad] role = "adapter"`.
 3. **Every command** is declared (`emits`, `errors`) and has scenarios. **Every declared error and event** is exercised (strict).
 4. **Enums use serde's default external tagging.** The variant name is the wire name.

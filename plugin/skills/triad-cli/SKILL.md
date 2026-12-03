@@ -1,6 +1,6 @@
 ---
 name: triad-cli
-description: Use when running or interpreting the per-app triad-rs CLI (`cargo run -q -p <app>-triad -- describe|check|query|help`), its flags (--json, --strict, --all-results, --aggregate, --no-schemas, --no-locations), exit codes, or the JSON it prints; also for scripts/check.sh and scripts/check-docs.sh.
+description: Use when running or interpreting the per-app triad-rs CLI (`cargo triad describe|check|query|help`), its flags (--json, --strict, --all-results, --aggregate, --no-schemas, --no-locations), exit codes, or the JSON it prints; also for scripts/check.sh and scripts/check-docs.sh.
 ---
 
 # The `<app>-triad` CLI
@@ -8,7 +8,7 @@ description: Use when running or interpreting the per-app triad-rs CLI (`cargo r
 Each app has its own tiny binary crate (`bank-triad`, `ledger-triad`, `tasks-triad`), whose `main` calls `triad_cli::run(app(), args)`. Run it with cargo. There is **no** global `triad` or `cargo triad` command.
 
 ```sh
-cargo run -q -p bank-triad -- help
+cargo triad help
 ```
 
 | Command | Output | Exit |

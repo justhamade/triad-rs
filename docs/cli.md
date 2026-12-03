@@ -1,6 +1,22 @@
 # CLI reference
 
-**Works today.** Every app gets its own small `triad` binary in a crate next to the domain crate: `bank-triad`, `ledger-triad`, `tasks-triad`. It is two lines of code:
+**Works today.** Install once, then use it in any project:
+
+```sh
+cargo install --git https://github.com/justhamade/triad-rs cargo-triad     # see the quickstart for private-repo auth
+cargo triad new my-app                                                  # a standalone project
+cd my-app && cargo triad check
+```
+
+`cargo triad` is a Cargo [external subcommand](https://doc.rust-lang.org/cargo/reference/external-tools.html#custom-subcommands) (the `cargo-triad` binary). It does three things:
+
+| Command | What it does |
+|---|---|
+| `cargo triad new NAME [source options]` | scaffold a standalone project with a sample aggregate, six scenarios, the model binary, `AGENTS.md`, `CLAUDE.md` and the agent skills |
+| `cargo triad doctor [--build]` | check the toolchain and the project wiring (exit 1 on a failure) |
+| `cargo triad [-p PKG] describe\|check\|query ...` | build and run the project's model binary and pass its exit code through |
+
+The model binary is the app's own tiny `triad` binary. It is the thing that knows your model, and it is two lines of code:
 
 ```rust
 fn main() -> std::process::ExitCode {
@@ -8,13 +24,28 @@ fn main() -> std::process::ExitCode {
 }
 ```
 
-Run it through cargo. There is no global `triad` or `cargo triad` command yet (**planned**, M1c):
+`cargo triad` finds it in this order: `[package.metadata.triad] bin = "..."` in the manifest, then a bin named `triad`, then the only bin of a package named `*-triad` that depends on `triad-cli`. In a workspace with several apps (this repository's `examples/`), choose one with `-p`: `cargo triad -p bank-triad check`. `--manifest-path PATH` also works. Without `cargo-triad` installed you can still run the binary directly: `cargo run -q -p bank-triad -- check`.
 
-```sh
-cargo run -q -p bank-triad -- <command>
+The output blocks on this page are **checked in CI**. `scripts/check-docs.sh` re-runs each `$ ` command (with the `cargo-triad` built from the checkout) and fails if the output differs. To refresh them after a model change, run `python3 scripts/check_docs.py --update-cli` and review the diff.
+
+## `cargo triad new`
+
+```console
+$ cargo triad new --help
+cargo triad new: create a standalone triad-rs project
+
+USAGE
+  cargo triad new <name> [source options]
+
+NAME is a lowercase Rust package name (letters, digits, `-` or `_`, starting with a letter).
+It is created as ./<name>; an existing directory is never overwritten.
+
+Source options: where the new project gets `triad-core` and `triad-cli`:
+  --git URL                  default: https://github.com/justhamade/triad-rs
+  --branch B | --tag T | --rev SHA
+                             pin the git dependency (default: the repository's default branch)
+  --version VERSION          crates.io version, once the crates are published (planned: not yet)
 ```
-
-The output blocks on this page are **checked in CI**. `scripts/check-docs.sh` re-runs each `$ ` command and fails if the output differs. To refresh them after a model change, run `python3 scripts/check_docs.py --update-cli` and review the diff.
 
 ## Exit codes
 
@@ -29,20 +60,29 @@ Arguments are parsed **strictly**. Unknown flags, missing values and extra argum
 ## `help`
 
 ```console
-$ cargo run -q -p bank-triad -- help
-triad <command>
+$ cargo triad --help
+cargo triad: scaffold a triad-rs project and run its model gate
 
-  describe [--json] [--aggregate NAME] [--no-schemas] [--no-locations]
-                                   print the model catalog (schemas dominate its size;
-                                   --no-locations gives the committable form)
-  check [--json] [--strict] [--all-results]
-                                   run scenarios + coverage gate (exit 1 on failure);
-                                   --json lists only failing scenarios unless --all-results
-  query list_aggregates            compact aggregate list (JSON)
-  query scenarios_for AGG.COMMAND  scenarios exercising a command (JSON)
-  query uncovered_commands         commands with no scenario (JSON)
+USAGE
+  cargo triad new <name> [source options]   create ./<name> (a standalone project)
+  cargo triad doctor [--build]              check the toolchain and the project wiring
+  cargo triad [-p PKG] <command> [args]     run the project's model binary, for example:
+      cargo triad describe [--json] [--aggregate NAME] [--no-schemas]
+      cargo triad check [--json] [--strict]
+      cargo triad query uncovered_commands | scenarios_for AGG.COMMAND | list_aggregates
+  cargo triad --version
 
+`new` source options (where the generated project gets triad-core and triad-cli):
+  --git URL              default: https://github.com/justhamade/triad-rs
+  --branch B | --tag T | --rev SHA   pin the git dependency
+  --version VERSION      crates.io version (only after the crates are published)
+
+Exit codes: 0 ok, 1 the gate failed, 2 usage or setup error, 101 the project did not compile.
+The model binary is `[package.metadata.triad] bin = ".."`, else a bin named `triad`, else the
+only bin of a package named `*-triad`. In a workspace with several, pick one with `-p PKG`.
 ```
+
+The model binary's own usage text (printed on a usage error) lists `describe`, `check` and `query` with all flags; the sections below cover them.
 
 ## `describe`: the model
 
@@ -53,7 +93,7 @@ describe [--json] [--aggregate NAME] [--no-schemas] [--no-locations]
 The human summary:
 
 ```console
-$ cargo run -q -p bank-triad -- describe
+$ cargo triad -p bank-triad describe
 bank (fnv1a64:884fa0dd74f57143)
 - Account [event_sourced]: A customer's bank account. The balance may go negative down to the overdraft limit.
     commands: Open, Deposit, Withdraw
@@ -67,7 +107,7 @@ scenario coverage: 3/3
 - `--no-locations` drops `registered_at` and scenario `source` paths. This is the form committed as `triad.model.json`.
 
 ```console
-$ cargo run -q -p bank-triad -- describe --json --no-schemas --aggregate Account | head -20
+$ cargo triad -p bank-triad describe --json --no-schemas --aggregate Account | head -20
 {
   "catalog_version": 1,
   "generator": "triad-rs 0.0.1",
@@ -93,7 +133,7 @@ $ cargo run -q -p bank-triad -- describe --json --no-schemas --aggregate Account
 Names are case-sensitive. A wrong name lists the valid ones:
 
 ```console
-$ cargo run -q -p bank-triad -- describe --aggregate Acount; echo "exit $?"
+$ cargo triad -p bank-triad describe --aggregate Acount; echo "exit $?"
 error: unknown aggregate `Acount`; known aggregates: Account
 
 triad <command>
@@ -118,7 +158,7 @@ check [--json] [--strict] [--all-results]
 ```
 
 ```console
-$ cargo run -q -p bank-triad -- check --strict
+$ cargo triad -p bank-triad check --strict
 12 scenarios, 0 failed, PASS
 ```
 
@@ -129,7 +169,7 @@ Modes:
 - **`--json`**: a report with `passed`, `violations` (each with `kind`, `severity`, `aggregate`, `command`, `scenario`, `source`, `message` and, when there is one, a `stub`) and `measured` coverage. By default it lists only **failing** scenario results; add `--all-results` to get every one.
 
 ```console
-$ cargo run -q -p bank-triad -- check --json | head -12
+$ cargo triad -p bank-triad check --json | head -12
 {
   "model_hash": "fnv1a64:884fa0dd74f57143",
   "passed": true,
@@ -188,7 +228,7 @@ The violation `kind`s are a closed, published set, all snake_case:
 ## `query`: small answers for agents
 
 ```console
-$ cargo run -q -p bank-triad -- query list_aggregates
+$ cargo triad -p bank-triad query list_aggregates
 [
   {
     "name": "Account",
@@ -209,14 +249,14 @@ $ cargo run -q -p bank-triad -- query list_aggregates
 ```
 
 ```console
-$ cargo run -q -p bank-triad -- query uncovered_commands
+$ cargo triad -p bank-triad query uncovered_commands
 []
 ```
 
 `scenarios_for AGG.COMMAND` returns every scenario that runs the command. Each one includes `given`, each step's `when` and `ctx`, and the expected outcomes. That is enough to imitate the style when you add one:
 
 ```console
-$ cargo run -q -p bank-triad -- query scenarios_for Account.Open | head -30
+$ cargo triad -p bank-triad query scenarios_for Account.Open | head -30
 [
   {
     "name": "Open a new account",
@@ -250,7 +290,7 @@ $ cargo run -q -p bank-triad -- query scenarios_for Account.Open | head -30
 ```
 
 ```console
-$ cargo run -q -p bank-triad -- query scenarios_for Account.deposit; echo "exit $?"
+$ cargo triad -p bank-triad query scenarios_for Account.deposit; echo "exit $?"
 error: unknown command `deposit` on `Account` (known: Open, Deposit, Withdraw; names are case-sensitive)
 
 triad <command>

@@ -10,7 +10,7 @@ Change requested: $ARGUMENTS
 
 1. Orient yourself:
    - read `app()`;
-   - run `cargo run -q -p <app>-triad -- describe --json --no-schemas`;
+   - run `cargo triad describe --json --no-schemas`;
    - for an existing aggregate, run `query scenarios_for <Agg>.<Cmd>` on one command to learn the local style.
 2. **New command:**
    - add the command variant, plus any new event variants and error variants (with `code()` arms);

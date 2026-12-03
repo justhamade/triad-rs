@@ -10,12 +10,12 @@ Everything here **works today** unless it is marked planned. If a command on thi
 2. The model, without reading every file:
 
    ```sh
-   cargo run -q -p bank-triad -- describe --json --no-schemas          # ~14 KB, whole app
-   cargo run -q -p bank-triad -- describe --json --aggregate Account   # one aggregate with JSON Schemas
+   cargo triad -p bank-triad describe --json --no-schemas          # ~14 KB, whole app
+   cargo triad -p bank-triad describe --json --aggregate Account   # one aggregate with JSON Schemas
    ```
 
-3. Your to-do list: `cargo run -q -p bank-triad -- query uncovered_commands`. If it returns `[]`, every command has a scenario.
-4. The existing style for a command: `cargo run -q -p bank-triad -- query scenarios_for Account.Withdraw`.
+3. Your to-do list: `cargo triad -p bank-triad query uncovered_commands`. If it returns `[]`, every command has a scenario.
+4. The existing style for a command: `cargo triad -p bank-triad query scenarios_for Account.Withdraw`.
 
 Use the CLI rather than grep to answer questions about the model. It is cheaper in tokens and it is authoritative.
 

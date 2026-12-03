@@ -281,3 +281,44 @@ fn bundled_skills_match_the_plugin_skills() {
         );
     }
 }
+
+/// The quickstart (docs/quickstart.md, section 4) adds a `Reopen` command to the scaffolded
+/// project. This replays that exact edit with the two files the docs were written from, so the
+/// documented gate output (fail before the scenarios, pass after) stays true.
+#[test]
+fn the_quickstart_reopen_walkthrough_behaves_as_documented() {
+    if !in_checkout() {
+        return;
+    }
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let dir = fresh_dir("quickstart");
+    let project = scaffold(&dir, "my-app");
+    let lib = project.join("src/lib.rs");
+
+    std::fs::copy(fixtures.join("reopen_without_scenarios.rs"), &lib).unwrap();
+    let (code, stdout, _) = triad(&project, &["check"]);
+    assert_eq!(code, 1, "{stdout}");
+    assert!(
+        stdout.contains("error command_without_scenario: command `Task.Reopen` has no scenario")
+    );
+    assert!(stdout.contains("warning event_never_emitted: event `Reopened` is declared"));
+    assert!(
+        stdout.ends_with("6 scenarios, 0 failed, FAIL\n"),
+        "{stdout}"
+    );
+
+    std::fs::copy(fixtures.join("reopen_with_scenarios.rs"), &lib).unwrap();
+    let (code, stdout, _) = triad(&project, &["check", "--strict"]);
+    assert_eq!(code, 0, "{stdout}");
+    assert_eq!(stdout, "9 scenarios, 0 failed, PASS\n");
+    let (_, stdout, _) = triad(&project, &["describe"]);
+    assert_eq!(
+        stdout,
+        "my-app (fnv1a64:4ac2cab8951f82c4)\n\
+         - Task [state_stored]: A to-do task that can be completed.\n    \
+         commands: Create, Complete, Reopen\n    \
+         events:   Created, Completed, Reopened\n\
+         scenario coverage: 3/3\n"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

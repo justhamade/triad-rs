@@ -8,7 +8,7 @@ Scope (an app name, or empty for all): $ARGUMENTS
 
 ## Steps
 
-1. For each app in scope (`bank`, `ledger`, `tasks`, or the one named), run `cargo run -q -p <app>-triad -- check --json --strict`.
+1. For each app in scope (`bank`, `ledger`, `tasks`, or the one named), run `cargo triad check --json --strict`.
 2. Group `violations[]` by `kind` and fix them:
    - `command_without_scenario`, `todo_scenario_name`, `*_never_exercised`, `*_never_emitted` → add or rename scenarios;
    - `command_not_declared`, `event_not_declared`, `declared_without_variant`, `dangling_reference`, `error_declaration_mismatch` → fix `declaration()` (stubs are attached);

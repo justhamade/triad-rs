@@ -5,7 +5,7 @@
 > on 2026-12-03 (see [Verified](#verified)).
 
 Until the crates are published, install and depend on triad-rs from git (see the
-[quickstart](quickstart.md#install)). After publishing, `cargo install cargo-triad` and
+[quickstart](quickstart.md#1-install)). After publishing, `cargo install cargo-triad` and
 `cargo add` work without a git URL.
 
 ## Blockers that need a decision first

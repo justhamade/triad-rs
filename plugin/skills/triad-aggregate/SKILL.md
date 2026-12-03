@@ -106,7 +106,7 @@ Also add `impl Spec for Task` (see `triad-scenarios`).
 ## After editing
 
 ```sh
-cargo run -q -p <app>-triad -- check --json --strict   # read violations[].kind / stub
+cargo triad check --json --strict   # read violations[].kind / stub
 TRIAD_UPDATE=1 cargo test -q -p <app> --test snapshot   # if the model changed on purpose
 scripts/check.sh                                        # must print ALL CHECKS PASSED, exit 0
 ```

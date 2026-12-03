@@ -189,6 +189,23 @@ pub fn write_project(dir: &Path, name: &str, source: &Source) -> Result<Vec<Path
     Ok(written)
 }
 
+/// Usage text for `cargo triad new --help`.
+pub const NEW_HELP: &str = "\
+cargo triad new: create a standalone triad-rs project
+
+USAGE
+  cargo triad new <name> [source options]
+
+NAME is a lowercase Rust package name (letters, digits, `-` or `_`, starting with a letter).
+It is created as ./<name>; an existing directory is never overwritten.
+
+Source options: where the new project gets `triad-core` and `triad-cli`:
+  --git URL                  default: https://github.com/justhamade/triad-rs
+  --branch B | --tag T | --rev SHA
+                             pin the git dependency (default: the repository's default branch)
+  --version VERSION          crates.io version, once the crates are published (planned: not yet)
+";
+
 /// `cargo triad new <name> [options]`.
 ///
 /// # Errors
@@ -199,6 +216,10 @@ pub fn run(args: &[String]) -> Result<u8, String> {
     let mut pin: Option<(String, String)> = None;
     let mut path = std::env::var_os("TRIAD_RS_PATH").map(PathBuf::from);
     let mut version: Option<String> = None;
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{NEW_HELP}");
+        return Ok(0);
+    }
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let mut value = |flag: &str| -> Result<String, String> {

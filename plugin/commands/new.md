@@ -18,7 +18,7 @@ Create a new triad-rs app for: $ARGUMENTS
 4. Create `examples/<app>-triad/` (`Cargo.toml` plus `src/main.rs` calling `triad_cli::run(<app>::app(), std::env::args().skip(1))`).
 5. Add both crates to `members` in the root `Cargo.toml`.
 6. Add `examples/<app>/tests/spec.rs` (`triad_core::assert_passes(&<app>::app())`) and `tests/snapshot.rs`, copied from `examples/tasks/tests/snapshot.rs` with the names changed.
-7. Run `cargo run -q -p <app>-triad -- check --json --strict` and fix every violation; the stubs tell you what is missing.
+7. Run `cargo triad check --json --strict` and fix every violation; the stubs tell you what is missing.
 8. Run `TRIAD_UPDATE=1 cargo test -q -p <app> --test snapshot`.
 9. Run `scripts/check.sh` and confirm that it exits 0 with `ALL CHECKS PASSED`.
 

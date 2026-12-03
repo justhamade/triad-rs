@@ -12,11 +12,11 @@ Run these before you say you are done (one command: `scripts/check.sh`):
 
 Ask the model, don't grep for it (the per-app binary lives in its own crate):
 
-    cargo run -q -p bank-triad -- describe --json --no-schemas      # whole model, small
-    cargo run -q -p bank-triad -- describe --json --aggregate Account
-    cargo run -q -p bank-triad -- query uncovered_commands           # your to-do list
-    cargo run -q -p bank-triad -- query scenarios_for Account.Withdraw
-    cargo run -q -p bank-triad -- check --json --strict
+    cargo triad -p bank-triad describe --json --no-schemas      # whole model, small
+    cargo triad -p bank-triad describe --json --aggregate Account
+    cargo triad -p bank-triad query uncovered_commands           # your to-do list
+    cargo triad -p bank-triad query scenarios_for Account.Withdraw
+    cargo triad -p bank-triad check --json --strict
 
 Rules (the gate enforces most of them):
 

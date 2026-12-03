@@ -331,7 +331,7 @@ workspace = true
 Then create `examples/tasks-triad/src/main.rs`:
 
 ```rust
-//! `cargo run -q -p tasks-triad -- check`
+//! `cargo triad -p tasks-triad check`
 fn main() -> std::process::ExitCode {
     triad_cli::run(tasks::app(), std::env::args().skip(1))
 }
@@ -340,7 +340,7 @@ fn main() -> std::process::ExitCode {
 Add `"examples/tasks-triad"` to the workspace members and run the gate:
 
 ```sh
-cargo run -q -p tasks-triad -- check
+cargo triad -p tasks-triad check
 ```
 
 ```text
@@ -495,7 +495,7 @@ impl Spec for Task {
 - A small helper (`created`) keeps the scenarios readable. If a helper builds whole scenarios, mark it `#[track_caller]` so failures point at the call site.
 
 ```console
-$ cargo run -q -p tasks-triad -- check --strict
+$ cargo triad -p tasks-triad check --strict
 9 scenarios, 0 failed, PASS
 ```
 
@@ -523,7 +523,7 @@ Never edit `triad.model.json` by hand. Regenerate it, then review the diff.
 Look at what you built:
 
 ```console
-$ cargo run -q -p tasks-triad -- describe
+$ cargo triad -p tasks-triad describe
 tasks (fnv1a64:72db1447cea32d68)
 - Task [state_stored]: A to-do task that can be completed and reopened.
     commands: Create, Complete, Reopen
