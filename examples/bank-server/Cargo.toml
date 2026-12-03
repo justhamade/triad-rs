@@ -5,7 +5,7 @@ version.workspace = true
 edition.workspace = true
 rust-version = "1.88" # the AWS SDK needs 1.88; the rest of the workspace stays on 1.85
 license.workspace = true
-publish.workspace = true
+publish = false
 
 [package.metadata.triad]
 role = "adapter"

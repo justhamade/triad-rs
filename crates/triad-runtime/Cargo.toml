@@ -5,7 +5,11 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-publish.workspace = true
+repository.workspace = true
+authors.workspace = true
+readme = "README.md"
+keywords = ["triad","ddd","event-sourcing","outbox","async"]
+categories = ["asynchronous", "development-tools"]
 
 [package.metadata.triad]
 # Adapter crates may use async/IO; the dependency denylist in scripts/check.sh skips them.

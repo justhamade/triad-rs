@@ -5,14 +5,18 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-publish.workspace = true
+repository.workspace = true
+authors.workspace = true
+readme = "README.md"
+keywords = ["triad","axum","http","ddd","problem-json"]
+categories = ["web-programming", "asynchronous"]
 
 [package.metadata.triad]
 role = "adapter"
 
 [dependencies]
 triad-core.workspace = true
-triad-runtime = { path = "../triad-runtime" }
+triad-runtime.workspace = true
 axum = { version = "0.8", default-features = false, features = ["json", "tokio", "http1", "query"] }
 serde.workspace = true
 serde_json.workspace = true

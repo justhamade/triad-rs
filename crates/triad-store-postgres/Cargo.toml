@@ -5,13 +5,17 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-publish.workspace = true
+repository.workspace = true
+authors.workspace = true
+readme = "README.md"
+keywords = ["triad","postgres","sqlx","event-sourcing","outbox"]
+categories = ["database", "asynchronous"]
 
 [package.metadata.triad]
 role = "adapter"
 
 [dependencies]
-triad-runtime = { path = "../triad-runtime" }
+triad-runtime.workspace = true
 serde_json.workspace = true
 sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-webpki", "migrate", "json", "macros"] }
 

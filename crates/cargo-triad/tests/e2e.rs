@@ -12,7 +12,13 @@ fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
-        .unwrap()
+        .unwrap_or_default()
+}
+
+/// These tests need a triad-rs checkout (path-dependency mode). A crate unpacked from the
+/// registry has none, so they skip there.
+fn in_checkout() -> bool {
+    repo_root().join("crates/triad-core/Cargo.toml").exists()
 }
 
 fn tool() -> Command {
@@ -69,6 +75,9 @@ fn triad(project: &Path, args: &[&str]) -> (i32, String, String) {
 
 #[test]
 fn a_new_project_builds_passes_the_gate_and_reports_failures() {
+    if !in_checkout() {
+        return;
+    }
     let parent = fresh_dir("e2e");
     let project = scaffold(&parent, "my-app");
     for file in [
@@ -177,6 +186,9 @@ fn helpful_errors_outside_a_project_and_without_a_model_binary() {
 
 #[test]
 fn new_rejects_bad_names_and_existing_directories() {
+    if !in_checkout() {
+        return;
+    }
     let parent = fresh_dir("names");
     for (args, needle) in [
         (vec!["new", "bad name"], "not allowed"),
@@ -225,6 +237,9 @@ fn the_default_source_is_a_git_dependency() {
 
 #[test]
 fn in_the_triad_rs_workspace_the_package_flag_picks_an_example() {
+    if !in_checkout() {
+        return;
+    }
     let root = repo_root();
     let (code, _, stderr) = triad(&root, &["check"]);
     assert_eq!(code, 2, "{stderr}");
