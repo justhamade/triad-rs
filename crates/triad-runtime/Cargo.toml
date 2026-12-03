@@ -1,0 +1,26 @@
+[package]
+name = "triad-runtime"
+description = "Async execution of triad aggregates against a pluggable store (in-memory included)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.triad]
+# Adapter crates may use async/IO; the dependency denylist in scripts/check.sh skips them.
+role = "adapter"
+
+[dependencies]
+triad-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+bank = { path = "../../examples/bank" }
+ledger = { path = "../../examples/ledger" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true
