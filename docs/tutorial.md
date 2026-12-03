@@ -7,7 +7,7 @@ You will build `Task`, a to-do item that can be created, completed and reopened.
 
 | Step | You get |
 |---|---|
-| 1 | A domain crate wired into the workspace |
+| 1 | A project (standalone with `cargo triad new`, or a crate in the clone) |
 | 2 | State, commands and events |
 | 3 | Errors with stable codes |
 | 4 | `decide`, `evolve`, the declaration and an invariant |
@@ -18,17 +18,25 @@ You will build `Task`, a to-do item that can be created, completed and reopened.
 | 9 | An HTTP service |
 | 10 | Postgres persistence |
 
-> Working **outside** this repository? Depend on the core by git:
+> **Where do you build it?** Two ways, and the model code is identical in both:
 >
-> ```toml
-> triad-core = { git = "https://github.com/justhamade/triad-rs", branch = "main" }
-> ```
+> - **A. Standalone (recommended, works today).** Install the tooling ([quickstart](quickstart.md#1-install)) and run `cargo triad new tasks`. You depend on `triad-core` and `triad-cli` from git like any other crate. Commands in this tutorial are written `cargo triad -p tasks-triad ...`; in a standalone project drop the `-p tasks-triad` part (`cargo triad check --strict`). Steps 9 and 10 use the HTTP and Postgres adapters and are written against the workspace; read them as the shape of the code (the scaffold has no server template yet, **planned**).
+> - **B. In a clone of this repository.** What CI checks. The output blocks below are re-run from the clone by `scripts/check-docs.sh`. See [CONTRIBUTING.md](../CONTRIBUTING.md).
 >
-> The repo is private, so cargo needs your git credentials. Set `CARGO_NET_GIT_FETCH_WITH_CLI=true` to make it use the `git` CLI. A standalone crate built this way passed the same spec test. Nothing is published to crates.io yet.
+> Checked on 2026-12-03: the finished `examples/tasks/src/lib.rs` dropped into a fresh `cargo triad new tasks` passes `cargo triad check --strict` with 9 scenarios, so Steps 2 to 8 work in A unchanged. The repository is private, so Cargo needs your Git credentials (`gh auth setup-git`, or `CARGO_NET_GIT_FETCH_WITH_CLI=true`). Nothing is published to crates.io yet.
 
-## Step 1 — create the domain crate
+## Step 1 — create the project
 
-A **domain crate** holds only pure, synchronous code. The denylist in `scripts/check.sh` fails the build if it pulls in tokio, axum, sqlx and the like.
+**Option A, standalone:**
+
+```sh
+cargo triad new tasks
+cd tasks
+```
+
+The scaffold already has the `Cargo.toml` dependencies, `tests/spec.rs` (Step 8) and `src/bin/triad.rs` (Step 5), and a sample `Task` in `src/lib.rs`. Empty `src/lib.rs`: the steps below write the same aggregate yourself, one piece at a time. Skip the rest of this step and Step 5's second crate.
+
+**Option B, a crate in the clone.** A **domain crate** holds only pure, synchronous code. The denylist in `scripts/check.sh` fails the build if it pulls in tokio, axum, sqlx and the like.
 
 ```sh
 mkdir -p examples/tasks/src examples/tasks/tests
@@ -308,7 +316,9 @@ pub fn app() -> App {
 
 `Persistence::StateStored` stores the current row (and still writes events to the outbox). The bank example uses `EventSourced`. You can switch between them here without touching the domain code.
 
-The CLI is a tiny binary in its **own** crate, so the domain crate never depends on CLI code. Create `examples/tasks-triad/Cargo.toml`. The `*-triad` suffix exempts it from the denylist:
+**Option A (standalone):** the binary exists already as `src/bin/triad.rs` (the same two lines, calling `tasks::app()`), and `cargo triad` finds it. Write `.runner("cargo triad")` in `app()` and go straight to the gate (`cargo triad check`).
+
+**Option B (the clone):** the CLI is a tiny binary in its **own** crate, so the domain crate never depends on CLI code. Create `examples/tasks-triad/Cargo.toml`. The `*-triad` suffix exempts it from the denylist:
 
 ```toml
 [package]

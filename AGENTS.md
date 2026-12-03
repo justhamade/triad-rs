@@ -4,6 +4,13 @@ triad-rs: a Rust domain model (pure `decide`/`evolve` aggregates, declarations, 
 also the test suite, the coverage gate and a JSON catalog. Full guide: `docs/ai-agent-guide.md`.
 What exists vs what is planned: `docs/status.md` (do not call planned features).
 
+This file is for working **inside the triad-rs repository**. To build an app with triad-rs, do not
+clone it: `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` (private repo:
+`gh auth setup-git` first), then `cargo triad new my-app`; the generated project has its own
+`AGENTS.md`. Starting from a vague idea: `docs/discovery.md`. Moving an existing service over:
+`docs/migration.md`. Every `cargo triad` command below works from a clone too; with several apps
+choose one with `-p` (or run `cargo run -q -p bank-triad -- <command>` without installing).
+
 Run these before you say you are done (one command: `scripts/check.sh`):
 
     cargo fmt --all --check
@@ -52,6 +59,8 @@ Map of the repo:
 
     crates/triad-core            pure core: Aggregate, Spec, App, Catalog, check
     crates/triad-cli             per-app CLI library (describe / check / query)
+    crates/cargo-triad           the installable `cargo triad` tool: new, doctor, passthrough; templates are
+                                 synced from plugin/skills (scripts/sync-cargo-triad-templates.sh)
     crates/triad-runtime         async Runtime + Store port + MemoryStore          (adapter)
     crates/triad-store-postgres  PostgresStore, migrations, outbox                 (adapter)
     crates/triad-http            axum routes, problem+json                         (adapter)

@@ -1,5 +1,5 @@
 ---
-description: Scaffold a new triad-rs domain crate with its `*-triad` CLI binary and tests, inside this workspace, then run the gate.
+description: Create a new triad-rs project with `cargo triad new`, add the first aggregate and scenarios, and run the gate.
 ---
 
 Load the `using-triad` and `triad-aggregate` skills first.
@@ -8,18 +8,16 @@ Create a new triad-rs app for: $ARGUMENTS
 
 ## Steps
 
-1. Choose a crate name `<app>` (snake_case) and an aggregate name (PascalCase). Use `examples/tasks` as the template; `docs/tutorial.md` explains every part.
-2. Create `examples/<app>/Cargo.toml`. Copy `examples/tasks/Cargo.toml` and change the name and description. The dependencies are `triad-core`, `serde`, `schemars`, `thiserror` and `serde_json`, all `.workspace = true`. Do **not** add async or IO crates.
-3. Write `examples/<app>/src/lib.rs`:
+1. Check the tooling: `cargo triad --version`. If it is missing, install it with `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` (the repository is private: run `gh auth setup-git` or set `CARGO_NET_GIT_FETCH_WITH_CLI=true` first). Do not clone triad-rs to use it.
+2. Choose a package name `<app>` (lowercase, `-` or `_` allowed) and an aggregate name (PascalCase). If the idea is still vague, load `triad-discovery` and run `/triad-rs:discover` first.
+3. Run `cargo triad new <app>` and `cd <app>`. Then `cargo triad doctor` and `cargo triad check`: the sample `Task` aggregate must pass before you change anything. The project is standalone; it is not a member of any workspace.
+4. Replace the sample `Task` in `src/lib.rs` with the real aggregate, or keep it and add yours beside it:
    - state, command, event and error types;
    - `impl Aggregate`;
    - `impl Spec` with **at least** one happy-path scenario per command;
-   - `pub fn app()` with `.runner("cargo run -q -p <app>-triad --")` and the chosen `Persistence`.
-4. Create `examples/<app>-triad/` (`Cargo.toml` plus `src/main.rs` calling `triad_cli::run(<app>::app(), std::env::args().skip(1))`).
-5. Add both crates to `members` in the root `Cargo.toml`.
-6. Add `examples/<app>/tests/spec.rs` (`triad_core::assert_passes(&<app>::app())`) and `tests/snapshot.rs`, copied from `examples/tasks/tests/snapshot.rs` with the names changed.
-7. Run `cargo triad check --json --strict` and fix every violation; the stubs tell you what is missing.
-8. Run `TRIAD_UPDATE=1 cargo test -q -p <app> --test snapshot`.
-9. Run `scripts/check.sh` and confirm that it exits 0 with `ALL CHECKS PASSED`.
+   - `app()` registering it with the chosen `Persistence` (keep `.runner("cargo triad")`).
+5. Run `cargo triad check --json --strict` and fix every violation; the stubs tell you what is missing.
+6. Run `cargo test`: `tests/spec.rs` runs the same scenarios as a normal Rust test.
+7. Inside a clone of triad-rs itself (workspace members under `examples/`), use `examples/tasks` as the template and `-p <app>-triad` instead; finish with `scripts/check.sh`.
 
-Finish with a short summary: the aggregate, its commands, events and errors, the number of scenarios, and the output of `describe`.
+Finish with a short summary: the aggregate, its commands, events and errors, the number of scenarios, and the output of `cargo triad describe`.

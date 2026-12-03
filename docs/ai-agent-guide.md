@@ -4,6 +4,8 @@ This page is written for **coding agents** (Claude Code, Codex, Cursor and other
 
 Everything here **works today** unless it is marked planned. If a command on this page fails, report it instead of improvising around it.
 
+**Setup.** Do not clone triad-rs to use it. Install the tool once with `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` (private repo: `gh auth setup-git` or `CARGO_NET_GIT_FETCH_WITH_CLI=true` first), then `cargo triad new my-app`. `cargo triad doctor` checks the toolchain and the wiring. The commands below are shown for this repository's `bank` example; in a standalone project drop `-p bank-triad`. See the [quickstart](quickstart.md#1-install). Starting from a vague idea: [discovery.md](discovery.md). Bringing an existing service over: [migration.md](migration.md).
+
 ## 1. Orient yourself (read these first, in order)
 
 1. `examples/<app>/src/lib.rs`, the `app()` function. It is the whole registry: which aggregates exist and how each is persisted.
@@ -34,7 +36,7 @@ Use the CLI rather than grep to answer questions about the model. It is cheaper 
 edit enum / decide / evolve / declaration
         │
         ▼
-cargo run -q -p <app>-triad -- check --json --strict   ◀── repeat until exit 0
+cargo triad check --json --strict   ◀── repeat until exit 0   (-p <app>-triad in a workspace)
         │   (violations carry a `stub` to paste, with source lines)
         ▼
 TRIAD_UPDATE=1 cargo test -p <app> --test snapshot     (only if the model changed on purpose)
@@ -124,7 +126,7 @@ Fix the cause the message names. Do not weaken the expectation unless the behavi
 None of these exist yet:
 
 - `#[derive(Model)]`;
-- `triad test`, `triad dev`, `triad diff`, `cargo triad`;
+- `triad test`, `triad dev`, `triad diff`, and installing from crates.io (not published; install from git);
 - the `affected`, `path` and `explain_error` queries;
 - an MCP server;
 - property tests (`triad-test`) and simulation (`triad-sim`);

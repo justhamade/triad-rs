@@ -1,6 +1,6 @@
 ---
 name: using-triad
-description: Use whenever the user mentions triad-rs, triad-core, `decide`/`evolve` aggregates with `Spec` scenarios, `app()` registries, `*-triad` binaries (`describe`, `check`, `query`), `triad.model.json`, or asks to build a Rust backend where the domain model is the spec, the tests and the AI context. Entry point; points to the focused sub-skills.
+description: Use whenever the user mentions triad-rs, triad-core, `decide`/`evolve` aggregates with `Spec` scenarios, `app()` registries, `*-triad` binaries (`describe`, `check`, `query`), `triad.model.json`, or asks to build a Rust backend where the domain model is the spec, the tests and the AI context. Entry point; points to the focused sub-skills (including discovery and migration).
 ---
 
 # triad-rs
@@ -16,7 +16,7 @@ triad-rs turns that model into a test suite, a coverage gate and a JSON catalog 
 ```text
 domain crate (pure, sync)            adapters (async)                    tooling
 Aggregate + Spec + app()  ──▶  Runtime + Store + triad-http  ──▶  bank-server / tasks-server
-        │                                                          `<app>-triad` CLI: describe/check/query
+        │                                                          `cargo triad` (installed once): new/doctor/describe/check/query
         └── check (scenarios + gate) ──▶ cargo test, scripts/check.sh
 ```
 
@@ -29,10 +29,13 @@ Aggregate + Spec + app()  ──▶  Runtime + Store + triad-http  ──▶  ba
 | Use `describe` / `check` / `query`, exit codes, JSON | `triad-cli` |
 | HTTP, runtime, Postgres, outbox, Ministack, Docker, Terraform/AWS | `triad-infra` |
 | Which tests exist; property tests and simulation (planned) | `triad-testing-sim` |
+| Start from a vague idea: interview, event storming lite, glossary, first model | `triad-discovery` |
+| Move an existing service over, one bounded context at a time | `triad-migration` |
 
 ## Golden rules
 
-1. **Orient before you edit.** Read `app()` in `examples/<app>/src/lib.rs`, then run `cargo triad describe --json --no-schemas` and `query uncovered_commands`.
+0. **Install, don't clone.** The tooling is `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` (private repo: `gh auth setup-git` first); a new project is `cargo triad new <name>`. Cloning triad-rs is for contributors. `cargo triad doctor` checks the setup.
+1. **Orient before you edit.** Read `app()` in `src/lib.rs` (in this repository's examples: `examples/<app>/src/lib.rs`), then run `cargo triad describe --json --no-schemas` and `query uncovered_commands`.
 2. **Domain crates are pure and synchronous.** They may not use tokio, axum, sqlx and the like; `scripts/check.sh` enforces this. Async code goes in crates marked `[package.metadata.triad] role = "adapter"`.
 3. **Every command** is declared (`emits`, `errors`) and has scenarios. **Every declared error and event** is exercised (strict).
 4. **Enums use serde's default external tagging.** The variant name is the wire name.
@@ -59,7 +62,7 @@ impl Aggregate for Task {
 impl Spec for Task { fn scenarios() -> Vec<Scenario<Self>> { vec![/* … */] } }
 
 pub fn app() -> App {
-    App::new("tasks").runner("cargo run -q -p tasks-triad --")
+    App::new("tasks").runner("cargo triad")
         .aggregate::<Task>(Persistence::StateStored)
 }
 ```
@@ -69,7 +72,7 @@ The full, compiling version is in `examples/tasks/src/lib.rs`, and `docs/tutoria
 ## Not built yet: do not call or import
 
 - `#[derive(Model)]`;
-- `triad test`, `triad dev`, `triad diff`, `cargo triad`;
+- `triad test`, `triad dev`, `triad diff`, and `cargo install cargo-triad` from crates.io (not published yet; install from git);
 - the `affected`, `path` and `explain_error` queries;
 - MCP;
 - `triad-test` (property tests) and `triad-sim`;

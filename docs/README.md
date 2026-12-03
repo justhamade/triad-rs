@@ -6,19 +6,23 @@ Each page marks every feature as **works today**, **written, not yet run**, or *
 
 | Page | For | Time |
 |---|---|---|
-| [quickstart.md](quickstart.md) | Run the gate, query the model and call a live service | 10 min |
+| [quickstart.md](quickstart.md) | Install `cargo-triad`, create a project, run the gate, add a command | 10 min |
 | [tutorial.md](tutorial.md) | Build a `Task` aggregate from an empty crate to HTTP + Postgres | 45 min |
+| [discovery.md](discovery.md) | From a vague idea to a first model: event storming lite, glossary, aggregates, first scenarios | 30 min |
+| [migration.md](migration.md) | Bring an existing service over one bounded context at a time | 20 min |
 | [concepts.md](concepts.md) | What aggregates, declarations, scenarios, the gate, the catalog and the runtime are | 15 min |
 
 ## Reference
 
 | Page | Covers |
 |---|---|
-| [cli.md](cli.md) | `describe`, `check`, `query`; exit codes; violation kinds. The output shown is CI-checked |
+| [cli.md](cli.md) | `cargo triad new`/`doctor`, `describe`, `check`, `query`; exit codes; violation kinds. The output shown is CI-checked |
 | [testing.md](testing.md) | Scenarios, invariants, snapshots, runtime/HTTP/Postgres tests, the Ministack smoke test |
 | [infra.md](infra.md) | Env contract; Postgres, outbox, Ministack, Docker, AWS; security checklist |
 | [faq.md](faq.md) | Common errors and their fixes |
 | [status.md](status.md) | Works today, written-not-yet-run, and planned |
+| [publishing.md](publishing.md) | Publishing to crates.io: blockers, order, the dry-run release workflow (nothing is published) |
+| [../CONTRIBUTING.md](../CONTRIBUTING.md) | Working on triad-rs itself: clone, `scripts/check.sh`, the rules |
 
 ## AI agents
 

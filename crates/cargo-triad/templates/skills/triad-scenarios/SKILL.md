@@ -57,9 +57,9 @@ Strategy: for each command, write one happy path and one scenario per declared e
 ## The loop
 
 ```sh
-cargo run -q -p <app>-triad -- query uncovered_commands     # [] when done
-cargo run -q -p <app>-triad -- query scenarios_for Agg.Cmd   # copy the local style
-cargo run -q -p <app>-triad -- check --json --strict         # violations[] with kind, source, stub
+cargo triad query uncovered_commands     # [] when done
+cargo triad query scenarios_for Agg.Cmd   # copy the local style
+cargo triad check --json --strict         # violations[] with kind, source, stub
 ```
 
 `command_without_scenario` comes with a stub. Paste it, fill it in, and **rename it** from `TODO …`.

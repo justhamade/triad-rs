@@ -1,14 +1,22 @@
 ---
 name: triad-cli
-description: Use when running or interpreting the per-app triad-rs CLI (`cargo run -q -p <app>-triad -- describe|check|query|help`), its flags (--json, --strict, --all-results, --aggregate, --no-schemas, --no-locations), exit codes, or the JSON it prints; also for scripts/check.sh and scripts/check-docs.sh.
+description: Use when running or interpreting the per-app triad-rs CLI (`cargo triad describe|check|query|help`), its flags (--json, --strict, --all-results, --aggregate, --no-schemas, --no-locations), exit codes, or the JSON it prints; also for scripts/check.sh and scripts/check-docs.sh.
 ---
 
-# The `<app>-triad` CLI
+# `cargo triad` and the per-app model binary
 
-Each app has its own tiny binary crate (`bank-triad`, `ledger-triad`, `tasks-triad`), whose `main` calls `triad_cli::run(app(), args)`. Run it with cargo. There is **no** global `triad` or `cargo triad` command.
+Install the tool once: `cargo install --git https://github.com/justhamade/triad-rs cargo-triad`. The repository is private, so run `gh auth setup-git` first, or set `CARGO_NET_GIT_FETCH_WITH_CLI=true`. `cargo install cargo-triad` from crates.io is **planned** (not published). `cargo triad` is a Cargo external subcommand with three jobs:
+
+| Command | Does |
+|---|---|
+| `cargo triad new NAME [--git URL] [--branch B\|--tag T\|--rev R]` | Scaffold a standalone project (sample aggregate, 6 scenarios, binary, `AGENTS.md`, skills). Never overwrites a directory |
+| `cargo triad doctor [--build]` | Check rustc (1.85+), the project wiring and the dependencies; exit 1 on a failure |
+| `cargo triad [-p PKG] <describe\|check\|query ...>` | Build and run the project's model binary; its exit code is passed through |
+
+The model binary is the app's own tiny `triad` binary (`main` calls `triad_cli::run(app(), args)`). `cargo triad` picks it from `[package.metadata.triad] bin`, else a bin named `triad`, else the only bin of a package named `*-triad`. In a workspace with several apps (this repo's `examples/`) use `-p`: `cargo triad -p bank-triad check`. Without the tool installed: `cargo run -q -p bank-triad -- check`. Exit 2 = usage error or no model binary found; 101 = the project did not compile.
 
 ```sh
-cargo run -q -p bank-triad -- help
+cargo triad --help
 ```
 
 | Command | Output | Exit |
@@ -39,4 +47,4 @@ Always check the **exit code** (`scripts/check.sh; echo $?`). Do not rely only o
 
 ## Planned (do not call)
 
-`triad test`, `triad dev`, `triad diff`, `triad schema`, the `affected`/`path`/`explain_error` queries, and MCP. Today each of these fails with `unknown command` (exit 2).
+`triad test`, `triad dev`, `triad diff`, `triad schema`, the `affected`/`path`/`explain_error` queries, MCP, and installing from crates.io. Today each of these fails with `unknown command` (exit 2).

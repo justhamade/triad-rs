@@ -11,15 +11,19 @@ The skills describe **only commands that work today**. Each one lists what is pl
 | [`using-triad`](../plugin/skills/using-triad/SKILL.md) | Anything about triad-rs: the entry point, the golden rules and a map of the other skills |
 | [`triad-aggregate`](../plugin/skills/triad-aggregate/SKILL.md) | Writing or changing an aggregate: state, commands, events, errors, `decide`/`evolve`, the declaration, invariants |
 | [`triad-scenarios`](../plugin/skills/triad-scenarios/SKILL.md) | Writing scenarios (given/when/then), reading gate failures, strict coverage |
-| [`triad-cli`](../plugin/skills/triad-cli/SKILL.md) | `describe`, `check`, `query`; exit codes; the JSON shapes |
+| [`triad-cli`](../plugin/skills/triad-cli/SKILL.md) | `cargo triad new`/`doctor`/`describe`/`check`/`query`; exit codes; the JSON shapes |
 | [`triad-infra`](../plugin/skills/triad-infra/SKILL.md) | Runtime, stores, HTTP, Postgres, Ministack, Docker, Terraform |
+| [`triad-discovery`](../plugin/skills/triad-discovery/SKILL.md) | A vague idea, no model yet: interview, event storming lite, glossary, aggregates, first scenarios, then `cargo triad new` |
+| [`triad-migration`](../plugin/skills/triad-migration/SKILL.md) | An existing service (CRUD + Postgres, Axum/Actix, TypeScript/Node, a monolith) to bring over one bounded context at a time |
 | [`triad-testing-sim`](../plugin/skills/triad-testing-sim/SKILL.md) | The test layers that exist today and what to use until property tests and simulation are built |
 
 ## Slash commands
 
 | Command | Does |
 |---|---|
-| `/triad-rs:new` | Scaffold a new domain crate, a `*-triad` binary and tests, then run the gate |
+| `/triad-rs:new` | `cargo triad new`, then add the first aggregate and scenarios and run the gate |
+| `/triad-rs:discover` | Interview the user and write the glossary, events and aggregates under `docs/domain/`; then scaffold and stub scenarios |
+| `/triad-rs:migrate` | Inventory an existing service, propose bounded contexts and generate characterization scenarios |
 | `/triad-rs:aggregate` | Add an aggregate to an app, or a command to an aggregate |
 | `/triad-rs:scenario` | Add scenarios for a command until `check --strict` passes |
 | `/triad-rs:check` | Run the gate and `scripts/check.sh`, and fix the failures by kind |
@@ -34,7 +38,7 @@ The skills describe **only commands that work today**. Each one lists what is pl
 /plugin install triad-rs@triad-rs
 ```
 
-The repository is private, so Claude Code needs git access to it.
+The repository is private, so Claude Code needs git access to it. The plugin is separate from the tool: install the tooling with `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` (see the [quickstart](quickstart.md#1-install)). Projects made by `cargo triad new` also carry copies of the skills in `.claude/skills/`, so the plugin is optional there.
 
 **Local clone (plugin development):**
 
