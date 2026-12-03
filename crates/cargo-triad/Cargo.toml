@@ -1,0 +1,18 @@
+[package]
+name = "cargo-triad"
+description = "`cargo triad`: scaffold a triad-rs project (`cargo triad new`) and run its model gate (`describe`, `check`, `query`, `doctor`) from any project directory."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "cargo-triad"
+path = "src/main.rs"
+
+[dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
