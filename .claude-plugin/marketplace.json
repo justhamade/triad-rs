@@ -12,7 +12,7 @@
     {
       "name": "triad-rs",
       "source": "./plugin",
-      "description": "Build Rust backends with triad-rs. Skills: using-triad, triad-aggregate, triad-scenarios, triad-cli, triad-infra, triad-testing-sim. Commands: /triad-rs:new, /triad-rs:aggregate, /triad-rs:scenario, /triad-rs:check, /triad-rs:deploy.",
+      "description": "Build Rust backends with triad-rs. Skills: using-triad, triad-aggregate, triad-scenarios, triad-cli, triad-infra, triad-testing-sim, triad-discovery, triad-migration. Commands: /triad-rs:new, /triad-rs:aggregate, /triad-rs:scenario, /triad-rs:check, /triad-rs:deploy, /triad-rs:discover, /triad-rs:migrate.",
       "version": "0.0.1",
       "author": {
         "name": "triad-rs",

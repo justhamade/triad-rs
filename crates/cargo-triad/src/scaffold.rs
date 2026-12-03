@@ -63,8 +63,16 @@ pub const SKILLS: &[(&str, &str)] = &[
         include_str!("../templates/skills/triad-cli/SKILL.md"),
     ),
     (
+        "triad-discovery",
+        include_str!("../templates/skills/triad-discovery/SKILL.md"),
+    ),
+    (
         "triad-infra",
         include_str!("../templates/skills/triad-infra/SKILL.md"),
+    ),
+    (
+        "triad-migration",
+        include_str!("../templates/skills/triad-migration/SKILL.md"),
     ),
     (
         "triad-scenarios",

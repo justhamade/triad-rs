@@ -8,6 +8,15 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+/// Generated projects share one target dir and all produce a binary named `triad`, so tests
+/// that build one must not interleave (a later build would replace the binary under an earlier
+/// test). Hold the guard for the whole test.
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
@@ -78,6 +87,7 @@ fn a_new_project_builds_passes_the_gate_and_reports_failures() {
     if !in_checkout() {
         return;
     }
+    let _serial = serial();
     let parent = fresh_dir("e2e");
     let project = scaffold(&parent, "my-app");
     for file in [
@@ -290,6 +300,7 @@ fn the_quickstart_reopen_walkthrough_behaves_as_documented() {
     if !in_checkout() {
         return;
     }
+    let _serial = serial();
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let dir = fresh_dir("quickstart");
     let project = scaffold(&dir, "my-app");
@@ -330,6 +341,7 @@ fn the_discovery_worked_example_behaves_as_documented() {
     if !in_checkout() {
         return;
     }
+    let _serial = serial();
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let dir = fresh_dir("discovery");
     let project = scaffold(&dir, "toolshed");

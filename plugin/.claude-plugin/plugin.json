@@ -1,7 +1,7 @@
 {
   "name": "triad-rs",
   "version": "0.0.1",
-  "description": "Claude Code plugin for triad-rs: Rust backends where one domain model (pure decide/evolve aggregates, declarations, given/when/then scenarios) is the spec, the test suite, the catalog and the AI's context. Skills cover aggregates, scenarios, the per-app CLI, runtime/Postgres/HTTP/infra and testing; commands scaffold, extend, check and deploy.",
+  "description": "Claude Code plugin for triad-rs: Rust backends where one domain model (pure decide/evolve aggregates, declarations, given/when/then scenarios) is the spec, the test suite, the catalog and the AI's context. Skills cover aggregates, scenarios, the cargo triad CLI, runtime/Postgres/HTTP/infra, testing, discovery and migration; commands scaffold, extend, check, deploy, discover and migrate.",
   "author": {
     "name": "triad-rs",
     "url": "https://github.com/justhamade/triad-rs"

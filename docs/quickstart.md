@@ -46,7 +46,7 @@ cd my-app
 ```
 
 ```text
-Created `my-app` in ./my-app (14 files; triad-core and triad-cli from git https://github.com/justhamade/triad-rs).
+Created `my-app` in ./my-app (16 files; triad-core and triad-cli from git https://github.com/justhamade/triad-rs).
 
 Next:
   cd my-app
