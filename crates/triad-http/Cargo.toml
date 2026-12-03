@@ -1,0 +1,27 @@
+[package]
+name = "triad-http"
+description = "axum routes for triad aggregates: POST commands, GET state, GET /model, problem+json errors."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.triad]
+role = "adapter"
+
+[dependencies]
+triad-core.workspace = true
+triad-runtime = { path = "../triad-runtime" }
+axum = { version = "0.8", default-features = false, features = ["json", "tokio", "http1", "query"] }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+bank = { path = "../../examples/bank" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+
+[lints]
+workspace = true
