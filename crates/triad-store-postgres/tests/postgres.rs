@@ -134,3 +134,22 @@ async fn outbox_is_written_with_the_change_and_can_be_marked() {
     let after = store.pending_outbox(10_000).await.unwrap();
     assert!(after.iter().all(|m| m.stream_id != id));
 }
+
+#[tokio::test]
+async fn a_separate_password_is_applied_to_the_url() {
+    let Ok(url) = std::env::var("TRIAD_TEST_DATABASE_URL") else {
+        eprintln!("skipped: set TRIAD_TEST_DATABASE_URL to run Postgres integration tests");
+        return;
+    };
+    // The local test server uses trust auth, so any password is accepted; this checks parsing
+    // and that the options path connects at all.
+    let store = PostgresStore::connect_with_password(&url, Some("p@ss/w:rd?"))
+        .await
+        .expect("connect");
+    store.ping().await.expect("ping");
+    assert!(
+        PostgresStore::connect_with_password("not a url", None)
+            .await
+            .is_err()
+    );
+}

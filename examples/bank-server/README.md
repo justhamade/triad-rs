@@ -51,6 +51,7 @@ curl -s -X POST localhost:8080/accounts/acc-1/commands \
 |---|---|---|
 | `PORT` | Listen port | `8080` |
 | `DATABASE_URL` | Postgres URL. Migrations run at startup. When unset, the store is in-memory and data is lost on restart | unset |
+| `DATABASE_PASSWORD` | Password kept out of the URL. On AWS, ECS injects it from the RDS-managed Secrets Manager secret | unset |
 | `TRIAD_EVENTS_QUEUE_URL` | SQS queue for the outbox relay. When unset, the relay is off and events stay in the outbox | unset |
 | `TRIAD_EXPORT_BUCKET` | S3 bucket for exports | unset |
 | `TRIAD_S3_FORCE_PATH_STYLE` | `true` for emulators such as Ministack | `false` |

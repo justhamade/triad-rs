@@ -7,6 +7,7 @@
 //! |---|---|---|
 //! | `PORT` | Listen port | `8080` |
 //! | `DATABASE_URL` | Postgres URL; unset = in-memory store (not durable) | unset |
+//! | `DATABASE_PASSWORD` | Password, if not in the URL (ECS injects it from Secrets Manager) | unset |
 //! | `TRIAD_EVENTS_QUEUE_URL` | SQS queue for the outbox relay; unset = relay off | unset |
 //! | `TRIAD_EXPORT_BUCKET` | S3 bucket for `POST /accounts/{id}/export`; unset = 501 | unset |
 //! | `TRIAD_S3_FORCE_PATH_STYLE` | `true` for Ministack/LocalStack-style endpoints | `false` |
@@ -120,14 +121,17 @@ impl axum::extract::FromRef<AppState> for Arc<Runtime<AnyStore>> {
     }
 }
 
-/// Builds the store from `DATABASE_URL` (runs migrations) or falls back to memory.
+/// Builds the store from `DATABASE_URL` (+ optional `DATABASE_PASSWORD`; runs migrations) or falls back to memory.
 ///
 /// # Errors
 /// Connection or migration failures.
 pub async fn store_from_env() -> Result<AnyStore, StoreError> {
     match std::env::var("DATABASE_URL") {
         Ok(url) if !url.is_empty() => {
-            let store = PostgresStore::connect(&url).await?;
+            let password = std::env::var("DATABASE_PASSWORD")
+                .ok()
+                .filter(|p| !p.is_empty());
+            let store = PostgresStore::connect_with_password(&url, password.as_deref()).await?;
             store.migrate().await?;
             tracing::info!("store: postgres (migrations applied)");
             Ok(AnyStore::Postgres(store))

@@ -13,7 +13,7 @@
 //! ```
 
 use serde_json::Value;
-use sqlx::postgres::{PgPool, PgPoolOptions};
+use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use sqlx::{Postgres, Row, Transaction};
 use triad_runtime::{NewEvent, OutboxMessage, Store, StoreError, StoredEvent};
 
@@ -55,6 +55,28 @@ impl PostgresStore {
         let pool = PgPoolOptions::new()
             .max_connections(5)
             .connect(url)
+            .await
+            .map_err(backend)?;
+        Ok(Self { pool })
+    }
+
+    /// Like [`connect`](Self::connect), but sets the password separately (e.g. injected from
+    /// AWS Secrets Manager as `DATABASE_PASSWORD`), so it never has to be URL-encoded or stored
+    /// inside the URL. `None` behaves like `connect`.
+    ///
+    /// # Errors
+    /// Invalid URL, connection or TLS failures.
+    pub async fn connect_with_password(
+        url: &str,
+        password: Option<&str>,
+    ) -> Result<Self, StoreError> {
+        let mut options: PgConnectOptions = url.parse().map_err(backend)?;
+        if let Some(password) = password {
+            options = options.password(password);
+        }
+        let pool = PgPoolOptions::new()
+            .max_connections(5)
+            .connect_with(options)
             .await
             .map_err(backend)?;
         Ok(Self { pool })
