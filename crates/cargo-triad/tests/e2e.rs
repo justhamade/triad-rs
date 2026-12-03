@@ -322,3 +322,60 @@ fn the_quickstart_reopen_walkthrough_behaves_as_documented() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The discovery guide (docs/discovery.md) takes the `toolshed` idea from nothing to a first
+/// model in three gate runs. This replays them with the files the guide was written from.
+#[test]
+fn the_discovery_worked_example_behaves_as_documented() {
+    if !in_checkout() {
+        return;
+    }
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let dir = fresh_dir("discovery");
+    let project = scaffold(&dir, "toolshed");
+    let lib = project.join("src/lib.rs");
+    let stage = |name: &str| {
+        std::fs::copy(fixtures.join(name), &lib).unwrap();
+    };
+
+    stage("toolshed_0_no_scenarios.rs");
+    let (code, stdout, _) = triad(&project, &["check"]);
+    assert_eq!(code, 1, "{stdout}");
+    assert!(
+        stdout.starts_with("error aggregate_without_scenarios: aggregate `Tool` has no scenarios")
+    );
+    assert!(
+        stdout.ends_with("0 scenarios, 0 failed, FAIL\n"),
+        "{stdout}"
+    );
+
+    stage("toolshed_1_happy_paths.rs");
+    let (code, stdout, _) = triad(&project, &["check"]);
+    assert_eq!(code, 0, "lenient mode passes with warnings: {stdout}");
+    let (code, stdout, _) = triad(&project, &["check", "--strict"]);
+    assert_eq!(code, 1, "{stdout}");
+    assert_eq!(
+        stdout.matches("warning error_never_exercised").count(),
+        6,
+        "{stdout}"
+    );
+    assert!(
+        stdout.ends_with("3 scenarios, 0 failed, FAIL\n"),
+        "{stdout}"
+    );
+
+    stage("toolshed_2_all.rs");
+    let (code, stdout, _) = triad(&project, &["check", "--strict"]);
+    assert_eq!(code, 0, "{stdout}");
+    assert_eq!(stdout, "11 scenarios, 0 failed, PASS\n");
+    let (_, stdout, _) = triad(&project, &["describe"]);
+    assert_eq!(
+        stdout,
+        "toolshed (fnv1a64:8ccff5edb00cc9b4)\n\
+         - Tool [event_sourced]: A tool the library owns: on the shelf or on loan to exactly one member.\n    \
+         commands: Register, CheckOut, Return\n    \
+         events:   Registered, CheckedOut, Returned\n\
+         scenario coverage: 3/3\n"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
