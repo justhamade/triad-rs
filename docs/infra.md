@@ -7,8 +7,8 @@ This page explains how a triad-rs service runs in each environment. One binary, 
 | Laptop, nothing installed | in-memory | off | `cargo run -p bank-server` | works today, verified |
 | Laptop + Postgres | PostgreSQL | off | `DATABASE_URL=… cargo run -p bank-server` | works today, verified with PG 17 |
 | Laptop + Ministack | memory or PG | SQS + S3 (emulated) | [examples/local-ministack](../examples/local-ministack/README.md) | works today, verified (Ministack 1.5.46 via pip) |
-| Docker Compose | Postgres container | Ministack container | [examples/docker](../examples/docker/README.md) | written and validated; **containers not run yet** (no Docker on the build machine) |
-| AWS | RDS PostgreSQL | SQS + S3 | [examples/aws-deploy](../examples/aws-deploy/README.md) (Terraform) | written and validated; **never applied** (no AWS account used) |
+| Docker Compose | Postgres container | Ministack container | [examples/docker](../examples/docker/README.md) | **written, not yet run**: hadolint and `compose config` only (no Docker on the build machine) |
+| AWS | RDS PostgreSQL | SQS + S3 | [examples/aws-deploy](../examples/aws-deploy/README.md) (Terraform) | **written, not yet run**: validated; never applied (no AWS account used) |
 | `triad dev` (local stack from code) | — | — | — | **planned (M1c/M2b)** |
 | IaC generated from the model | — | — | — | **planned (M3)**; today's Terraform is hand-written |
 

@@ -18,7 +18,7 @@ Each page marks every feature as **works today** or **planned**. The single sour
 | [testing.md](testing.md) | Scenarios, invariants, snapshots, runtime/HTTP/Postgres tests, the Ministack smoke test |
 | [infra.md](infra.md) | Env contract; Postgres, outbox, Ministack, Docker, AWS; security checklist |
 | [faq.md](faq.md) | Common errors and their fixes |
-| [status.md](status.md) | Works today vs planned |
+| [status.md](status.md) | Works today, written-not-yet-run, and planned |
 
 ## AI agents
 

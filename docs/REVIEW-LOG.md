@@ -108,3 +108,42 @@ The reviewer confirmed most of the round-2 fixes, and found that R2#1 still left
 | L9 | LOW | Snapshot test gave no diff | **Fixed.** `assert_eq!` on the JSON. |
 
 The promised R2#26 reword of AC3/AC4 ("an aggregate like `Account`") is still not done (low, cosmetic).
+
+## Docs / examples review — Round 1 (branch `docs-examples`)
+
+Reviewer: Claude Code (Opus), read-only, against the `docs-examples` branch. Full text:
+`/workspace/triad-rust-design/review-docs-round1.md`. "Fixed" means a commit on
+`docs-examples`. The reviewer could not run `cargo`/`docker`/`terraform`; every finding
+came from reading the files. Item numbers are the reviewer's (`F1`–`F19`).
+
+### Incident (logged as requested by F8)
+
+During Ministack verification, AWS CLI v1 ignored `AWS_ENDPOINT_URL` for SQS. Two
+`create-queue` calls with the dummy key `test` were sent to `queue.amazonaws.com` and
+rejected. **No real credentials were on the box**, and AWS rejected the requests. The
+`awsl()` wrapper (explicit `--endpoint-url`) was added, and F8 later forces dummy keys,
+unsets `AWS_PROFILE` / `AWS_DEFAULT_PROFILE` / `AWS_SESSION_TOKEN` / `AWS_SECURITY_TOKEN`,
+and refuses a non-local `AWS_ENDPOINT_URL` unless `TRIAD_ALLOW_NONLOCAL_ENDPOINT=1`.
+
+| # | Sev | Issue | Outcome |
+|---|-----|-------|---------|
+| F1 | HIGH | Every outbox row from one command shared the post-change version; SQS body omitted the outbox id; docs told consumers to dedupe on `(aggregate, stream_id, version)`, so a multi-event command would drop events after the first | **Fixed.** Event-sourced writes stamp each row with its own stream version; state-stored writes still share the row version (documented). The SQS body includes `outbox_id`. Consumers are told to dedupe on `outbox_id`. Tests: memory (`outbox.rs`) and Postgres (`multi_event_appends_get_one_outbox_version_per_event`). |
+| F2 | MED | `status.md` / README listed Docker and AWS under "Works today" even though they had never been run | **Fixed.** Third label **Written, not yet run**. Docker and AWS moved there in `status.md`, the README tables, `docs/README.md` and `docs/infra.md`. |
+| F3 | MED | `PostgresStore` was listed as covered by CI, but CI had no Postgres and skipped the tests | **Fixed.** The `check` job now has a `postgres:17` service and sets `TRIAD_TEST_DATABASE_URL`. Status and README say **verified manually** until that job has run on GitHub (the workflow is `workflow_dispatch` / `pull_request` only; it has not been triggered). |
+| F4 | MED | `COPY . .` brought `rust-toolchain.toml` (`channel = "stable"`) into the pinned `rust:1.100-alpine3.22` image | **Fixed.** `rust-toolchain.toml` is in `.dockerignore`. The `1.100-alpine3.22` tag exists on Docker Hub (checked 2026-12-03). The image itself has still not been built. |
+| F5 | MED | Domain-error fields were only in `detail` text, so the hint's `available_cents` was not a field | **Fixed.** `Problem` has an `error` extension member (serialized domain error) and a `Problem::new` constructor. Quickstart and tutorial bodies were re-run and updated. |
+| F6 | MED | The app connects as the RDS master user | **Documented** under AWS known limitations. A least-privilege app role is not built (deferred). |
+| F7 | MED | `/readyz` pings a pooled connection, so it misses a rotated RDS password | **Documented** (runbook: force a new ECS deployment after rotation). App-side refresh is not built (deferred). |
+| F8 | MED | `env.sh` kept real credentials / profiles already in the shell | **Fixed.** Forces `test`/`test`, unsets profile and session-token vars, refuses non-local endpoints unless `TRIAD_ALLOW_NONLOCAL_ENDPOINT=1`. See the incident above. |
+| F9 | MED | `pending_outbox` took no lock, so several replicas would publish the same rows | **Fixed.** Migration `20261203000002` adds `claimed_until`. Postgres claims with `FOR UPDATE SKIP LOCKED` for a 30-second lease. Concurrent-claim test added. `MemoryStore` is single-process and does not lease. |
+| F10 | LOW | 500/503 `detail` leaked sqlx / S3 error text to clients | **Fixed.** Store, Corrupt, Unregistered and export/S3 failures get a generic detail; the full error is logged with `tracing`. |
+| F11 | LOW | `export` hard-coded event-sourced `load_events` and would 404 if Account became state-stored | **Fixed.** Export checks the catalog persistence and returns `501 triad.not_configured` otherwise. |
+| F12 | LOW | A state-stored command with no events still saved a row and bumped the version | **Fixed.** `save_state` is skipped when there are no events, matching the event-sourced path. Test `no_events_writes_nothing_for_either_persistence`. |
+| F13 | LOW | RDS CA bundle `ADD` had no checksum; `.dockerignore` let Terraform state into the build context | **Fixed.** `ADD --checksum=sha256:90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b` (hash taken 2026-12-03). Terraform state, `.terraform/` and `*.tfvars` (except `*.tfvars.example`) are ignored. |
+| F14 | LOW | Only `docs/cli.md` console blocks were re-run; exit codes were ignored | **Fixed.** `scripts/check_docs.py` also checks `docs/quickstart.md` and `docs/tutorial.md`, and records a non-zero status as a final `[exit N]` line. Deterministic `describe`/`check` blocks in the quickstart and tutorial were converted to `console` blocks. |
+| F15 | LOW | Tutorial step 9 omitted the full manifest and `use` lines | **Fixed.** Step 9 now shows the committed `Cargo.toml` and `main.rs` in full. |
+| F16 | LOW | Push hard-coded `:v1` vs `var.image_tag`; teardown left object versions and failed on an empty ECR repo | **Fixed.** Push uses `$TAG` that must equal `image_tag`. New `allow_destroy_with_data` sets S3 `force_destroy` and ECR `force_delete`. Teardown deletes object versions and skips `batch-delete-image` when the repo is empty. |
+| F17 | LOW | A failing `compose config` could leave `.env.check` behind | **Fixed.** `trap 'rm -f .env.check' EXIT` inside the subshell. |
+| F18 | LOW | `user_invocable: true` is not a Claude Code frontmatter key | **Fixed.** The line was dropped (default is invocable). |
+| F19 | MED | Missing CI smoke, no tflocal plan, no tasks-server Docker, no LICENSE, skills.md private-repo note | **Partly fixed.** A `smoke` CI job runs `smoke.sh` against Ministack + Postgres services (dummy credentials only). The private-repo note was already in `docs/skills.md` (**rejected** as missing). **Deferred:** `tflocal` / `terraform plan` against Ministack; a Docker path for `tasks-server`; LICENSE files (copyright holder not decided). The new CI jobs have not been run on GitHub. |
+

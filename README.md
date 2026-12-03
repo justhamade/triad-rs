@@ -2,7 +2,7 @@
 
 **Write your domain model once, as ordinary Rust. It becomes the spec, the test suite, the docs and the AI's context.**
 
-> **Status: pre-release prototype.** There are no published crates and no stable API, and authentication is not built. [docs/status.md](docs/status.md) lists exactly what works today and what is planned. Every page in this repository uses those labels.
+> **Status: pre-release prototype.** There are no published crates and no stable API, and authentication is not built. [docs/status.md](docs/status.md) lists exactly what **works today**, what is **written, not yet run**, and what is **planned**. Every page in this repository uses those labels.
 
 ```rust
 impl Aggregate for Task {
@@ -30,7 +30,8 @@ From that one model you get:
 | **A catalog** for humans and agents (JSON, schemas, sliced queries) | `describe --json`, `query …` | works today |
 | **An HTTP service** with problem+json errors that use your declared statuses and hints | `triad-http` + `triad-runtime` | works today |
 | **Persistence**: in-memory or Postgres, event-sourced or state-stored, with an outbox | `triad-store-postgres` | works today |
-| Local AWS (Ministack), Docker image, AWS Terraform | `examples/` | works today: Ministack verified; Docker and AWS validated, **not yet run** |
+| Local AWS (Ministack) | `examples/local-ministack` | works today (smoke verified manually) |
+| Docker image, AWS Terraform | `examples/docker`, `examples/aws-deploy` | **written, not yet run** (validated only) |
 | `#[derive(Model)]`, property tests, simulation, OpenAPI, `triad dev`, MCP | — | planned |
 
 ## Start here
@@ -57,10 +58,10 @@ Requirements:
 | Where | Guide | Verified |
 |---|---|---|
 | Laptop, in memory | [examples/bank-server](examples/bank-server/README.md) | yes |
-| Laptop + Postgres | [docs/infra.md](docs/infra.md#postgresql) | yes (PostgreSQL 17) |
-| Laptop + Ministack (S3, SQS) | [examples/local-ministack](examples/local-ministack/README.md) | yes (smoke test) |
-| Docker Compose (app + Postgres + Ministack) | [examples/docker](examples/docker/README.md) | config and hadolint only; containers not yet run |
-| AWS (ECS Fargate, private RDS, ALB, SQS, S3) | [examples/aws-deploy](examples/aws-deploy/README.md) | `terraform validate` and trivy only; never applied |
+| Laptop + Postgres | [docs/infra.md](docs/infra.md#postgresql) | yes, manually (PostgreSQL 17); CI job added, not yet run on GitHub |
+| Laptop + Ministack (S3, SQS) | [examples/local-ministack](examples/local-ministack/README.md) | yes, manually (smoke test); CI job added, not yet run on GitHub |
+| Docker Compose (app + Postgres + Ministack) | [examples/docker](examples/docker/README.md) | **written, not yet run** (config and hadolint only) |
+| AWS (ECS Fargate, private RDS, ALB, SQS, S3) | [examples/aws-deploy](examples/aws-deploy/README.md) | **written, not yet run** (`terraform validate` and trivy only; never applied) |
 
 ## Working with AI agents
 

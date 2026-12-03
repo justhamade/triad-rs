@@ -17,7 +17,7 @@ resource "aws_sqs_queue" "events" {
 
 resource "aws_s3_bucket" "exports" {
   bucket_prefix = "${var.name}-exports-"
-  force_destroy = false
+  force_destroy = var.allow_destroy_with_data
 }
 
 resource "aws_s3_bucket_public_access_block" "exports" {

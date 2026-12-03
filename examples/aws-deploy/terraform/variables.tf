@@ -102,3 +102,9 @@ variable "rust_log" {
   type        = string
   default     = "info"
 }
+
+variable "allow_destroy_with_data" {
+  description = "When true, S3 force_destroy and ECR force_delete are on, so terraform destroy can remove a versioned bucket and a non-empty registry. Keep false outside throwaway demos."
+  type        = bool
+  default     = false
+}

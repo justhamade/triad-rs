@@ -16,7 +16,12 @@ echo "== docker compose config"
 compose=""
 if docker compose version >/dev/null 2>&1; then compose="docker compose"; elif command -v docker-compose >/dev/null; then compose="docker-compose"; fi
 if [ -n "$compose" ]; then
-  (cd examples/docker && cp .env.example .env.check && $compose --env-file .env.check config --quiet; rc=$?; rm -f .env.check; exit $rc)
+  (
+    cd examples/docker
+    trap 'rm -f .env.check' EXIT
+    cp .env.example .env.check
+    $compose --env-file .env.check config --quiet
+  )
   echo "compose config OK"
 else
   echo "SKIPPED compose config (no docker compose / docker-compose)"

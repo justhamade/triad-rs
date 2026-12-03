@@ -3,6 +3,7 @@
 triad-rs is pre-release: there is no published crate and no stable API. Every other page uses the two labels below and links here.
 
 - **Works today** means the feature is in this repository, covered by `scripts/check.sh` (fmt, clippy `-D warnings`, tests, dependency denylist), and documented with output from a real run.
+- **Written, not yet run** means the files exist and have been checked statically (hadolint, `compose config`, `terraform fmt`/`validate`, trivy), but the containers have never been built or started and the Terraform has never been applied. Do not treat these as verified.
 - **Planned** means it is in [DESIGN.md](DESIGN.md) §13 and **does not exist yet**. Do not write code that expects it.
 
 Last checked against the code: 2026-12-03 (branch `docs-examples`).
@@ -17,13 +18,18 @@ Last checked against the code: 2026-12-03 (branch `docs-examples`).
 | CLI | Per-app `triad` binary: `describe`, `check`, `query list_aggregates` / `uncovered_commands` / `scenarios_for`, `help` | `crates/triad-cli` |
 | Snapshot | Committed `triad.model.json` compared in a test | `examples/*/tests/snapshot.rs` |
 | Runtime | Async `Runtime` over a `Store` port. It reads persistence, allowed events and errors from the catalog, fails closed on undeclared behaviour and invariant breaks, and uses optimistic concurrency | `crates/triad-runtime` |
-| Stores | `MemoryStore`; `PostgresStore` (sqlx, rustls, embedded migrations, transactional outbox) | `crates/triad-runtime`, `crates/triad-store-postgres` |
+| Stores | `MemoryStore`; `PostgresStore` (sqlx, rustls, embedded migrations, transactional outbox). Postgres tests were **verified manually** against PostgreSQL 17; a CI Postgres service is in the workflow but has not run on GitHub yet | `crates/triad-runtime`, `crates/triad-store-postgres` |
 | HTTP | axum routes per aggregate (`POST /{base}/{id}/commands`, `GET /{base}/{id}`), `GET /model`, problem+json with declared statuses and hints | `crates/triad-http` |
 | Example service | `bank-server`: memory/Postgres, outbox relay to SQS, export to S3, `/healthz` `/readyz`, JSON logs, graceful shutdown | `examples/bank-server` |
-| Local AWS | Ministack scripts and smoke test (S3 + SQS) | `examples/local-ministack` |
-| Containers | Dockerfile (static musl, distroless, non-root) and Compose (app + Postgres + Ministack). **Validated, not yet run** (no Docker on the build machine) | `examples/docker` |
-| AWS | Terraform: VPC, private RDS, Secrets Manager, ECS Fargate, ALB, SQS, S3, scoped IAM. **Validated, never applied** | `examples/aws-deploy` |
+| Local AWS | Ministack scripts and smoke test (S3 + SQS). **Verified manually** (memory and Postgres); a CI smoke job is in the workflow but has not run on GitHub yet | `examples/local-ministack` |
 | AI agents | `AGENTS.md`, `CLAUDE.md`, Claude Code plugin (skills + commands) | `plugin/`, [skills.md](skills.md) |
+
+## Written, not yet run
+
+| Area | What | Where |
+|---|---|---|
+| Containers | Dockerfile (static musl, distroless, non-root) and Compose (app + Postgres + Ministack). hadolint and `compose config` pass; the image has never been built and the stack has never been started | `examples/docker` |
+| AWS | Terraform: VPC, private RDS, Secrets Manager, ECS Fargate, ALB, SQS, S3, scoped IAM. `terraform fmt`/`validate` and a trivy config scan pass; the stack has never been applied | `examples/aws-deploy` |
 
 ## Known limits of what works today
 

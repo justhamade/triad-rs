@@ -59,10 +59,12 @@ terraform init
 # 1. Create the ECR repository first (the service needs an image to start).
 terraform apply -target=aws_ecr_repository.app
 
-# 2. Build and push the image (from the repository root). Tags are immutable: use a new tag per release.
+# 2. Build and push the image (from the repository root). Tags are immutable: use a new tag per
+#    release, and use the *same* value as `image_tag` in terraform.tfvars (required, no default).
+TAG=v1   # must equal image_tag in terraform.tfvars
 REPO=$(terraform output -raw ecr_repository_url)
 aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%%/*}"
-(cd ../../.. && docker buildx build --platform linux/amd64 -f examples/docker/Dockerfile -t "$REPO:v1" --push .)
+(cd ../../.. && docker buildx build --platform linux/amd64 -f examples/docker/Dockerfile -t "$REPO:$TAG" --push .)
 
 # 3. Everything else.
 terraform apply
@@ -92,12 +94,29 @@ Expect around **$75–90/month** idle with the defaults. The NAT gateway is the 
 ## Teardown
 
 ```sh
-terraform apply -var db_deletion_protection=false     # unlock the database first
-aws s3 rm "s3://$(terraform output -raw exports_bucket)" --recursive   # versioned: also delete versions, or empty it in the console
-aws ecr batch-delete-image --repository-name "$(terraform output -raw ecr_repository_url | cut -d/ -f2)" \
-  --image-ids "$(aws ecr list-images --repository-name "$(terraform output -raw ecr_repository_url | cut -d/ -f2)" --query 'imageIds' --output json)"
-terraform destroy -var db_deletion_protection=false
+# Unlock deletion protection, and allow Terraform to delete a versioned bucket and a non-empty
+# ECR repo (otherwise destroy fails after `aws s3 rm`, which leaves object versions).
+terraform apply -var db_deletion_protection=false -var allow_destroy_with_data=true
+
+BUCKET=$(terraform output -raw exports_bucket)
+aws s3 rm "s3://$BUCKET" --recursive
+# Delete leftover versions (rm --recursive does not). Ignore an empty result.
+versions=$(aws s3api list-object-versions --bucket "$BUCKET" --output json \
+  --query '{Objects: (Versions+DeleteMarkers)[].[Key,VersionId] | [].{Key: [0], VersionId: [1]}}')
+if echo "$versions" | grep -q '"Key"'; then
+  aws s3api delete-objects --bucket "$BUCKET" --delete "$versions"
+fi
+
+REPO_NAME=$(terraform output -raw ecr_repository_url | cut -d/ -f2)
+IDS=$(aws ecr list-images --repository-name "$REPO_NAME" --query 'imageIds' --output json)
+if [ "$IDS" != "[]" ] && [ -n "$IDS" ] && [ "$IDS" != "null" ]; then
+  aws ecr batch-delete-image --repository-name "$REPO_NAME" --image-ids "$IDS"
+fi
+
+terraform destroy -var db_deletion_protection=false -var allow_destroy_with_data=true
 ```
+
+With `allow_destroy_with_data=true`, `terraform destroy` can also empty the versioned bucket and the ECR repo itself (`force_destroy` / `force_delete`). Keep that variable `false` outside throwaway demos.
 
 With the default `db_skip_final_snapshot = false`, RDS leaves a final snapshot called `<name>-final`. It costs storage until you delete it.
 
@@ -105,7 +124,8 @@ With the default `db_skip_final_snapshot = false`, RDS leaves a final snapshot c
 
 - **No authentication.** The API trusts the `x-actor` header. `alb_ingress_cidrs` has no default, so you must choose who can reach the API. Add auth (ALB + Cognito/OIDC, or in the app) before opening it to `0.0.0.0/0`.
 - **HTTP unless `certificate_arn` is set.** With a certificate, port 80 redirects to HTTPS (TLS 1.3/1.2 policy).
-- **Password rotation.** RDS rotates the managed secret (every 7 days by default). Running tasks keep the password they started with, so connections fail after a rotation until the tasks restart: `aws ecs update-service --cluster <name> --service <name> --force-new-deployment`. Handling rotation in the app is planned, not built.
+- **The app connects as the RDS master user.** There is no separate least-privilege application role, so a compromised task has master-level database access. A production deploy should create a DML-only role on `triad_*`, run migrations with the master user (or a one-off task), and inject only the app role's secret. That split is not built.
+- **Password rotation.** RDS rotates the managed secret (every 7 days by default). Running tasks keep the password they started with, so connections fail after a rotation until the tasks restart: `aws ecs update-service --cluster "$(terraform output -raw cluster_name)" --service "$(terraform output -raw service_name)" --force-new-deployment`. `/readyz` pings over a pooled, already-authenticated connection, so it does **not** detect a rotated password and the ALB may keep a broken task marked healthy. Make the restart part of the rotation runbook. Handling rotation in the app is planned, not built.
 - Migrations run at every task start. sqlx takes a Postgres advisory lock, so concurrent starts are serialized.
 - No autoscaling, WAF, or alarms. A single NAT gateway means a NAT outage in its AZ cuts egress for both AZs.
 - SNS fan-out is not built. The outbox relay publishes to SQS only.

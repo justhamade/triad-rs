@@ -37,3 +37,18 @@ output "log_group" {
   description = "CloudWatch Logs group with the service's JSON logs."
   value       = aws_cloudwatch_log_group.app.name
 }
+
+output "cluster_name" {
+  description = "ECS cluster name (for aws ecs update-service after a password rotation)."
+  value       = aws_ecs_cluster.this.name
+}
+
+output "service_name" {
+  description = "ECS service name."
+  value       = aws_ecs_service.app.name
+}
+
+output "image_uri" {
+  description = "ECR image URI the service is configured to run (`repository_url:image_tag`)."
+  value       = "${aws_ecr_repository.app.repository_url}:${var.image_tag}"
+}

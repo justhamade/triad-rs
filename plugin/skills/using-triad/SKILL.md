@@ -1,7 +1,6 @@
 ---
 name: using-triad
 description: Use whenever the user mentions triad-rs, triad-core, `decide`/`evolve` aggregates with `Spec` scenarios, `app()` registries, `*-triad` binaries (`describe`, `check`, `query`), `triad.model.json`, or asks to build a Rust backend where the domain model is the spec, the tests and the AI context. Entry point; points to the focused sub-skills.
-user_invocable: true
 ---
 
 # triad-rs
