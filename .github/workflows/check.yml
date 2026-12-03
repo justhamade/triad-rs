@@ -21,6 +21,7 @@ jobs:
       - run: scripts/check.sh
   msrv:
     # The declared MSRV (1.85) must keep building with the locked dependency set.
+    # bank-server is excluded: it depends on the AWS SDK, which needs Rust 1.88 (its own rust-version).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +31,6 @@ jobs:
       - run: rustc --version
         env:
           RUSTUP_TOOLCHAIN: "1.85.0"
-      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --exclude bank-server --locked
         env:
           RUSTUP_TOOLCHAIN: "1.85.0"
