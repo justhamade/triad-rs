@@ -98,25 +98,13 @@ Expect around **$75–90/month** idle with the defaults. The NAT gateway is the 
 # ECR repo (otherwise destroy fails after `aws s3 rm`, which leaves object versions).
 terraform apply -var db_deletion_protection=false -var allow_destroy_with_data=true
 
-BUCKET=$(terraform output -raw exports_bucket)
-aws s3 rm "s3://$BUCKET" --recursive
-# Delete leftover versions (rm --recursive does not). Ignore an empty result.
-versions=$(aws s3api list-object-versions --bucket "$BUCKET" --output json \
-  --query '{Objects: (Versions+DeleteMarkers)[].[Key,VersionId] | [].{Key: [0], VersionId: [1]}}')
-if echo "$versions" | grep -q '"Key"'; then
-  aws s3api delete-objects --bucket "$BUCKET" --delete "$versions"
-fi
-
-REPO_NAME=$(terraform output -raw ecr_repository_url | cut -d/ -f2)
-IDS=$(aws ecr list-images --repository-name "$REPO_NAME" --query 'imageIds' --output json)
-if [ "$IDS" != "[]" ] && [ -n "$IDS" ] && [ "$IDS" != "null" ]; then
-  aws ecr batch-delete-image --repository-name "$REPO_NAME" --image-ids "$IDS"
-fi
-
+# allow_destroy_with_data turns on S3 force_destroy and ECR force_delete, which empty a
+# versioned bucket and a non-empty registry. `aws s3 rm --recursive` is not enough on its
+# own: it leaves object versions, and destroy would then fail.
 terraform destroy -var db_deletion_protection=false -var allow_destroy_with_data=true
 ```
 
-With `allow_destroy_with_data=true`, `terraform destroy` can also empty the versioned bucket and the ECR repo itself (`force_destroy` / `force_delete`). Keep that variable `false` outside throwaway demos.
+Keep `allow_destroy_with_data` false outside throwaway demos.
 
 With the default `db_skip_final_snapshot = false`, RDS leaves a final snapshot called `<name>-final`. It costs storage until you delete it.
 

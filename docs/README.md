@@ -1,6 +1,6 @@
 # triad-rs documentation
 
-Each page marks every feature as **works today** or **planned**. The single source for that split is [status.md](status.md).
+Each page marks every feature as **works today**, **written, not yet run**, or **planned**. The single source for those labels is [status.md](status.md).
 
 ## Learn
 

@@ -1,6 +1,6 @@
 # Concepts
 
-This page explains the ideas behind triad-rs. Every section is marked **Works today** or **Planned** (see [status.md](status.md)). For hands-on learning, start with the [quickstart](quickstart.md) and then the [tutorial](tutorial.md).
+This page explains the ideas behind triad-rs. Every section is marked **Works today**, **Written, not yet run**, or **Planned** (see [status.md](status.md)). For hands-on learning, start with the [quickstart](quickstart.md) and then the [tutorial](tutorial.md).
 
 ## The one-sentence version
 
@@ -141,7 +141,7 @@ Domain crates (`bank`, `ledger`, `tasks`) may not depend on tokio, async crates,
 
 ## Outbox and delivery — works today (SQS only)
 
-Every saved change writes outbox rows in the same database transaction. A relay (in `bank-server`) publishes pending rows to SQS and marks them published. Delivery is **at-least-once**, so consumers dedupe on the outbox id (`outbox_id` in bank-server's SQS messages). Postgres claims rows with a short lease, so several relays can run at once. A broker abstraction and SNS/Kafka/NATS are **planned** (M2b).
+Every saved change writes outbox rows in the same database transaction. A relay (in `bank-server`) publishes pending rows to SQS and marks them published. Delivery is **at-least-once**, so consumers should dedupe carefully: `outbox_id` is unique **within one database** (Postgres `BIGSERIAL`) or **one process** (`MemoryStore` restarts ids at 1). After an in-memory restart, a rebuilt database, or two environments sharing a queue, the same id can name a different event. For event-sourced aggregates, `(aggregate, stream_id, version)` is unique per event and is a safer key across process restarts. A globally unique event id is planned (M1b). Postgres claims rows with a short lease, so several relays can run at once; a lease can expire mid-batch, so two relays may still send the same row, and SQS standard queues do not preserve order — consumers should order event-sourced messages by `version`. A broker abstraction and SNS/Kafka/NATS are **planned** (M2b).
 
 ## Planned concepts (not built)
 

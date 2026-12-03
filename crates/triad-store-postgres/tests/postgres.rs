@@ -136,8 +136,39 @@ async fn outbox_is_written_with_the_change_and_can_be_marked() {
     let mine: Vec<_> = pending.iter().filter(|m| m.stream_id == id).collect();
     assert_eq!(mine.len(), 1);
     store.mark_published(&[mine[0].id]).await.unwrap();
+    // pending_outbox claims rows, so it cannot tell a published row from a still-leased one.
+    // Check the column directly, then expire any leftover claims and confirm it stays gone.
+    assert!(store.outbox_is_published(mine[0].id).await.unwrap());
+    store.expire_outbox_claims().await.unwrap();
     let after = store.pending_outbox(10_000).await.unwrap();
     assert!(after.iter().all(|m| m.stream_id != id));
+}
+
+#[tokio::test]
+async fn an_unmarked_row_is_claimable_again_after_the_lease_expires() {
+    let Some(store) = store().await else { return };
+    let _serial = OUTBOX.lock().await;
+    let id = unique("lease");
+    store
+        .append_events("Account", &id, 0, &[event(1)])
+        .await
+        .unwrap();
+    let first = store.pending_outbox(10_000).await.unwrap();
+    let mine: Vec<_> = first.into_iter().filter(|m| m.stream_id == id).collect();
+    assert_eq!(mine.len(), 1);
+    assert!(!store.outbox_is_published(mine[0].id).await.unwrap());
+    // Still leased: a second claim must not see it.
+    let during = store.pending_outbox(10_000).await.unwrap();
+    assert!(during.iter().all(|m| m.stream_id != id));
+    store.expire_outbox_claims().await.unwrap();
+    let again = store.pending_outbox(10_000).await.unwrap();
+    let ids: Vec<i64> = again
+        .iter()
+        .filter(|m| m.stream_id == id)
+        .map(|m| m.id)
+        .collect();
+    assert_eq!(ids, [mine[0].id]);
+    store.mark_published(&ids).await.unwrap();
 }
 
 #[tokio::test]
@@ -175,6 +206,12 @@ async fn multi_event_appends_get_one_outbox_version_per_event() {
         .map(|m| m.version)
         .collect();
     assert_eq!(versions, [1, 2]);
+    let ids: Vec<i64> = pending
+        .iter()
+        .filter(|m| m.stream_id == id)
+        .map(|m| m.id)
+        .collect();
+    store.mark_published(&ids).await.unwrap();
 }
 
 #[tokio::test]
@@ -201,4 +238,7 @@ async fn concurrent_relays_never_claim_the_same_rows() {
     // Claimed rows are not handed out again while the lease runs.
     let again = store.pending_outbox(10_000).await.unwrap();
     assert!(again.iter().all(|m| m.stream_id != id));
+    let mut ids = a;
+    ids.extend(b);
+    store.mark_published(&ids).await.unwrap();
 }

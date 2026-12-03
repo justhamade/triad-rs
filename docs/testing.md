@@ -1,6 +1,6 @@
 # Testing
 
-How to test a triad-rs model and the services built on it. Each layer is marked **works today** or **planned**.
+How to test a triad-rs model and the services built on it. Each layer is marked **works today**, **written, not yet run**, or **planned** (see [status.md](status.md)).
 
 | Layer | What it proves | Runs in plain `cargo test` | Status |
 |---|---|---|---|
@@ -9,8 +9,8 @@ How to test a triad-rs model and the services built on it. Each layer is marked 
 | Model snapshot | The public model changed only on purpose | yes | works today |
 | Runtime tests | Load / decide / save, concurrency, fail-closed | yes (memory store) | works today |
 | HTTP tests | Routes, statuses, problem+json | yes (`tower::ServiceExt::oneshot`) | works today |
-| Postgres tests | The same contract on a real database | only with `TRIAD_TEST_DATABASE_URL` | works today |
-| Ministack smoke | Outbox → SQS, export → S3 | script, needs Ministack | works today |
+| Postgres tests | The same contract on a real database | only with `TRIAD_TEST_DATABASE_URL` | works today (verified manually; CI job added, not yet run on GitHub) |
+| Ministack smoke | Outbox → SQS, export → S3 | script, needs Ministack | works today (verified manually; CI job added, not yet run on GitHub) |
 | Property tests | Random command sequences keep invariants | — | **planned (M1a)** |
 | Deterministic simulation | Faults, virtual time, replay | — | **planned (M2c)** |
 
@@ -129,18 +129,22 @@ Examples to copy:
 `crates/triad-store-postgres/tests/postgres.rs` runs the same contract against a real database. Without the variable, each test prints `skipped:` and passes, so `cargo test` stays green on machines without Postgres.
 
 ```sh
-# any reachable PostgreSQL; e.g. `docker compose up postgres` in examples/docker
+# Use a *dedicated* database, not the one a running bank-server is using: `pending_outbox`
+# claims unpublished rows for 30 seconds, which would stall that process's relay.
 TRIAD_TEST_DATABASE_URL=postgres://triad:change-me-local-only@localhost:5432/triad \
   cargo test -p triad-store-postgres
 ```
 
-On 2026-12-03, all five tests passed against PostgreSQL 17.12. They cover:
+On 2026-12-03, all eight tests passed against PostgreSQL 17 (dedicated local instance on port 55432, not the Compose app database). They cover:
 
 - append, load and conflict;
 - concurrent writers, where exactly one wins;
 - a runtime round trip in both persistence modes;
-- the outbox written with the change, then marked published;
-- a separate password.
+- the outbox written with the change, then marked published (`published_at` is checked directly);
+- a separate password;
+- one outbox version per event on a multi-event append;
+- concurrent relays never claiming the same row;
+- an unmarked row becoming claimable again after the lease expires.
 
 ## 6. Ministack smoke test (opt-in)
 

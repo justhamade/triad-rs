@@ -147,3 +147,27 @@ and refuses a non-local `AWS_ENDPOINT_URL` unless `TRIAD_ALLOW_NONLOCAL_ENDPOINT
 | F18 | LOW | `user_invocable: true` is not a Claude Code frontmatter key | **Fixed.** The line was dropped (default is invocable). |
 | F19 | MED | Missing CI smoke, no tflocal plan, no tasks-server Docker, no LICENSE, skills.md private-repo note | **Partly fixed.** A `smoke` CI job runs `smoke.sh` against Ministack + Postgres services (dummy credentials only). The private-repo note was already in `docs/skills.md` (**rejected** as missing). **Deferred:** `tflocal` / `terraform plan` against Ministack; a Docker path for `tasks-server`; LICENSE files (copyright holder not decided). The new CI jobs have not been run on GitHub. |
 
+
+## Docs / examples review — Round 2 (branch `docs-examples`)
+
+Reviewer: Claude Code (Opus), read-only, against head `d34fb3b`. Full text:
+`/workspace/triad-rust-design/review-docs-round2.md`. The reviewer confirmed 15 of 19
+round-1 fixes in the files, and found leftover accuracy/test issues around the new
+dedupe key and the outbox lease.
+
+| # | Sev | Issue | Outcome |
+|---|-----|-------|---------|
+| N1 | MED | `outbox_id` is only unique per database or per `MemoryStore` process; docs treated it as a global dedupe key (same data-loss class as F1, different key) | **Documented.** Scope is spelled out in `infra.md`, `concepts.md`, `bank-server/README.md` and the infra skill. For event-sourced aggregates, `(aggregate, stream_id, version)` is recommended across restarts. A globally unique event id remains **deferred** to M1b (the planned envelope). |
+| N2 | MED | The documented SQS message body omitted `outbox_id` | **Fixed.** Example body includes `"outbox_id":2`. |
+| N3 | MED | "Works today" was defined as "covered by `scripts/check.sh`", which contradicted "verified manually" rows; four pages still described two labels | **Fixed.** The definition now allows manual verification, stated per row. `status.md`, `docs/README.md`, `concepts.md` and `testing.md` describe three labels. |
+| N4 | MED | After the lease change, the "can be marked" test could no longer fail (a claimed unmarked row is also hidden), and lease expiry was untested | **Fixed.** The test now checks `published_at` via `outbox_is_published`, then expires claims and re-queries. New test `an_unmarked_row_is_claimable_again_after_the_lease_expires`. Both ran against PostgreSQL 17 (8 tests passed). |
+| N5 | LOW | "Two relays never send the same row at the same time" overclaimed; no note on SQS ordering | **Fixed** in `infra.md` and the skill: a batch can outlast the 30 s lease; consumers should order event-sourced messages by `version`. Releasing a claim on error is deferred. |
+| N6 | LOW | Teardown used invalid JMESPath `(Versions+DeleteMarkers)` | **Fixed.** The manual version-delete was removed; teardown relies on `allow_destroy_with_data` (`force_destroy` / `force_delete`), which was already required. |
+| N7 | LOW | `testing.md` still said "all five tests passed" | **Fixed.** List and count updated to eight, after a real run on 2026-12-03. |
+| N8 | LOW | Ministack README smoke output missed the new `e.g. <body>` line | **Fixed.** Pasted from the last successful smoke run (includes `outbox_id`). |
+| N9 | LOW | Outbox tests claim table-wide and could stall a running app's relay, or miss rows on a reused DB with >10,000 unpublished | **Partly fixed.** `testing.md` now requires a dedicated test database. Tests mark their own rows published afterwards. A throwaway schema per run is deferred. |
+| N10 | LOW | `UndeclaredBehaviour` and `InvariantViolated` 500s were not logged | **Fixed.** `exec_problem` logs them; the detail (useful invariant/event names) is unchanged. |
+| N11 | LOW | `AWS_ENDPOINT_URL_SQS` / `_S3` and `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` could still bypass `env.sh` | **Fixed.** Those variables are unset alongside the profile/token vars. Credentials remain forced to `test`. |
+
+Round-1 follow-ups the reviewer marked incomplete (F2 leftovers, F3 `testing.md` count, F9/F16 side effects) are covered by N2–N7 above. No new finding described unbuilt features as working or put real AWS at risk.
+

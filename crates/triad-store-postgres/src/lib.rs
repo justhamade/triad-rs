@@ -111,6 +111,36 @@ impl PostgresStore {
     pub fn pool(&self) -> &PgPool {
         &self.pool
     }
+
+    /// Marks every unpublished outbox claim as already expired. For tests of lease
+    /// recovery and of `mark_published` (a live claim would hide an unmarked row).
+    ///
+    /// # Errors
+    /// Database failures.
+    #[doc(hidden)]
+    pub async fn expire_outbox_claims(&self) -> Result<(), StoreError> {
+        sqlx::query(
+            "UPDATE triad_outbox SET claimed_until = now() - interval '1 second' \
+             WHERE published_at IS NULL AND claimed_until IS NOT NULL",
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(backend)?;
+        Ok(())
+    }
+
+    /// Whether `mark_published` has set `published_at` for this outbox id.
+    ///
+    /// # Errors
+    /// Database failures, or the id is missing.
+    #[doc(hidden)]
+    pub async fn outbox_is_published(&self, id: i64) -> Result<bool, StoreError> {
+        sqlx::query_scalar("SELECT published_at IS NOT NULL FROM triad_outbox WHERE id = $1")
+            .bind(id)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(backend)
+    }
 }
 
 /// Adds one outbox row per event; `versions[i]` is the version recorded for `events[i]`

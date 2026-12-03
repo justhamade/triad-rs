@@ -62,12 +62,12 @@ For RDS, use `sslmode=verify-full` and point `sslrootcert` at the RDS CA bundle 
 
 ## How events leave the service
 
-Each successful command writes its events **and** an outbox row in one database transaction. A background relay sends unpublished rows to SQS and then marks them published. Delivery is **at-least-once**: a crash between send and mark re-sends, so consumers must dedupe on `outbox_id` (stable across re-sends). Postgres claims rows with a 30-second lease, so several replicas can run the relay. SNS fan-out is not built. To get it today, subscribe consumers through an SNS topic in front of the queue yourself.
+Each successful command writes its events **and** an outbox row in one database transaction. A background relay sends unpublished rows to SQS and then marks them published. Delivery is **at-least-once**: a crash between send and mark re-sends, so consumers must dedupe. `outbox_id` is stable across *re-sends of the same row*, but it is only unique within one database (Postgres) or one process (`MemoryStore` restarts ids at 1). After an in-memory restart or a rebuilt database, the same id can name a new event. For event-sourced aggregates, `(aggregate, stream_id, version)` is unique per event and is the safer key across process restarts. Postgres claims rows with a 30-second lease, so several replicas can run the relay; if a batch outlasts the lease, another replica may send the same row. SQS standard queues do not preserve order: order event-sourced messages by `version`. SNS fan-out is not built. To get it today, subscribe consumers through an SNS topic in front of the queue yourself.
 
 Message body:
 
 ```json
-{"aggregate":"Account","stream_id":"acc-1","version":2,"event_type":"Deposited","payload":{"Deposited":{"amount_cents":500}}}
+{"outbox_id":2,"aggregate":"Account","stream_id":"acc-1","version":2,"event_type":"Deposited","payload":{"Deposited":{"amount_cents":500}}}
 ```
 
 ## Tests

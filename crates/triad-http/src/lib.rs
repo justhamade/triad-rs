@@ -140,6 +140,10 @@ pub fn exec_problem<A: Aggregate, S: Store>(
             tracing::error!(aggregate = A::NAME, code = error.code(), error = %error, "command failed");
             "internal error; see the server log".to_owned()
         }
+        ExecError::UndeclaredBehaviour(_) | ExecError::InvariantViolated(_) => {
+            tracing::error!(aggregate = A::NAME, code = error.code(), error = %error, "command failed");
+            error.to_string()
+        }
         _ => error.to_string(),
     };
     let serialized = match error {

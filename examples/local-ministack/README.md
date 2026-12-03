@@ -64,8 +64,8 @@ DATABASE_URL=postgres://user@localhost:5432/db examples/local-ministack/smoke.sh
 
 ```text
 ok: commands (Open, Deposit, rejected Withdraw)
-ok: outbox relay delivered events to SQS
-ok: export written to s3://triad-exports/exports/Account/smoke-1796310231.json
+ok: outbox relay delivered events to SQS, e.g. {"aggregate":"Account","event_type":"Opened","outbox_id":144,"payload":{"Opened":{"overdraft_limit_cents":0,"owner":"ada"}},"stream_id":"smoke-1796312568","version":1}
+ok: export written to s3://triad-exports/exports/Account/smoke-1796312568.json
 SMOKE PASSED
 ```
 

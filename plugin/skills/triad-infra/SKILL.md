@@ -32,7 +32,7 @@ let loaded = rt.load::<Task>(&id).await?;                 // version 0 = never w
 | `triad.unregistered` | The aggregate is not in `app()` |
 | `triad.store_unavailable` | Database error |
 
-Postgres tables: `triad_events`, `triad_states`, `triad_outbox`. The outbox is written in the same transaction as the change, and delivery is at-least-once: consumers dedupe on the outbox id (`outbox_id` in the SQS body). Postgres claims rows with a 30 s lease (`FOR UPDATE SKIP LOCKED`), so every replica can run a relay.
+Postgres tables: `triad_events`, `triad_states`, `triad_outbox`. The outbox is written in the same transaction as the change, and delivery is at-least-once. `outbox_id` (in the SQS body) is unique within one database or one `MemoryStore` process (ids restart at 1); for event-sourced aggregates, `(aggregate, stream_id, version)` is unique per event and survives a process restart. Postgres claims rows with a 30 s lease (`FOR UPDATE SKIP LOCKED`), so several replicas can run a relay; a lease can expire mid-batch. SQS standard queues do not preserve order.
 
 ## HTTP (works today)
 

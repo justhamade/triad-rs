@@ -1,8 +1,8 @@
 # What works today, and what is planned
 
-triad-rs is pre-release: there is no published crate and no stable API. Every other page uses the two labels below and links here.
+triad-rs is pre-release: there is no published crate and no stable API. Every other page uses the three labels below and links here.
 
-- **Works today** means the feature is in this repository, covered by `scripts/check.sh` (fmt, clippy `-D warnings`, tests, dependency denylist), and documented with output from a real run.
+- **Works today** means the feature is in this repository, documented with output from a real run, and verified — either by `scripts/check.sh` (fmt, clippy `-D warnings`, tests, dependency denylist) or **manually**, as the row itself says. A 'verified manually' row is still works-today; it is not covered by CI until that job has actually run on GitHub.
 - **Written, not yet run** means the files exist and have been checked statically (hadolint, `compose config`, `terraform fmt`/`validate`, trivy), but the containers have never been built or started and the Terraform has never been applied. Do not treat these as verified.
 - **Planned** means it is in [DESIGN.md](DESIGN.md) §13 and **does not exist yet**. Do not write code that expects it.
 
