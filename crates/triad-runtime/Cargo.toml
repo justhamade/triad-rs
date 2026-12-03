@@ -18,6 +18,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+schemars.workspace = true
 bank = { path = "../../examples/bank" }
 ledger = { path = "../../examples/ledger" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

@@ -3137,6 +3137,7 @@ version = "0.0.1"
 dependencies = [
  "bank",
  "ledger",
+ "schemars",
  "serde",
  "serde_json",
  "thiserror",
