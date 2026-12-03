@@ -6,7 +6,7 @@ What exists vs what is planned: `docs/status.md` (do not call planned features).
 
 This file is for working **inside the triad-rs repository**. To build an app with triad-rs, do not
 clone it: `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` (private repo:
-`gh auth setup-git` first), then `cargo triad new my-app`; the generated project has its own
+ask before `gh auth setup-git`, which edits ~/.gitconfig), then `cargo triad new my-app`; the generated project has its own
 `AGENTS.md`. Starting from a vague idea: `docs/discovery.md`. Moving an existing service over:
 `docs/migration.md`. Every `cargo triad` command below works from a clone too; with several apps
 choose one with `-p` (or run `cargo run -q -p bank-triad -- <command>` without installing).

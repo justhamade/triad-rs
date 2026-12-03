@@ -5,14 +5,15 @@
 > on 2026-12-03 (see [Verified](#verified)).
 
 Until the crates are published, install and depend on triad-rs from git (see the
-[quickstart](quickstart.md#1-install)). After publishing, `cargo install cargo-triad` and
-`cargo add` work without a git URL.
+[quickstart](quickstart.md#1-install)). After publishing (and the rename in blocker 1),
+`cargo install cargo-triad` and `cargo add` work without a git URL. **Never run `cargo add
+triad-core` or `triad-cli` today:** crates.io would give you someone else's crate.
 
 ## Blockers that need a decision first
 
 | # | Blocker | Details |
 |---|---|---|
-| 1 | **Two crate names are taken** | On 2026-12-03, crates.io already has `triad-core` (0.3.2) and `triad-cli` (0.3.2), owned by someone else. Both describe an unrelated "claim verification" project. `triad-runtime`, `triad-http`, `triad-store-postgres`, `triad-rs` and `cargo-triad` returned "does not exist"; names can be taken at any time, so re-check right before publishing. Cargo cannot publish `triad-core`/`triad-cli` from this repo. **Pick new names** (for example `triad-rs-core` and `triad-rs-cli`) and rename the packages. A package can keep its library name with `[lib] name = "triad_core"`, so `use triad_core::…` in user code does not change. Until then `cargo add triad-core` would fetch the wrong crate, so the docs only show git dependencies. |
+| 1 | **Two crate names are taken** | On 2026-12-03, crates.io already has `triad-core` (0.3.2) and `triad-cli` (0.3.2), owned by someone else. Both describe an unrelated "claim verification" project. `triad-runtime`, `triad-http`, `triad-store-postgres`, `triad-rs` and `cargo-triad` returned "does not exist"; names can be taken at any time, so re-check right before publishing. Cargo cannot publish `triad-core`/`triad-cli` from this repo. **Pick new names** (for example `triad-rs-core` and `triad-rs-cli`) and rename the packages. A package can keep its library name with `[lib] name = "triad_core"`, so `use triad_core::…` in user code does not change. Until then `cargo add triad-core` would fetch the wrong crate, so the docs only show git dependencies, and `cargo triad new --version` is a hard error. After the rename, update the names that `cargo-triad` hard-codes: the scaffold dependencies (`scaffold.rs`, `Source::dependency`), the model-binary detection (`candidates` in `project.rs`) and `doctor`; generate `triad-core = { package = "<new name>", version = "..." }` so user code keeps `use triad_core::…`. |
 | 2 | No LICENSE files | Manifests say `MIT OR Apache-2.0`, but the repository has no `LICENSE-MIT` / `LICENSE-APACHE`. Add them (the MIT text needs the copyright holder's name) before publishing. |
 | 3 | First publish needs an API token | crates.io [Trusted Publishing](https://crates.io/docs/trusted-publishing) only works for crates that already exist, so the first version of each crate is published by hand with a token. |
 | 4 | Version number | The workspace is `0.0.1`. Decide whether the first release is `0.0.1` or `0.1.0`. |
@@ -41,7 +42,7 @@ A crate can only be published after the crates it depends on are on the registry
 1. `triad-core`
 2. `triad-cli`, `triad-runtime` (either order)
 3. `triad-http`, `triad-store-postgres` (either order)
-4. `cargo-triad` (independent; publish last so that `cargo triad new --version` has something to point at)
+4. `cargo-triad` (independent; publish last, because re-enabling `cargo triad new --version` needs the renamed core and cli crates on the registry)
 
 ```sh
 # Dry runs: safe, upload nothing.
@@ -65,7 +66,7 @@ never be changed or deleted. It can only be yanked (`cargo yank --version 0.0.1 
 ## After publishing
 
 1. Make `cargo triad new` default to crates.io versions (today the default is a git
-   dependency, and `--version X` selects a registry version).
+   dependency and `--version` is refused, see blocker 1) and allow `--version X`.
 2. Update the quickstart's install line to `cargo install cargo-triad`.
 3. Tag the release, for example `git tag v0.1.0 && git push origin v0.1.0`.
 

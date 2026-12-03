@@ -39,11 +39,10 @@ fn metadata(manifest_path: Option<&Path>) -> Result<Value, String> {
         .map_err(|e| format!("could not run cargo: {e}"))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        let first = err.lines().next().unwrap_or("cargo metadata failed");
         return Err(format!(
-            "this directory is not inside a Cargo project ({}). Create one with \
+            "cargo could not read the project here:\n{}\nCreate a project with \
              `cargo triad new <name>`, or cd into an existing triad project",
-            first.trim_start_matches("error: ")
+            err.trim_end()
         ));
     }
     serde_json::from_slice(&out.stdout).map_err(|e| format!("unreadable cargo metadata: {e}"))
@@ -171,7 +170,7 @@ pub fn build(target: &Target) -> Result<PathBuf, (u8, String)> {
     cmd.args(["build", "--package", &target.package, "--bin", &target.bin])
         .arg("--manifest-path")
         .arg(target.dir.join("Cargo.toml"))
-        .arg("--message-format=json-render-diagnostics");
+        .arg("--message-format=json");
     // On a terminal show Cargo's progress (a first build takes a while); otherwise stay quiet
     // so output is deterministic. Compiler errors are always shown (on stderr).
     if !std::io::stderr().is_terminal() {
@@ -182,17 +181,45 @@ pub fn build(target: &Target) -> Result<PathBuf, (u8, String)> {
         .stderr(Stdio::inherit())
         .output()
         .map_err(|e| (EXIT_USAGE, format!("could not run cargo build: {e}")))?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    // Show rustc's own rendering of every diagnostic (stderr), and note whether any was an error.
+    let mut compile_error = false;
+    for line in stdout.lines() {
+        let Ok(message) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if message["reason"] == "compiler-message" {
+            if let Some(rendered) = message["message"]["rendered"].as_str() {
+                eprint!("{rendered}");
+            }
+            compile_error |= message["message"]["level"] == "error";
+        }
+    }
     if !out.status.success() {
-        return Err((
-            EXIT_BUILD_FAILED,
-            format!(
-                "building `{}` (package `{}`) failed; fix the compiler errors above",
-                target.bin, target.package
-            ),
-        ));
+        // Only a rustc error means "the project did not compile". Anything else (a failed
+        // fetch or git authentication, a missing bin target) is a setup problem.
+        return Err(if compile_error {
+            (
+                EXIT_BUILD_FAILED,
+                format!(
+                    "building `{}` (package `{}`) failed; fix the compiler errors above",
+                    target.bin, target.package
+                ),
+            )
+        } else {
+            (
+                EXIT_USAGE,
+                format!(
+                    "cargo could not build `{}` (package `{}`) and reported no compiler error: \
+                     see Cargo's message above (a dependency fetch or git authentication \
+                     failure, a missing `bin` target?). `cargo triad doctor --build` checks the setup",
+                    target.bin, target.package
+                ),
+            )
+        });
     }
     let mut exe = None;
-    for line in String::from_utf8_lossy(&out.stdout).lines() {
+    for line in stdout.lines() {
         let Ok(message) = serde_json::from_str::<Value>(line) else {
             continue;
         };

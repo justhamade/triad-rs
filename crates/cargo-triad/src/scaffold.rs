@@ -22,20 +22,34 @@ pub enum Source {
     Version(String),
 }
 
+/// Escapes a value for a TOML basic string (backslashes and quotes; control characters are
+/// rejected earlier, in `run`).
+fn toml_escape(value: &str) -> String {
+    value.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
 impl Source {
     fn dependency(&self, name: &str) -> String {
         match self {
-            Self::Git { url, pin } => match pin {
-                Some((k, v)) => format!("{name} = {{ git = \"{url}\", {k} = \"{v}\" }}"),
-                None => format!("{name} = {{ git = \"{url}\" }}"),
-            },
+            Self::Git { url, pin } => {
+                let url = toml_escape(url);
+                match pin {
+                    Some((k, v)) => {
+                        format!(
+                            "{name} = {{ git = \"{url}\", {k} = \"{}\" }}",
+                            toml_escape(v)
+                        )
+                    }
+                    None => format!("{name} = {{ git = \"{url}\" }}"),
+                }
+            }
             Self::Path(root) => {
                 format!(
                     "{name} = {{ path = \"{}\" }}",
-                    root.join("crates").join(name).display()
+                    toml_escape(&root.join("crates").join(name).display().to_string())
                 )
             }
-            Self::Version(v) => format!("{name} = \"{v}\""),
+            Self::Version(v) => format!("{name} = \"{}\"", toml_escape(v)),
         }
     }
 
@@ -115,8 +129,18 @@ const RESERVED: &[&str] = &[
     "alloc",
     "test",
     "serde",
+    "serde_json",
     "schemars",
     "thiserror",
+];
+
+/// Rust keywords (strict, reserved and 2024-edition), which cannot be crate names.
+const KEYWORDS: &[&str] = &[
+    "abstract", "as", "async", "await", "become", "box", "break", "const", "continue", "crate",
+    "do", "dyn", "else", "enum", "extern", "false", "final", "fn", "for", "gen", "if", "impl",
+    "in", "let", "loop", "macro", "match", "mod", "move", "mut", "override", "priv", "pub", "ref",
+    "return", "self", "static", "struct", "super", "trait", "true", "try", "type", "typeof",
+    "unsafe", "unsized", "use", "virtual", "where", "while", "yield",
 ];
 
 /// Validates a package name for `cargo triad new`.
@@ -142,9 +166,19 @@ pub fn validate_name(name: &str) -> Result<(), String> {
     if name.len() > 64 {
         return Err(format!("`{name}`: at most 64 characters"));
     }
-    if RESERVED.contains(&name) {
+    // The crate is referred to by its identifier (`-` becomes `_`), so compare that form too.
+    let ident = name.replace('-', "_");
+    if RESERVED
+        .iter()
+        .any(|r| *r == name || r.replace('-', "_") == ident)
+    {
         return Err(format!(
             "`{name}` is reserved (it would clash with a dependency); pick another name"
+        ));
+    }
+    if KEYWORDS.contains(&ident.as_str()) {
+        return Err(format!(
+            "`{name}` is a Rust keyword and cannot be a crate name; pick another name"
         ));
     }
     Ok(())
@@ -211,7 +245,7 @@ Source options: where the new project gets `triad-core` and `triad-cli`:
   --git URL                  default: https://github.com/justhamade/triad-rs
   --branch B | --tag T | --rev SHA
                              pin the git dependency (default: the repository's default branch)
-  --version VERSION          crates.io version, once the crates are published (planned: not yet)
+  --version VERSION          not available: crates.io has an unrelated `triad-core` (docs/publishing.md)
 ";
 
 /// `cargo triad new <name> [options]`.
@@ -219,54 +253,86 @@ Source options: where the new project gets `triad-core` and `triad-cli`:
 /// # Errors
 /// Usage errors and filesystem errors, as a message for the user.
 pub fn run(args: &[String]) -> Result<u8, String> {
-    let mut name: Option<String> = None;
-    let mut git = DEFAULT_GIT.to_owned();
-    let mut pin: Option<(String, String)> = None;
-    let mut path = std::env::var_os("TRIAD_RS_PATH").map(PathBuf::from);
-    let mut version: Option<String> = None;
     if args.iter().any(|a| a == "--help" || a == "-h") {
         print!("{NEW_HELP}");
         return Ok(0);
     }
+    let mut name: Option<String> = None;
+    let mut git: Option<String> = None;
+    let mut pins: Vec<(String, String)> = Vec::new();
+    let mut path: Option<PathBuf> = None;
+    let mut version_requested = false;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let mut value = |flag: &str| -> Result<String, String> {
-            iter.next()
+            let v = iter
+                .next()
                 .cloned()
-                .ok_or_else(|| format!("`{flag}` needs a value"))
+                .ok_or_else(|| format!("`{flag}` needs a value"))?;
+            if v.chars().any(char::is_control) {
+                return Err(format!("`{flag}`: control characters are not allowed"));
+            }
+            Ok(v)
         };
         match arg.as_str() {
-            "--git" => git = value("--git")?,
+            "--git" => git = Some(value("--git")?),
             "--branch" | "--tag" | "--rev" => {
-                pin = Some((arg.trim_start_matches('-').to_owned(), value(arg)?));
+                pins.push((arg.trim_start_matches('-').to_owned(), value(arg)?));
             }
-            "--version" => version = Some(value("--version")?),
+            "--version" => {
+                let _ = value("--version")?;
+                version_requested = true;
+            }
             "--path-to-triad" => path = Some(PathBuf::from(value("--path-to-triad")?)),
             flag if flag.starts_with('-') => return Err(format!("unknown option `{flag}`")),
             other if name.is_none() => name = Some(other.to_owned()),
             other => return Err(format!("unexpected argument `{other}`")),
         }
     }
-    let name =
-        name.ok_or("usage: cargo triad new <name> [--git URL [--branch B]] [--version V]")?;
+    if version_requested {
+        return Err(
+            "`--version` is not available: the crates are not published, and the names \
+             `triad-core` and `triad-cli` on crates.io belong to an unrelated project, so a \
+             crates.io dependency would pull in the wrong crate (docs/publishing.md). Use \
+             `--git`, optionally with `--branch`, `--tag` or `--rev`"
+                .into(),
+        );
+    }
+    if pins.len() > 1 {
+        return Err("give at most one of `--branch`, `--tag` and `--rev`".into());
+    }
+    let name = name.ok_or("usage: cargo triad new <name> [--git URL [--branch B]]")?;
     validate_name(&name)?;
-    let source = match (path, version) {
-        (Some(root), _) => {
-            let root = root
-                .canonicalize()
-                .map_err(|e| format!("--path-to-triad {}: {e}", root.display()))?;
-            if !root.join("crates/triad-core/Cargo.toml").exists() {
-                return Err(format!(
-                    "{} is not a triad-rs checkout (crates/triad-core is missing)",
-                    root.display()
-                ));
-            }
-            Source::Path(root)
+    // An explicit flag beats the hidden TRIAD_RS_PATH variable; flags that contradict each
+    // other are an error rather than silently ignored.
+    if path.is_some() && (git.is_some() || !pins.is_empty()) {
+        return Err(
+            "`--path-to-triad` cannot be combined with `--git`, `--branch`, `--tag` or `--rev`"
+                .into(),
+        );
+    }
+    if path.is_none() && git.is_none() && pins.is_empty() {
+        path = std::env::var_os("TRIAD_RS_PATH").map(PathBuf::from);
+    }
+    let source = if let Some(root) = path {
+        let root = root
+            .canonicalize()
+            .map_err(|e| format!("--path-to-triad {}: {e}", root.display()))?;
+        if !root.join("crates/triad-core/Cargo.toml").exists() {
+            return Err(format!(
+                "{} is not a triad-rs checkout (crates/triad-core is missing)",
+                root.display()
+            ));
         }
-        (None, Some(v)) => Source::Version(v),
-        (None, None) => Source::Git { url: git, pin },
+        Source::Path(root)
+    } else {
+        Source::Git {
+            url: git.unwrap_or_else(|| DEFAULT_GIT.to_owned()),
+            pin: pins.pop(),
+        }
     };
     let dir = PathBuf::from(&name);
+    refuse_inside_workspace(&dir)?;
     let written = write_project(&dir, &name, &source)?;
     println!(
         "Created `{name}` in ./{name} ({} files; triad-core and triad-cli from {}).",
@@ -277,6 +343,30 @@ pub fn run(args: &[String]) -> Result<u8, String> {
     Ok(0)
 }
 
+/// The generated project is a standalone package. Inside a Cargo workspace Cargo would treat it
+/// as a would-be member and refuse to build it, so refuse up front with a clear message.
+fn refuse_inside_workspace(dir: &Path) -> Result<(), String> {
+    let absolute = std::env::current_dir()
+        .map_err(|e| format!("cannot read the current dir: {e}"))?
+        .join(dir);
+    for ancestor in absolute.ancestors().skip(1) {
+        let manifest = ancestor.join("Cargo.toml");
+        let is_workspace = fs::read_to_string(&manifest).is_ok_and(|text| {
+            text.lines()
+                .any(|l| l.trim_start().starts_with("[workspace"))
+        });
+        if is_workspace {
+            return Err(format!(
+                "{} is inside the Cargo workspace at {}, so the new project could not be built \
+                 on its own. Run `cargo triad new` in a directory outside it",
+                absolute.display(),
+                manifest.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -285,7 +375,22 @@ mod tests {
     fn names_are_validated() {
         assert!(validate_name("my-app").is_ok());
         assert!(validate_name("shop_2").is_ok());
-        for bad in ["", "My-App", "2fast", "my app", "triad-core", "test", "a/b"] {
+        for bad in [
+            "",
+            "My-App",
+            "2fast",
+            "my app",
+            "triad-core",
+            "triad_core",
+            "triad_cli",
+            "serde_json",
+            "test",
+            "a/b",
+            "self",
+            "fn",
+            "async",
+            "crate",
+        ] {
             assert!(validate_name(bad).is_err(), "{bad}");
         }
         assert!(validate_name(&"a".repeat(65)).is_err());

@@ -16,7 +16,7 @@ Full guide with a worked, replayed example: `docs/discovery.md` in the triad-rs 
 
 ## Workflow
 
-1. **Frame.** Ask for the idea in the user's words, who uses it, and what hurts today. Write 3 sentences back.
+1. **Frame and set up.** Ask for the idea in the user's words, who uses it, and what hurts today. Write 3 sentences back. Agree a project name and a working directory the user chose (outside any Cargo workspace). Check `cargo triad --version` (install: `cargo install --git https://github.com/justhamade/triad-rs cargo-triad`; until merged to `main` add `--branch docs-examples`; if Cargo cannot authenticate, ask before running `gh auth setup-git`, which edits `~/.gitconfig`). Run `cargo triad new <name>` now, so every note below lands **inside the project** (`<name>/docs/domain/`) and nothing is written anywhere else.
 2. **Events (lite event storming).** Elicit domain events in the past tense, unsorted. Order them on a timeline, note parallel tracks, mark pivotal events and hot spots. Then, for each event, the command that causes it and who sends it.
 3. **Glossary.** One line per term in the experts' words, plus "not to be confused with". Any word with two meanings is a bounded-context signal.
 4. **Aggregates and invariants.** Group commands and events by what must stay consistent together. Apply Vernon's rules: protect true invariants inside the boundary; keep aggregates small; reference others by id only; use eventual consistency outside the boundary. Separate input validation (a coded error on one command) from invariants (an `Invariant` over state).
@@ -24,14 +24,14 @@ Full guide with a worked, replayed example: `docs/discovery.md` in the triad-rs 
 6. **Persistence per aggregate.** Event-sourced when the history is valuable (audit, disputes, undo, many consumers); state-stored for mostly CRUD aggregates. Default to state-stored when unsure. Existing data is not converted if it is switched later.
 7. **Contexts.** Start with one. Split only for two meanings of one word, different owners or pace, or different consistency needs. One context is one `App`, one project. Share only event contracts between contexts.
 8. **Examples.** For each rule write Given (events) / When (command) / Then (events or error code). Every command: one happy path. Every rule: one scenario that breaks it.
-9. **Write the notes** into `docs/domain/` using the templates below. Show the user and get approval.
-10. **Scaffold and model.** Check `cargo triad --version` (install: `cargo install --git https://github.com/justhamade/triad-rs cargo-triad`; private repo: `gh auth setup-git` first). Run `cargo triad new <name>`, `cd <name>`, then write the aggregate (load `triad-aggregate`) and its declaration.
+9. **Write the notes** into `<name>/docs/domain/` using the templates below. Show the user and get approval.
+10. **Model.** `cd <name>`, then write the aggregate (load `triad-aggregate`) and its declaration, replacing the sample `Task`.
 11. **Stub scenarios, then fill.** Run `cargo triad check`; it lists a stub per missing scenario. Paste them, name them from the examples, fill them in (load `triad-scenarios`).
 12. **Run the gate** until it passes: `cargo triad check --json --strict` (exit 0), then `cargo test`. Report the scenario count and `cargo triad describe`.
 
 ## Templates
 
-`docs/domain/glossary.md`:
+`docs/domain/glossary.md` (inside the project):
 
 ```markdown
 | Term | Meaning | Not to be confused with |

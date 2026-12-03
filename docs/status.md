@@ -16,7 +16,7 @@ Last checked against the code: 2026-12-03 (branch `docs-examples`).
 | Catalog | Machine-readable model (`catalog_version` 1), JSON schemas, model hash, sliced queries | `triad-core::catalog` |
 | Gate | `check`: runs every scenario, enforces declarations, coverage, error-code rules, TODO stubs; lenient and strict modes | `triad-core::check` |
 | CLI | Per-app `triad` binary: `describe`, `check`, `query list_aggregates` / `uncovered_commands` / `scenarios_for`, `help` | `crates/triad-cli` |
-| `cargo triad` | Installable Cargo subcommand: `cargo install --git ... cargo-triad` (tested into a temp root, with `gh auth setup-git` and with `CARGO_NET_GIT_FETCH_WITH_CLI=true`), `cargo triad new` (standalone scaffold; git, path or version source), `doctor`, and passthrough of `describe`/`check`/`query` with the exit code. Covered by unit and end-to-end tests | `crates/cargo-triad` |
+| `cargo triad` | Installable Cargo subcommand: `cargo install --git ... cargo-triad` (tested into a temp root, with `gh auth setup-git` and with `CARGO_NET_GIT_FETCH_WITH_CLI=true`), `cargo triad new` (standalone scaffold; git or path source), `doctor`, and passthrough of `describe`/`check`/`query` with the exit code. Covered by unit and end-to-end tests | `crates/cargo-triad` |
 | Snapshot | Committed `triad.model.json` compared in a test | `examples/*/tests/snapshot.rs` |
 | Runtime | Async `Runtime` over a `Store` port. It reads persistence, allowed events and errors from the catalog, fails closed on undeclared behaviour and invariant breaks, and uses optimistic concurrency | `crates/triad-runtime` |
 | Stores | `MemoryStore`; `PostgresStore` (sqlx, rustls, embedded migrations, transactional outbox). Postgres tests were **verified manually** against PostgreSQL 17; a CI Postgres service is in the workflow but has not run on GitHub yet | `crates/triad-runtime`, `crates/triad-store-postgres` |
@@ -39,7 +39,7 @@ Last checked against the code: 2026-12-03 (branch `docs-examples`).
 - **No retry on conflict.** Concurrent writers get `409 triad.conflict`; the client retries.
 - Outbox delivery is **at-least-once**, and the relay publishes to SQS only.
 - Commands and events are written by hand. `#[derive(Model)]` is planned.
-- `cargo triad` installs from git only. The crates are **not published to crates.io** (so `cargo install cargo-triad` and `cargo add triad-core` do not work yet); `triad-core` and `triad-cli` are already taken there by an unrelated project. See [publishing.md](publishing.md). `cargo triad new --version` is wired up but cannot work until publication.
+- `cargo triad` installs from git only. The crates are **not published to crates.io** (so `cargo install cargo-triad` does not work yet). `triad-core` and `triad-cli` are already taken on crates.io by an unrelated project: `cargo add triad-core` would fetch the wrong crate, so `cargo triad new --version` is refused. See [publishing.md](publishing.md).
 - The scaffold has no HTTP server or Postgres template yet; those are shown in the tutorial and `examples/tasks-server`.
 - The domain crate is pure and synchronous by rule (the denylist enforces it). All async code lives in adapter crates.
 

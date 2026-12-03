@@ -56,7 +56,7 @@ Next:
 
 `my-app` is an ordinary standalone Cargo package (no workspace). It contains a small `Task` aggregate with six scenarios, a two-line `triad` binary that `cargo triad` runs, `tests/spec.rs` so `cargo test` runs the scenarios too, `AGENTS.md` and `CLAUDE.md` for coding agents, and the triad skills in `.claude/skills/`. `cargo triad doctor` checks the toolchain and the wiring.
 
-`cargo triad new` takes the source of the framework crates as options: `--git URL`, `--branch`/`--tag`/`--rev`, and (after publishing) `--version`. The generated `Cargo.toml` depends on the framework like any other Rust project (shown for the default source; with `--branch docs-examples` each git dependency also carries `branch = "docs-examples"`):
+`cargo triad new` takes the source of the framework crates as options: `--git URL` and one of `--branch`/`--tag`/`--rev`. (`--version` is refused today: the crates are not published, and the names `triad-core` and `triad-cli` on crates.io belong to an unrelated project.) The generated `Cargo.toml` depends on the framework like any other Rust project (shown for the default source; with `--branch docs-examples` each git dependency also carries `branch = "docs-examples"`):
 
 ```toml
 [dependencies]
@@ -68,7 +68,7 @@ schemars = "1"
 thiserror = "2"
 ```
 
-You can add triad to an existing crate yourself with `cargo add --git https://github.com/justhamade/triad-rs triad-core triad-cli` (and `cargo add triad-core triad-cli` once published).
+You can add triad to an existing crate yourself with `cargo add --git https://github.com/justhamade/triad-rs triad-core triad-cli` (do not use `cargo add triad-core` from crates.io: that name is taken by an unrelated project, see [publishing.md](publishing.md)).
 
 ## 3. Run the gate and look at the model
 

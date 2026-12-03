@@ -14,6 +14,7 @@ Usage: scripts/check_docs.py [--update-cli]   (--update-cli rewrites the console
 """
 import pathlib
 import re
+import json
 import os
 import shutil
 import subprocess
@@ -89,9 +90,18 @@ SHIM = 'cargo() { if [ "${1:-}" = triad ]; then shift; "$CARGO_TRIAD" triad "$@"
 
 def cargo_triad():
     if "bin" not in _CARGO_TRIAD:
-        subprocess.run(["cargo", "build", "-q", "-p", "cargo-triad"], cwd=ROOT, check=True)
-        target = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
-        _CARGO_TRIAD["bin"] = str(target / "debug" / "cargo-triad")
+        build = subprocess.run(["cargo", "build", "-q", "-p", "cargo-triad", "--message-format=json"],
+                               cwd=ROOT, check=True, capture_output=True, text=True)
+        for line in build.stdout.splitlines():
+            try:
+                message = json.loads(line)
+            except ValueError:
+                continue
+            if message.get("reason") == "compiler-artifact" and message.get("executable") \
+                    and message["target"]["name"] == "cargo-triad":
+                _CARGO_TRIAD["bin"] = message["executable"]
+        if "bin" not in _CARGO_TRIAD:  # fully cached builds still report the artifact; be explicit if not
+            raise SystemExit("could not locate the cargo-triad executable from cargo's output")
     return _CARGO_TRIAD["bin"]
 
 
@@ -164,7 +174,6 @@ def frontmatter(path):
 
 
 def check_plugin():
-    import json
     errors = []
     for manifest in [ROOT / ".claude-plugin" / "marketplace.json", ROOT / "plugin" / ".claude-plugin" / "plugin.json"]:
         try:

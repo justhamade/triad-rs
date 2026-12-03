@@ -213,7 +213,7 @@ You now have a first model whose rules are examples that run. From here: add `Re
 
 ## Let the agent run it
 
-The `triad-discovery` skill (also copied into every project made by `cargo triad new`) turns this guide into an interview workflow: it asks the questions above one topic at a time, writes `docs/domain/glossary.md`, `events.md` and `aggregates.md` from templates, then runs `cargo triad new`, writes stub scenarios from the examples, and loops on `cargo triad check --json --strict` until it passes. In Claude Code the entry point is `/triad-rs:discover <your idea>`. The agent never invents features: policies and read models stay in the notes as **planned** until they exist. See [skills.md](skills.md).
+The `triad-discovery` skill (also copied into every project made by `cargo triad new`) turns this guide into an interview workflow: it asks the questions above one topic at a time, runs `cargo triad new` first (in a directory you choose, outside any Cargo workspace) so that every note lands inside the project, writes `docs/domain/glossary.md`, `events.md` and `aggregates.md` from templates, then writes stub scenarios from the examples and loops on `cargo triad check --json --strict` until it passes. In Claude Code the entry point is `/triad-rs:discover <your idea>`. The agent never invents features: policies and read models stay in the notes as **planned** until they exist. See [skills.md](skills.md).
 
 ## Further reading
 

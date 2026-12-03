@@ -171,3 +171,29 @@ dedupe key and the outbox lease.
 
 Round-1 follow-ups the reviewer marked incomplete (F2 leftovers, F3 `testing.md` count, F9/F16 side effects) are covered by N2–N7 above. No new finding described unbuilt features as working or put real AWS at risk.
 
+
+## Install-first / `cargo-triad` / discovery / migration review — Round 1 (branch `docs-examples`)
+
+Reviewer: Claude Code (Opus), read-only, against head `a366309`. Full text:
+`/workspace/triad-rust-design/review-install-round1.md`. The reviewer confirmed that the release
+workflow only dry-runs, the trusted-publishing description is right, packaging includes every
+template, MSRV 1.85 holds, the `Store` / `aggregate_routes` / `EventDecl::version` claims match the
+code, and the cited DDD sources are accurate. No finding described unbuilt tooling as working.
+
+| # | Sev | Issue | Outcome |
+|---|-----|-------|---------|
+| I1 | HIGH | `cargo triad new --version V` wrote `triad-core = "V"`; those names on crates.io belong to an unrelated project (dependency confusion). Docs said `--version` "cannot work" and `cargo add triad-core` "does not work yet" (both succeed, with the wrong crate) | **Fixed.** `--version` is a hard error with the reason. `status.md`, `quickstart.md`, `publishing.md`, `cli.md` and the `triad-cli` skill say never to `cargo add triad-core`. `publishing.md` blocker 1 lists the places `cargo-triad` hard-codes the names. A test covers it |
+| I2 | HIGH | Migration skill let an agent scaffold and write notes inside the legacy repo, breaking "never modify the legacy system" | **Fixed.** New step 0: a directory outside the legacy tree and outside any Cargo workspace; `cargo triad new` runs there first; INVENTORY/PLAN live in the new project; refuse to scaffold inside the legacy checkout. Same in `migrate.md` and `migration.md` step 4 |
+| I3 | HIGH | "Shadow every request" would send writes to the live new service: duplicate outbox side effects, a dual write | **Fixed.** Shadow reads and safe requests only; replay writes against an isolated copy with the relay off; "the new service publishes nothing before cut-over" added to the checklist, the skill and the command |
+| I4 | MED | `cargo triad new` under a Cargo workspace succeeded but the project could not build, with a cut-off error | **Fixed.** `new` refuses inside a workspace (test added). `cargo metadata` failures now show Cargo's full message |
+| I5 | MED | Name checks missed `triad_core`, `triad_cli`, `serde_json` and Rust keywords | **Fixed.** Reserved names are compared in identifier form, with a keyword list; unit and e2e tests |
+| I6 | MED | Every failed `cargo build` (fetch or auth failure, missing bin) was exit 101, "did not compile" | **Fixed.** 101 only when rustc reported an error (diagnostics are now rendered from `--message-format=json`); other failures exit 2 with a setup message. Test added (unreachable git source) |
+| I7 | MED | Skills' install command lacked `--branch docs-examples` while `main` has no `cargo-triad`; skills told agents to run `gh auth setup-git`, which edits the global `~/.gitconfig` | **Fixed.** Skills, commands and `AGENTS.md` say to add the branch until the merge, to ask before `gh auth setup-git`, or to use `CARGO_NET_GIT_FETCH_WITH_CLI=true` for one command |
+| I8 | MED | The opening-event backfill ("a scenario like any other event") does not satisfy the strict gate (a `given` does not count) and an `Import` command is reachable over unauthenticated HTTP | **Fixed in the docs.** `migration.md` and the skill explain the gate rule, the exposure, the `ctx.actor` guard behind an authenticating proxy, and the `Store::append_events` alternative. No code change |
+| I9 | MED | "Cannot rot" overclaimed: the e2e replays compared only substrings, and the `text` blocks are not checked by `check_docs.py` | **Fixed.** The replay tests now assert that `docs/quickstart.md` and `docs/discovery.md` contain the real output (full text for the quickstart and stage-1/final blocks; every non-`...` line for the discovery stub block) |
+| I10 | MED | The discovery skill wrote `docs/domain/` before scaffolding, outside the project | **Fixed.** Scaffold first (step 1), notes under `<name>/docs/domain/`; `discover.md` and `discovery.md` updated |
+| I11 | LOW | `cli.md` exit-code table lacked 101 and the setup-error cases | **Fixed** |
+| I12 | LOW | Source options silently overridden (`TRIAD_RS_PATH`, `--version` with pins, several pins); unescaped TOML | **Fixed.** Explicit flags beat the env var; conflicts are errors; values are TOML-escaped; control characters rejected |
+| I13 | LOW | Tutorial claimed Steps 2 to 8 work standalone; only the finished `lib.rs` plus `check --strict` was checked | **Fixed.** Now Steps 2 to 7, with Step 8 labelled as written for the clone |
+| I14 | LOW | Generated projects in e2e tests had no lockfile, so a new upstream release could break CI; temp dirs left behind | **Fixed.** The workspace `Cargo.lock` is copied in; temp dirs are removed |
+| I15 | LOW | `check_docs.py` assumed `./target` or `$CARGO_TARGET_DIR` for the binary | **Fixed.** It reads the executable path from Cargo's JSON output |

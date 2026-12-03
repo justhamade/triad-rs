@@ -59,8 +59,11 @@ Before writing the aggregate, record **what the legacy system does today**. Mich
 
 ### 4. Build the model beside the legacy code
 
+Create the new project in a directory **outside** the legacy repository (and outside any Cargo workspace: `cargo triad new` refuses to create a project inside one). The inventory, the plan and the characterization scenarios live in the new project, so the legacy repo is never written to:
+
 ```sh
-cargo triad new billing        # a standalone project; the legacy repo is not touched
+cd ~/work                      # not inside the legacy checkout
+cargo triad new billing        # a standalone project
 cd billing
 ```
 
@@ -82,7 +85,7 @@ Never let both systems write the same data. One system of record per context at 
 
 Switch an aggregate to `Persistence::EventSourced` when its history has value (audit, disputes, undo, many consumers). Changing `app()` does not convert data, so you must **backfill**:
 
-- Write one synthetic **opening event** per instance that carries the legacy state (for example `Imported { balance_cents, as_of_ms }`), then continue with real events. Declare it and give it a scenario like any other event.
+- Write one synthetic **opening event** per instance that carries the legacy state (for example `Imported { balance_cents, as_of_ms }`), then continue with real events. The strict gate fails on a declared event that no scenario emits (`event_never_emitted`), and a `given` list does not count. So the opening event needs a command that emits it (an `Import` command with a scenario), **and that command is reachable over HTTP**: `aggregate_routes` mounts every command of the aggregate, and `x-actor` is not authenticated. Make `decide` reject `Import` unless `ctx.actor` is your migration actor, and let only your authenticating proxy set `x-actor` (Triad does not authenticate it). Or backfill with a one-off job that calls `Store::append_events` directly, and accept that the gate then warns about the undeclared-in-scenarios event.
 - Reconstructing *real* past events from audit logs is possible only if the logs are complete. Prefer the opening event over fiction.
 - **Upcasting** (reading old event shapes as new ones) and **snapshots** are **planned**. Until they exist, never rename or remove a stored event variant; add new ones.
 
@@ -91,7 +94,7 @@ Switch an aggregate to `Persistence::EventSourced` when its history has value (a
 Put a routing layer (reverse proxy, API gateway, or a feature flag in the legacy app) in front. Route one slice of traffic, by path or tenant, to the new service; everything else stays on the legacy system.
 
 - Triad's HTTP shape is `POST /{base}/{id}/commands` with a serde-externally-tagged body (`{"Deposit":{"amount_cents":500}}`) and `application/problem+json` errors with the statuses you declared. Legacy clients do not send that. Either translate in the ACL (a thin handler or the proxy) or update the clients.
-- Shadow first: send each request to both, serve the legacy answer, and diff. Only then serve the new one. GitHub's [Scientist](https://github.com/github/scientist) library is the well-known example of the idea; it is not part of triad-rs.
+- Shadow **reads and safe requests** first: send them to both, serve the legacy answer, and diff. Do **not** shadow writes into the live new service: it would save them and publish them through the outbox while the legacy system is still the system of record (a dual write, with duplicate side effects downstream). To compare writes, replay them against an isolated copy (its own database, outbox relay switched off), re-seeded from legacy before each comparison run. The new system publishes nothing downstream before cut-over. GitHub's [Scientist](https://github.com/github/scientist) library is the well-known example of the idea; it is not part of triad-rs.
 - Use the outbox for anything downstream that must react (at-least-once; consumers dedupe on the outbox id).
 
 ### 8. Cut over
@@ -157,7 +160,8 @@ Make the seams first: identify contexts inside the monolith and make them talk t
 - [ ] `cargo triad check --json --strict` exits 0; `cargo test` passes
 - [ ] System of record decided (one writer); ACL in place
 - [ ] Backfill written, verified with counts and checksums
-- [ ] Shadow run clean; then a small slice served by the new service
+- [ ] Shadow run clean (reads, and writes only against an isolated copy with the relay off); the new service publishes nothing before cut-over
+- [ ] A small slice served by the new service
 - [ ] Rollback plan written, with a time box
 - [ ] Legacy write path disabled at cut-over; legacy code deleted when the time box ends
 

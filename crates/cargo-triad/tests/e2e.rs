@@ -17,6 +17,10 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+fn read_doc(relative: &str) -> String {
+    std::fs::read_to_string(repo_root().join(relative)).unwrap_or_default()
+}
+
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
@@ -68,6 +72,12 @@ fn scaffold(parent: &Path, name: &str) -> PathBuf {
         .unwrap();
     let (stdout, stderr) = text(&out);
     assert!(out.status.success(), "new failed: {stdout}{stderr}");
+    // Start from the workspace's resolved versions, so a new upstream release cannot break the
+    // tests (or the MSRV job); Cargo drops the entries the project does not use.
+    let _ = std::fs::copy(
+        repo_root().join("Cargo.lock"),
+        parent.join(name).join("Cargo.lock"),
+    );
     parent.join(name)
 }
 
@@ -174,7 +184,10 @@ fn helpful_errors_outside_a_project_and_without_a_model_binary() {
     let empty = fresh_dir("empty");
     let (code, _, stderr) = triad(&empty, &["check"]);
     assert_eq!(code, 2);
-    assert!(stderr.contains("not inside a Cargo project"), "{stderr}");
+    assert!(
+        stderr.contains("could not read the project here"),
+        "{stderr}"
+    );
     assert!(stderr.contains("cargo triad new"), "{stderr}");
 
     // A plain crate with no triad binary.
@@ -205,6 +218,24 @@ fn new_rejects_bad_names_and_existing_directories() {
         (vec!["new", "triad-core"], "reserved"),
         (vec!["new"], "usage: cargo triad new"),
         (vec!["new", "ok", "--bogus"], "unknown option"),
+        (vec!["new", "triad_core"], "reserved"),
+        (vec!["new", "fn"], "Rust keyword"),
+        (vec!["new", "ok", "--version", "1.0.0"], "not available"),
+        (
+            vec!["new", "ok", "--branch", "a", "--tag", "b"],
+            "at most one",
+        ),
+        (
+            vec![
+                "new",
+                "ok",
+                "--path-to-triad",
+                "/x",
+                "--git",
+                "https://e.com/r",
+            ],
+            "cannot be combined",
+        ),
     ] {
         let out = tool()
             .current_dir(&parent)
@@ -225,6 +256,23 @@ fn new_rejects_bad_names_and_existing_directories() {
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
     assert!(text(&out).1.contains("already exists"));
+    let _ = std::fs::remove_dir_all(&parent);
+}
+
+#[test]
+fn new_refuses_to_create_a_project_inside_a_cargo_workspace() {
+    let parent = fresh_dir("in-workspace");
+    std::fs::write(parent.join("Cargo.toml"), "[workspace]\nmembers = []\n").unwrap();
+    let out = tool()
+        .current_dir(&parent)
+        .args(["triad", "new", "inner"])
+        .output()
+        .unwrap();
+    let (_, stderr) = text(&out);
+    assert_eq!(out.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("inside the Cargo workspace"), "{stderr}");
+    assert!(!parent.join("inner").exists());
+    let _ = std::fs::remove_dir_all(&parent);
 }
 
 #[test]
@@ -317,12 +365,24 @@ fn the_quickstart_reopen_walkthrough_behaves_as_documented() {
         stdout.ends_with("6 scenarios, 0 failed, FAIL\n"),
         "{stdout}"
     );
+    // The block shown in the quickstart is this exact output.
+    let quickstart = read_doc("docs/quickstart.md");
+    assert!(
+        quickstart.contains(&format!("$ cargo triad check\n{stdout}")),
+        "docs/quickstart.md no longer shows the real failing gate output:\n{stdout}"
+    );
 
     std::fs::copy(fixtures.join("reopen_with_scenarios.rs"), &lib).unwrap();
     let (code, stdout, _) = triad(&project, &["check", "--strict"]);
     assert_eq!(code, 0, "{stdout}");
     assert_eq!(stdout, "9 scenarios, 0 failed, PASS\n");
     let (_, stdout, _) = triad(&project, &["describe"]);
+    assert!(
+        quickstart.contains(&format!(
+            "$ cargo triad check --strict\n9 scenarios, 0 failed, PASS\n```\n\n```text\n$ cargo triad describe\n{stdout}"
+        )),
+        "docs/quickstart.md no longer shows the real passing output:\n{stdout}"
+    );
     assert_eq!(
         stdout,
         "my-app (fnv1a64:4ac2cab8951f82c4)\n\
@@ -360,6 +420,22 @@ fn the_discovery_worked_example_behaves_as_documented() {
         stdout.ends_with("0 scenarios, 0 failed, FAIL\n"),
         "{stdout}"
     );
+    let guide = read_doc("docs/discovery.md");
+    let shown = guide
+        .split("$ cargo triad check\n")
+        .nth(1)
+        .and_then(|rest| rest.split("```").next())
+        .unwrap_or_default();
+    assert!(
+        shown.starts_with("error aggregate_without_scenarios"),
+        "{shown}"
+    );
+    for line in shown.lines().filter(|l| *l != "...") {
+        assert!(
+            stdout.lines().any(|real| real == line),
+            "docs/discovery.md shows a line the gate does not print: {line}"
+        );
+    }
 
     stage("toolshed_1_happy_paths.rs");
     let (code, stdout, _) = triad(&project, &["check"]);
@@ -375,12 +451,22 @@ fn the_discovery_worked_example_behaves_as_documented() {
         stdout.ends_with("3 scenarios, 0 failed, FAIL\n"),
         "{stdout}"
     );
+    assert!(
+        guide.contains(&format!("$ cargo triad check --strict\n{stdout}")),
+        "docs/discovery.md no longer shows the real stage-1 output:\n{stdout}"
+    );
 
     stage("toolshed_2_all.rs");
     let (code, stdout, _) = triad(&project, &["check", "--strict"]);
     assert_eq!(code, 0, "{stdout}");
     assert_eq!(stdout, "11 scenarios, 0 failed, PASS\n");
     let (_, stdout, _) = triad(&project, &["describe"]);
+    assert!(
+        guide.contains(&format!(
+            "$ cargo triad check --strict\n11 scenarios, 0 failed, PASS\n$ cargo triad describe\n{stdout}"
+        )),
+        "docs/discovery.md no longer shows the real final output:\n{stdout}"
+    );
     assert_eq!(
         stdout,
         "toolshed (fnv1a64:8ccff5edb00cc9b4)\n\
@@ -390,4 +476,23 @@ fn the_discovery_worked_example_behaves_as_documented() {
          scenario coverage: 3/3\n"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_build_failure_that_is_not_a_compile_error_is_a_setup_error() {
+    // The dependencies cannot be fetched (the repository does not exist): that is not "the
+    // project did not compile" (101), so agents must not start editing code.
+    let parent = fresh_dir("unreachable");
+    let missing = parent.join("no-such-repo");
+    let out = tool()
+        .current_dir(&parent)
+        .args(["triad", "new", "app", "--git"])
+        .arg(format!("file://{}", missing.display()))
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{:?}", text(&out));
+    let (code, _, stderr) = triad(&parent.join("app"), &["check"]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("reported no compiler error"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&parent);
 }

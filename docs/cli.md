@@ -44,7 +44,7 @@ Source options: where the new project gets `triad-core` and `triad-cli`:
   --git URL                  default: https://github.com/justhamade/triad-rs
   --branch B | --tag T | --rev SHA
                              pin the git dependency (default: the repository's default branch)
-  --version VERSION          crates.io version, once the crates are published (planned: not yet)
+  --version VERSION          not available: crates.io has an unrelated `triad-core` (docs/publishing.md)
 ```
 
 ## Exit codes
@@ -53,7 +53,8 @@ Source options: where the new project gets `triad-core` and `triad-cli`:
 |---|---|
 | 0 | Success (`check`: the gate passed) |
 | 1 | `check` ran and the gate failed |
-| 2 | Usage error: unknown command, flag or name. The message and the usage text go to stderr |
+| 2 | Usage error: unknown command, flag or name. The message and the usage text go to stderr. For `cargo triad` itself, also: no Cargo project here, no model binary found, or a build failure that is not a compile error (for example a failed dependency fetch) |
+| 101 | `cargo triad` only: the project did not compile (rustc printed errors) |
 
 Arguments are parsed **strictly**. Unknown flags, missing values and extra arguments are errors (exit 2), because agents mistype flags and should hear about it.
 
@@ -75,7 +76,7 @@ USAGE
 `new` source options (where the generated project gets triad-core and triad-cli):
   --git URL              default: https://github.com/justhamade/triad-rs
   --branch B | --tag T | --rev SHA   pin the git dependency
-  --version VERSION      crates.io version (only after the crates are published)
+  --version VERSION      not available: crates.io has an unrelated `triad-core` (docs/publishing.md)
 
 Exit codes: 0 ok, 1 the gate failed, 2 usage or setup error, 101 the project did not compile.
 The model binary is `[package.metadata.triad] bin = ".."`, else a bin named `triad`, else the
