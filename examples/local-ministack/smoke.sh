@@ -10,6 +10,9 @@ root="$(cd "$here/../.." && pwd)"
 "$here/setup.sh" >/dev/null
 TRIAD_EVENTS_QUEUE_URL="$(awsl sqs get-queue-url --queue-name "$TRIAD_EVENTS_QUEUE_NAME" --query QueueUrl --output text)"
 export TRIAD_EVENTS_QUEUE_URL
+# Start from an empty queue (local Ministack only; env.sh refuses non-local endpoints), so old
+# messages from earlier runs do not hide this run's.
+awsl sqs purge-queue --queue-url "$TRIAD_EVENTS_QUEUE_URL"
 export PORT="${PORT:-18080}"
 base="http://127.0.0.1:$PORT"
 id="smoke-$(date +%s)"
@@ -29,12 +32,12 @@ post() { curl -sS -o /dev/stderr -w '%{http_code}' -X POST "$base$1" -H 'content
 echo "ok: commands (Open, Deposit, rejected Withdraw)"
 
 found=""
-for _ in $(seq 1 10); do
+for _ in $(seq 1 30); do
   msgs="$(awsl sqs receive-message --queue-url "$TRIAD_EVENTS_QUEUE_URL" --max-number-of-messages 10 --wait-time-seconds 1 --query 'Messages[].Body' --output text || true)"
-  case "$msgs" in *"$id"*) found=yes; break ;; esac
+  case "$msgs" in *"$id"*) found="$(printf '%s\n' "$msgs" | tr '\t' '\n' | grep -m1 "$id")"; break ;; esac
 done
 [ -n "$found" ] || fail "no outbox message for $id reached SQS"
-echo "ok: outbox relay delivered events to SQS"
+echo "ok: outbox relay delivered events to SQS, e.g. $found"
 
 [ "$(post "/accounts/$id/export" '' 2>/dev/null)" = 200 ] || fail "export"
 awsl s3 cp "s3://$TRIAD_EXPORT_BUCKET/exports/Account/$id.json" - | grep -q '"Deposited"' || fail "export object"
