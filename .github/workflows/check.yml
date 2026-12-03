@@ -34,3 +34,19 @@ jobs:
       - run: cargo test --workspace --exclude bank-server --locked
         env:
           RUSTUP_TOOLCHAIN: "1.85.0"
+  docs:
+    # Docs + examples without Docker daemon, database or AWS credentials: links, documented CLI
+    # output, plugin frontmatter, shellcheck, compose config, hadolint, terraform validate.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Install hadolint
+        run: |
+          sudo curl -fsSL -o /usr/local/bin/hadolint \
+            https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-Linux-x86_64
+          sudo chmod +x /usr/local/bin/hadolint
+      - run: scripts/check-docs.sh

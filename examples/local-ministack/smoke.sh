@@ -5,7 +5,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
-# shellcheck source=env.sh
+# shellcheck source=examples/local-ministack/env.sh
 . "$here/env.sh"
 "$here/setup.sh" >/dev/null
 TRIAD_EVENTS_QUEUE_URL="$(awsl sqs get-queue-url --queue-name "$TRIAD_EVENTS_QUEUE_NAME" --query QueueUrl --output text)"

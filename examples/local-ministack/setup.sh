@@ -3,7 +3,7 @@
 # Needs: Ministack on $AWS_ENDPOINT_URL (default http://localhost:4566) and the `aws` CLI.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-# shellcheck source=env.sh
+# shellcheck source=examples/local-ministack/env.sh
 . "$here/env.sh"
 
 for _ in $(seq 1 30); do

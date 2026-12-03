@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Source this file: `. examples/local-ministack/env.sh`
 # Ministack accepts any credentials; these are dummies, never real keys.
 export AWS_ENDPOINT_URL="${AWS_ENDPOINT_URL:-http://localhost:4566}"

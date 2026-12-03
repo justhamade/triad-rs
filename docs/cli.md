@@ -1,0 +1,299 @@
+# CLI reference
+
+**Works today.** Every app gets its own small `triad` binary in a crate next to the domain crate: `bank-triad`, `ledger-triad`, `tasks-triad`. It is two lines of code:
+
+```rust
+fn main() -> std::process::ExitCode {
+    triad_cli::run(bank::app(), std::env::args().skip(1))
+}
+```
+
+Run it through cargo. There is no global `triad` or `cargo triad` command yet (**planned**, M1c):
+
+```sh
+cargo run -q -p bank-triad -- <command>
+```
+
+The output blocks on this page are **checked in CI**. `scripts/check-docs.sh` re-runs each `$ ` command and fails if the output differs. To refresh them after a model change, run `python3 scripts/check_docs.py --update-cli` and review the diff.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success (`check`: the gate passed) |
+| 1 | `check` ran and the gate failed |
+| 2 | Usage error: unknown command, flag or name. The message and the usage text go to stderr |
+
+Arguments are parsed **strictly**. Unknown flags, missing values and extra arguments are errors (exit 2), because agents mistype flags and should hear about it.
+
+## `help`
+
+```console
+$ cargo run -q -p bank-triad -- help
+triad <command>
+
+  describe [--json] [--aggregate NAME] [--no-schemas] [--no-locations]
+                                   print the model catalog (schemas dominate its size;
+                                   --no-locations gives the committable form)
+  check [--json] [--strict] [--all-results]
+                                   run scenarios + coverage gate (exit 1 on failure);
+                                   --json lists only failing scenarios unless --all-results
+  query list_aggregates            compact aggregate list (JSON)
+  query scenarios_for AGG.COMMAND  scenarios exercising a command (JSON)
+  query uncovered_commands         commands with no scenario (JSON)
+
+```
+
+## `describe`: the model
+
+```text
+describe [--json] [--aggregate NAME] [--no-schemas] [--no-locations]
+```
+
+The human summary:
+
+```console
+$ cargo run -q -p bank-triad -- describe
+bank (fnv1a64:884fa0dd74f57143)
+- Account [event_sourced]: A customer's bank account. The balance may go negative down to the overdraft limit.
+    commands: Open, Deposit, Withdraw
+    events:   Opened, Deposited, Withdrawn
+scenario coverage: 3/3
+```
+
+`--json` prints the full catalog. JSON Schemas make up most of its size: the bank catalog is about 23 KB with schemas and 14 KB with `--no-schemas`.
+
+- `--aggregate NAME` keeps one aggregate.
+- `--no-locations` drops `registered_at` and scenario `source` paths. This is the form committed as `triad.model.json`.
+
+```console
+$ cargo run -q -p bank-triad -- describe --json --no-schemas --aggregate Account | head -20
+{
+  "catalog_version": 1,
+  "generator": "triad-rs 0.0.1",
+  "language": "rust",
+  "app": "bank",
+  "model_hash": "fnv1a64:884fa0dd74f57143",
+  "aggregates": [
+    {
+      "name": "Account",
+      "doc": "A customer's bank account. The balance may go negative down to the overdraft limit.",
+      "persistence": "event_sourced",
+      "registered_at": "examples/bank/src/lib.rs:13",
+      "rust_types": {
+        "state": "bank::account::Account",
+        "command": "bank::account::AccountCommand",
+        "event": "bank::account::AccountEvent",
+        "error": "bank::account::AccountError"
+      },
+      "commands": [
+        {
+```
+
+Names are case-sensitive. A wrong name lists the valid ones:
+
+```console
+$ cargo run -q -p bank-triad -- describe --aggregate Acount; echo "exit $?"
+error: unknown aggregate `Acount`; known aggregates: Account
+
+triad <command>
+
+  describe [--json] [--aggregate NAME] [--no-schemas] [--no-locations]
+                                   print the model catalog (schemas dominate its size;
+                                   --no-locations gives the committable form)
+  check [--json] [--strict] [--all-results]
+                                   run scenarios + coverage gate (exit 1 on failure);
+                                   --json lists only failing scenarios unless --all-results
+  query list_aggregates            compact aggregate list (JSON)
+  query scenarios_for AGG.COMMAND  scenarios exercising a command (JSON)
+  query uncovered_commands         commands with no scenario (JSON)
+
+exit 2
+```
+
+## `check`: scenarios and the coverage gate
+
+```text
+check [--json] [--strict] [--all-results]
+```
+
+```console
+$ cargo run -q -p bank-triad -- check --strict
+12 scenarios, 0 failed, PASS
+```
+
+Modes:
+
+- **Lenient** (the default for the CLI): only errors fail. Warnings are printed.
+- **`--strict`**: warnings fail too. These are declared errors or events that no scenario exercises. `assert_passes` in tests is strict.
+- **`--json`**: a report with `passed`, `violations` (each with `kind`, `severity`, `aggregate`, `command`, `scenario`, `source`, `message` and, when there is one, a `stub`) and `measured` coverage. By default it lists only **failing** scenario results; add `--all-results` to get every one.
+
+```console
+$ cargo run -q -p bank-triad -- check --json | head -12
+{
+  "model_hash": "fnv1a64:884fa0dd74f57143",
+  "passed": true,
+  "scenarios_run": 12,
+  "scenarios_failed": 0,
+  "violations": [],
+  "measured": {
+    "commands_executed": [
+      "Account.Deposit",
+      "Account.Open",
+      "Account.Withdraw"
+    ],
+```
+
+A failing gate, from [step 5 of the tutorial](tutorial.md#step-5--register-it-add-a-triad-binary-run-the-gate), prints one line per violation and a stub to paste:
+
+```text
+error command_without_scenario: command `Task.Complete` has no scenario; add one to `Spec::scenarios()` for `Task` (stub attached)
+  stub:
+    Self::scenario("TODO Complete: describe the behaviour")
+        .given([/* events */])
+        .when(TaskCommand::Complete)
+        .then_events([/* events */])
+...
+0 scenarios, 0 failed, FAIL
+```
+
+The violation `kind`s are a closed, published set, all snake_case:
+
+| Kind | Meaning |
+|---|---|
+| `registration_error` | Registry problem, such as the same aggregate twice |
+| `scenario_failed` | A scenario's expectation did not hold |
+| `command_without_scenario` | A declared command has no scenario (stub attached) |
+| `command_not_declared` | An enum variant is missing from `declaration()` (stub attached) |
+| `event_not_declared` | An enum variant is missing from `declaration()` (stub attached) |
+| `declared_without_variant` | The declaration names a variant that does not exist |
+| `unsupported_representation` | Not an externally tagged serde enum |
+| `dangling_reference` | `emits`/`errors` names something undeclared |
+| `invalid_error_code` | Not `area.snake_case` |
+| `duplicate_error_code` | Declared twice, or by two aggregates |
+| `duplicate_scenario_name` | Two scenarios of one aggregate share a name |
+| `error_never_exercised` | Warning: no scenario returns this error |
+| `event_never_emitted` | Warning: no scenario emits this event |
+| `no_aggregates` | `app()` registers nothing |
+| `aggregate_without_scenarios` | An aggregate has no scenarios |
+| `duplicate_declaration` | The same command or event is declared twice |
+| `invalid_name` | Not PascalCase |
+| `reserved_error_code` | Uses the `triad.` namespace |
+| `error_declaration_mismatch` | The error enum and the declared codes differ in count |
+| `todo_scenario_name` | A stub name (`TODO…`) was left in |
+| `command_error_never_exercised` | Warning: a command's declared error is never returned by **its** scenarios |
+| `command_emit_never_observed` | Warning: a command's declared event is never emitted by **its** scenarios |
+| `spec_panicked` | `declaration`/`scenarios`/`invariants`/a schema panicked |
+
+## `query`: small answers for agents
+
+```console
+$ cargo run -q -p bank-triad -- query list_aggregates
+[
+  {
+    "name": "Account",
+    "doc": "A customer's bank account. The balance may go negative down to the overdraft limit.",
+    "persistence": "event_sourced",
+    "commands": [
+      "Open",
+      "Deposit",
+      "Withdraw"
+    ],
+    "events": [
+      "Opened",
+      "Deposited",
+      "Withdrawn"
+    ]
+  }
+]
+```
+
+```console
+$ cargo run -q -p bank-triad -- query uncovered_commands
+[]
+```
+
+`scenarios_for AGG.COMMAND` returns every scenario that runs the command. Each one includes `given`, each step's `when` and `ctx`, and the expected outcomes. That is enough to imitate the style when you add one:
+
+```console
+$ cargo run -q -p bank-triad -- query scenarios_for Account.Open | head -30
+[
+  {
+    "name": "Open a new account",
+    "source": "examples/bank/src/account.rs:293",
+    "kind": "command",
+    "given": [],
+    "steps": [
+      {
+        "command": "Open",
+        "when": {
+          "Open": {
+            "overdraft_limit_cents": 100,
+            "owner": "alice"
+          }
+        },
+        "then": [
+          {
+            "events": [
+              {
+                "Opened": {
+                  "overdraft_limit_cents": 100,
+                  "owner": "alice"
+                }
+              }
+            ]
+          },
+          {
+            "state_eq": {
+              "balance_cents": 0,
+              "overdraft_limit_cents": 100,
+```
+
+```console
+$ cargo run -q -p bank-triad -- query scenarios_for Account.deposit; echo "exit $?"
+error: unknown command `deposit` on `Account` (known: Open, Deposit, Withdraw; names are case-sensitive)
+
+triad <command>
+
+  describe [--json] [--aggregate NAME] [--no-schemas] [--no-locations]
+                                   print the model catalog (schemas dominate its size;
+                                   --no-locations gives the committable form)
+  check [--json] [--strict] [--all-results]
+                                   run scenarios + coverage gate (exit 1 on failure);
+                                   --json lists only failing scenarios unless --all-results
+  query list_aggregates            compact aggregate list (JSON)
+  query scenarios_for AGG.COMMAND  scenarios exercising a command (JSON)
+  query uncovered_commands         commands with no scenario (JSON)
+
+exit 2
+```
+
+## Planned commands (not built)
+
+These appear in [DESIGN.md](DESIGN.md) and **do not exist yet**:
+
+- `triad test --json`
+- `triad dev`
+- `triad diff`
+- the `affected`, `path` and `explain_error` queries
+- `triad schema catalog`
+- an MCP server
+
+Calling one of them today gives `error: unknown command` (exit 2).
+
+## `scripts/check-docs.sh`
+
+```sh
+scripts/check-docs.sh
+```
+
+This runs the docs and examples checks, none of which needs Docker, a database or AWS:
+
+- Markdown link and anchor check;
+- the CLI output on this page;
+- `bash -n` on all scripts, plus `shellcheck` if it is installed;
+- `docker compose config`;
+- `hadolint`;
+- `terraform fmt`, `init -backend=false` and `validate`.
+
+A tool that is not installed is reported as `SKIPPED`. CI installs all of them.

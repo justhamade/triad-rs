@@ -1,5 +1,9 @@
 # AGENTS.md — working in this repo
 
+triad-rs: a Rust domain model (pure `decide`/`evolve` aggregates, declarations, scenarios) that is
+also the test suite, the coverage gate and a JSON catalog. Full guide: `docs/ai-agent-guide.md`.
+What exists vs what is planned: `docs/status.md` (do not call planned features).
+
 Run these before you say you are done (one command: `scripts/check.sh`):
 
     cargo fmt --all --check
@@ -35,3 +39,27 @@ Rules (the gate enforces most of them):
 9. `evolve` must be total (use saturating/checked arithmetic); a panic in user code is reported as
    a failed scenario, not a crash, but it is still a bug.
 10. `check` exits 0 = pass, 1 = failed gate, 2 = usage error. `--strict` turns warnings into errors.
+11. Async / IO code (runtime, stores, HTTP, servers) lives only in crates marked
+    `[package.metadata.triad] role = "adapter"`; unmarked crates are treated as pure domain
+    crates by the denylist.
+12. Never run `terraform apply`/`destroy`, real-AWS `aws` commands, or `docker push` unless a human
+    asked for exactly that. `terraform validate` and Ministack (localhost:4566) are fine; use the
+    `awsl` helper from `examples/local-ministack/env.sh`, never bare `aws`, against Ministack.
+13. If you change docs or examples, also run `scripts/check-docs.sh` (links, documented CLI output,
+    plugin frontmatter, compose/hadolint/terraform when installed).
+
+Map of the repo:
+
+    crates/triad-core            pure core: Aggregate, Spec, App, Catalog, check
+    crates/triad-cli             per-app CLI library (describe / check / query)
+    crates/triad-runtime         async Runtime + Store port + MemoryStore          (adapter)
+    crates/triad-store-postgres  PostgresStore, migrations, outbox                 (adapter)
+    crates/triad-http            axum routes, problem+json                         (adapter)
+    examples/bank, ledger, tasks domain crates (tasks = docs/tutorial.md)
+    examples/*-triad             their CLI binaries
+    examples/bank-server         reference service (Postgres, SQS relay, S3)      (adapter)
+    examples/tasks-server        tutorial HTTP server                              (adapter)
+    examples/local-ministack     S3/SQS emulation scripts + smoke test
+    examples/docker              Dockerfile + compose (app, postgres, ministack)
+    examples/aws-deploy          Terraform: ECS Fargate, RDS, ALB, SQS, S3
+    plugin/                      Claude Code skills + commands (docs/skills.md)
