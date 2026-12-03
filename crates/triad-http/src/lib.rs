@@ -95,7 +95,10 @@ pub fn status_for<E: DomainError>(
 }
 
 /// Converts an execution error into a problem response (adds the declared `hint`).
-pub fn exec_problem<A: Aggregate, S: Store>(rt: &Runtime<S>, error: &ExecError<A::Error>) -> Problem {
+pub fn exec_problem<A: Aggregate, S: Store>(
+    rt: &Runtime<S>,
+    error: &ExecError<A::Error>,
+) -> Problem {
     let status = status_for(rt.catalog(), A::NAME, error);
     let hint = match error {
         ExecError::Domain(e) => rt
