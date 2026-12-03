@@ -3127,6 +3127,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tower",
+ "tracing",
  "triad-core",
  "triad-runtime",
 ]

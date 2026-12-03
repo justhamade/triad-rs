@@ -39,8 +39,15 @@ fn key(aggregate: &str, id: &str) -> Key {
     (aggregate.to_owned(), id.to_owned())
 }
 
-fn push_outbox(inner: &mut Inner, aggregate: &str, id: &str, version: u64, events: &[NewEvent]) {
-    for event in events {
+/// Adds one outbox row per event; `versions[i]` is the version recorded for `events[i]`.
+fn push_outbox(
+    inner: &mut Inner,
+    aggregate: &str,
+    id: &str,
+    versions: &[u64],
+    events: &[NewEvent],
+) {
+    for (event, &version) in events.iter().zip(versions) {
         let next_id = i64::try_from(inner.outbox.len()).unwrap_or(i64::MAX) + 1;
         inner.outbox.push((
             OutboxMessage {
@@ -89,7 +96,8 @@ impl Store for MemoryStore {
             });
         }
         let version = stream.len() as u64;
-        push_outbox(&mut inner, aggregate, id, version, events);
+        let versions: Vec<u64> = (current + 1..=version).collect();
+        push_outbox(&mut inner, aggregate, id, &versions, events);
         Ok(version)
     }
 
@@ -120,7 +128,13 @@ impl Store for MemoryStore {
         inner
             .states
             .insert(key(aggregate, id), (version, state.clone()));
-        push_outbox(&mut inner, aggregate, id, version, events);
+        push_outbox(
+            &mut inner,
+            aggregate,
+            id,
+            &vec![version; events.len()],
+            events,
+        );
         Ok(version)
     }
 

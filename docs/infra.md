@@ -52,7 +52,8 @@ POST /accounts/a/commands ──▶ one DB transaction: events (or state row) + 
                         relay (every 1s, in bank-server) ──▶ SQS SendMessage ──▶ mark published
 ```
 
-- **At-least-once.** A crash after the send but before the mark re-sends the message. Consumers dedupe on `(aggregate, stream_id, version)`.
+- **At-least-once.** A crash after the send but before the mark re-sends the message. Consumers dedupe on `outbox_id` (the outbox row id, stable across re-sends). For event-sourced aggregates each event also has its own `version`; for state-stored aggregates all events of one save share the row's new version, so `version` alone is not a dedupe key.
+- **Several replicas are safe.** The Postgres store claims rows for a 30-second lease (`FOR UPDATE SKIP LOCKED`), so two relays never send the same row at the same time. Rows that are not marked within the lease are claimed again.
 - **Messages are sent one by one**, each marked right after its send.
 - **SNS fan-out is not built.** Put an SNS topic in front yourself if you need fan-out. A broker abstraction is **planned** (M2b).
 - **Export.** `POST /accounts/{id}/export` writes the event stream to `s3://$TRIAD_EXPORT_BUCKET/exports/Account/{id}.json`. The IAM task role only allows `s3:PutObject` under `exports/`.

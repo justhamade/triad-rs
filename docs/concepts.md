@@ -119,7 +119,7 @@ These live in **adapter crates**, outside the pure core. Adapter crates are mark
 
 - **`triad-runtime`**: `Runtime::new(&app(), store)` then `execute::<A>(&id, &command, &ctx)`. It loads (replaying or reading the state row), calls `decide`, verifies the result against the declaration and the invariants, and saves with **optimistic concurrency**. The events and an **outbox** row are written atomically.
 - **`Store` port**: `MemoryStore` is built in. `triad-store-postgres` provides `PostgresStore` (three tables, embedded migrations).
-- **`triad-http`**: `aggregate_routes::<A, S>("/accounts")` gives `POST /accounts/{id}/commands` and `GET /accounts/{id}`, and `model_routes()` gives `GET /model`. Errors are `application/problem+json` with the code, the **declared HTTP status** and the hint.
+- **`triad-http`**: `aggregate_routes::<A, S>("/accounts")` gives `POST /accounts/{id}/commands` and `GET /accounts/{id}`, and `model_routes()` gives `GET /model`. Errors are `application/problem+json` with the code, the **declared HTTP status**, the hint and the serialized domain error (`error`).
 
 `triad.*` codes are reserved for the framework:
 
@@ -141,7 +141,7 @@ Domain crates (`bank`, `ledger`, `tasks`) may not depend on tokio, async crates,
 
 ## Outbox and delivery — works today (SQS only)
 
-Every saved change writes outbox rows in the same database transaction. A relay (in `bank-server`) publishes pending rows to SQS and marks them published. Delivery is **at-least-once**, so consumers dedupe on `(aggregate, stream_id, version)`. A broker abstraction and SNS/Kafka/NATS are **planned** (M2b).
+Every saved change writes outbox rows in the same database transaction. A relay (in `bank-server`) publishes pending rows to SQS and marks them published. Delivery is **at-least-once**, so consumers dedupe on the outbox id (`outbox_id` in bank-server's SQS messages). Postgres claims rows with a short lease, so several relays can run at once. A broker abstraction and SNS/Kafka/NATS are **planned** (M2b).
 
 ## Planned concepts (not built)
 

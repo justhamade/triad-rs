@@ -23,6 +23,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use bank::Account;
 use serde_json::{Value, json};
+use triad_core::Aggregate as _;
 use triad_http::{Problem, aggregate_routes, model_routes};
 use triad_runtime::{
     MemoryStore, NewEvent, OutboxMessage, Runtime, Store, StoreError, StoredEvent,
@@ -163,11 +164,15 @@ async fn healthz() -> Json<Value> {
 
 async fn readyz(State(state): State<AppState>) -> Result<Json<Value>, Problem> {
     if let AnyStore::Postgres(pg) = state.runtime.store() {
-        pg.ping().await.map_err(|e| Problem {
-            status: StatusCode::SERVICE_UNAVAILABLE,
-            code: "triad.store_unavailable".into(),
-            detail: e.to_string(),
-            hint: None,
+        // Pings over a pooled (already authenticated) connection: it does not notice a rotated
+        // database password until the pool opens a new connection. See the AWS README.
+        pg.ping().await.map_err(|e| {
+            tracing::error!(error = %e, "readiness check failed");
+            Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "triad.store_unavailable",
+                "database unavailable; see the server log",
+            )
         })?;
     }
     Ok(Json(json!({ "status": "ready" })))
@@ -180,32 +185,48 @@ async fn export(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Problem> {
     let Some((s3, bucket)) = &state.exports else {
-        return Err(Problem {
-            status: StatusCode::NOT_IMPLEMENTED,
-            code: "triad.not_configured".into(),
-            detail: "exports are disabled".into(),
-            hint: Some("Set TRIAD_EXPORT_BUCKET to enable exports.".into()),
-        });
+        return Err(Problem::new(
+            StatusCode::NOT_IMPLEMENTED,
+            "triad.not_configured",
+            "exports are disabled",
+        )
+        .with_hint("Set TRIAD_EXPORT_BUCKET to enable exports."));
     };
-    let unavailable = |detail: String| Problem {
-        status: StatusCode::SERVICE_UNAVAILABLE,
-        code: "triad.store_unavailable".into(),
-        detail,
-        hint: None,
+    // Log the backend error; clients get a generic detail.
+    let unavailable = |detail: String| {
+        tracing::error!(error = %detail, "export failed");
+        Problem::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "triad.store_unavailable",
+            "export backend unavailable; see the server log",
+        )
     };
+    // Export reads the raw event stream, so it only makes sense for an event-sourced Account.
+    // Fail loudly instead of returning 404 for every id if the registration changes.
+    let persistence = state
+        .runtime
+        .catalog()
+        .aggregate(Account::NAME)
+        .map(|a| a.persistence);
+    if persistence != Some(triad_core::Persistence::EventSourced) {
+        return Err(Problem::new(
+            StatusCode::NOT_IMPLEMENTED,
+            "triad.not_configured",
+            "export needs Account to be registered as event-sourced",
+        ));
+    }
     let events = state
         .runtime
         .store()
-        .load_events("Account", &id)
+        .load_events(Account::NAME, &id)
         .await
         .map_err(|e| unavailable(e.to_string()))?;
     if events.is_empty() {
-        return Err(Problem {
-            status: StatusCode::NOT_FOUND,
-            code: "triad.not_found".into(),
-            detail: format!("Account `{id}` has never been written"),
-            hint: None,
-        });
+        return Err(Problem::new(
+            StatusCode::NOT_FOUND,
+            "triad.not_found",
+            format!("Account `{id}` has never been written"),
+        ));
     }
     let body = json!({
         "aggregate": "Account",
@@ -243,7 +264,7 @@ pub fn router(state: AppState) -> Router {
 }
 
 /// Publishes pending outbox rows to SQS forever (at-least-once: a crash between send and mark
-/// re-sends; consumers must dedupe on `aggregate`/`stream_id`/`version`).
+/// re-sends; consumers must dedupe on `outbox_id`, which is stable across re-sends).
 pub async fn run_outbox_relay(store: AnyStore, sqs: aws_sdk_sqs::Client, queue_url: String) {
     loop {
         match relay_once(&store, &sqs, &queue_url).await {
@@ -270,6 +291,7 @@ pub async fn relay_once(
     let mut published = Vec::with_capacity(pending.len());
     for message in &pending {
         let body = json!({
+            "outbox_id": message.id,
             "aggregate": message.aggregate,
             "stream_id": message.stream_id,
             "version": message.version,

@@ -62,7 +62,7 @@ For RDS, use `sslmode=verify-full` and point `sslrootcert` at the RDS CA bundle 
 
 ## How events leave the service
 
-Each successful command writes its events **and** an outbox row in one database transaction. A background relay sends unpublished rows to SQS and then marks them published. Delivery is **at-least-once**: a crash between send and mark re-sends, so consumers must dedupe on `(aggregate, stream_id, version)`. SNS fan-out is not built. To get it today, subscribe consumers through an SNS topic in front of the queue yourself.
+Each successful command writes its events **and** an outbox row in one database transaction. A background relay sends unpublished rows to SQS and then marks them published. Delivery is **at-least-once**: a crash between send and mark re-sends, so consumers must dedupe on `outbox_id` (stable across re-sends). Postgres claims rows with a 30-second lease, so several replicas can run the relay. SNS fan-out is not built. To get it today, subscribe consumers through an SNS topic in front of the queue yourself.
 
 Message body:
 

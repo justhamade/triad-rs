@@ -93,7 +93,7 @@ This gives:
 - `GET /things/{id}`;
 - `GET /model`.
 
-Errors are problem+json with your declared status and hint. See [`examples/tasks-server`](../examples/tasks-server/src/main.rs) and [`examples/bank-server`](../examples/bank-server/src/lib.rs).
+Errors are problem+json with your declared status, hint and the serialized error (`error`). See [`examples/tasks-server`](../examples/tasks-server/src/main.rs) and [`examples/bank-server`](../examples/bank-server/src/lib.rs).
 
 ### Switch persistence
 

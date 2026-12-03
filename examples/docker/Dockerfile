@@ -16,8 +16,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked -p bank-server \
  && cp target/release/bank-server /bank-server
-# AWS RDS CA bundle, so DATABASE_URL can use sslmode=verify-full against RDS.
-ADD --chmod=0444 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /rds-global-bundle.pem
+# AWS RDS CA bundle, so DATABASE_URL can use sslmode=verify-full against RDS. The checksum was
+# taken on 2026-12-03; if AWS rotates the bundle the build fails loudly; update the hash then.
+ADD --checksum=sha256:90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b --chmod=0444 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /rds-global-bundle.pem
 
 # static-debian12 has CA certificates and tzdata but no shell or libc: just the binary.
 FROM gcr.io/distroless/static-debian12:nonroot

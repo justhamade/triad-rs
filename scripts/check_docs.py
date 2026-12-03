@@ -2,8 +2,9 @@
 """Docs checks that need no Docker, database or AWS.
 
 1. Relative Markdown links (files and #anchors) resolve.
-2. Every ```console block in docs/cli.md whose lines start with `$ ` is re-run and its output
-   must match exactly (so documented CLI output stays real).
+2. Every ```console block in CONSOLE_DOCS whose first line starts with `$ ` is re-run and its
+   output must match exactly (so documented CLI output stays real). A non-zero exit status
+   must be shown as a final `[exit N]` line.
 3. Plugin manifests parse; every skill/command has frontmatter and is listed in docs/skills.md.
 
 Usage: scripts/check_docs.py [--update-cli]   (--update-cli rewrites the console blocks)
@@ -15,6 +16,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKIP_DIRS = {"target", ".git", ".terraform", "research", "node_modules"}
+CONSOLE_DOCS = ["docs/cli.md", "docs/quickstart.md", "docs/tutorial.md"]
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
 
 
@@ -72,8 +74,8 @@ def check_links():
     return errors
 
 
-def check_cli(update):
-    path = ROOT / "docs" / "cli.md"
+def check_console(rel, update):
+    path = ROOT / rel
     text = path.read_text()
     blocks = list(re.finditer(r"```console\n(.*?)```", text, re.S))
     errors, new_text, last = [], [], 0
@@ -87,13 +89,22 @@ def check_cli(update):
         actual = f"$ {command}\n{run.stdout}"
         if not actual.endswith("\n"):
             actual += "\n"
+        if run.returncode != 0:
+            actual += f"[exit {run.returncode}]\n"
         if actual != body:
-            errors.append(f"docs/cli.md: output of `{command}` changed:\n--- documented\n{body}--- actual\n{actual}")
+            errors.append(f"{rel}: output of `{command}` changed:\n--- documented\n{body}--- actual\n{actual}")
         new_text.append(text[last:block.start(1)] + actual)
         last = block.end(1)
     if update:
         path.write_text("".join(new_text) + text[last:])
         return []
+    return errors
+
+
+def check_cli(update):
+    errors = []
+    for rel in CONSOLE_DOCS:
+        errors += check_console(rel, update)
     return errors
 
 

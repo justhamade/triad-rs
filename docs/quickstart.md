@@ -34,11 +34,8 @@ The first run compiles the AWS SDK and takes a few minutes.
 
 The bank example registers one aggregate. Every app has its own tiny `triad` binary (`bank-triad`), so the commands look like this:
 
-```sh
-cargo run -q -p bank-triad -- describe
-```
-
-```text
+```console
+$ cargo run -q -p bank-triad -- describe
 bank (fnv1a64:884fa0dd74f57143)
 - Account [event_sourced]: A customer's bank account. The balance may go negative down to the overdraft limit.
     commands: Open, Deposit, Withdraw
@@ -48,11 +45,8 @@ scenario coverage: 3/3
 
 ## 3. Run the gate
 
-```sh
-cargo run -q -p bank-triad -- check --strict
-```
-
-```text
+```console
+$ cargo run -q -p bank-triad -- check --strict
 12 scenarios, 0 failed, PASS
 ```
 
@@ -60,10 +54,16 @@ Exit codes: `0` pass, `1` gate failed, `2` usage error.
 
 ## 4. Ask questions the way an agent would
 
+```console
+$ cargo run -q -p bank-triad -- query uncovered_commands
+[]
+```
+
+`[]` means every command has a scenario. Two more you will use:
+
 ```sh
-cargo run -q -p bank-triad -- query uncovered_commands        # []  -> nothing left to test
 cargo run -q -p bank-triad -- query scenarios_for Account.Withdraw
-cargo run -q -p bank-triad -- describe --json --no-schemas    # the whole model, ~14 KB
+cargo run -q -p bank-triad -- describe --json --no-schemas    # the whole model as JSON
 ```
 
 `--json` output is meant for tools; [cli.md](cli.md) shows each format.
@@ -87,10 +87,10 @@ curl -s -X POST localhost:8080/accounts/acc-1/commands \
 curl -s localhost:8080/accounts/acc-1
 ```
 
-The rejected withdrawal comes back as `422 application/problem+json`. The status and the hint come from the aggregate's declaration:
+The rejected withdrawal comes back as `422 application/problem+json`. The status and the hint come from the aggregate's declaration, and `error` is the serialized domain error, so the hint's `available_cents` is a real field:
 
 ```json
-{"code":"account.insufficient_funds","detail":"withdrawing 9999 exceeds available 500","hint":"Retry with an amount <= available_cents in the error.","status":422,"title":"Unprocessable Entity","type":"about:blank"}
+{"code":"account.insufficient_funds","detail":"withdrawing 9999 exceeds available 500","error":{"InsufficientFunds":{"available_cents":500,"requested_cents":9999}},"hint":"Retry with an amount <= available_cents in the error.","status":422,"title":"Unprocessable Entity","type":"about:blank"}
 ```
 
 Stop the server with Ctrl-C (it shuts down gracefully).

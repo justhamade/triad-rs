@@ -494,11 +494,8 @@ impl Spec for Task {
 - `then_state(label, predicate)` and `then_state_eq(&expected)` check the resulting state as well as the events.
 - A small helper (`created`) keeps the scenarios readable. If a helper builds whole scenarios, mark it `#[track_caller]` so failures point at the call site.
 
-```sh
-cargo run -q -p tasks-triad -- check --strict
-```
-
-```text
+```console
+$ cargo run -q -p tasks-triad -- check --strict
 9 scenarios, 0 failed, PASS
 ```
 
@@ -525,11 +522,8 @@ Never edit `triad.model.json` by hand. Regenerate it, then review the diff.
 
 Look at what you built:
 
-```sh
-cargo run -q -p tasks-triad -- describe
-```
-
-```text
+```console
+$ cargo run -q -p tasks-triad -- describe
 tasks (fnv1a64:72db1447cea32d68)
 - Task [state_stored]: A to-do task that can be completed and reopened.
     commands: Create, Complete, Reopen
@@ -544,7 +538,12 @@ HTTP is **adapter** code. It goes in its own crate, marked `role = "adapter"` so
 ```toml
 [package]
 name = "tasks-server"
-# … workspace fields as above …
+description = "The tutorial's last steps: the tasks aggregate over HTTP, in memory or on Postgres."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [package.metadata.triad]
 role = "adapter"
@@ -556,18 +555,52 @@ triad-http = { path = "../../crates/triad-http" }
 triad-store-postgres = { path = "../../crates/triad-store-postgres" }
 axum = { version = "0.8", default-features = false, features = ["json", "tokio", "http1"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
+
+[lints]
+workspace = true
 ```
 
-The heart of `src/main.rs` ([full file](../examples/tasks-server/src/main.rs)) is generic over the store:
+Then add `"examples/tasks-server"` to the workspace members. This is the whole of `src/main.rs`. `serve` is generic over the store, and `main` picks the store from the environment (Step 10 uses the Postgres branch):
 
 ```rust
+//! `cargo run -p tasks-server` (in-memory), or with `DATABASE_URL=postgres://...` (Postgres).
+//! Then: `curl -X POST localhost:3000/tasks/t1/commands -d '{"Create":{"title":"Buy milk"}}'`.
+
+use std::sync::Arc;
+
+use tasks::Task;
+use triad_http::{aggregate_routes, model_routes};
+use triad_runtime::{MemoryStore, Runtime, Store};
+use triad_store_postgres::PostgresStore;
+
+/// Mounts the routes over any store and serves them on 127.0.0.1:3000.
 async fn serve<S: Store + 'static>(store: S) -> std::io::Result<()> {
+    // The registry decides what is allowed: persistence, commands, events, errors.
     let runtime = Arc::new(Runtime::new(&tasks::app(), store));
     let app = aggregate_routes::<Task, S>("/tasks")
         .merge(model_routes())
         .with_state(runtime);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
+    println!("listening on http://127.0.0.1:3000");
     axum::serve(listener, app).await
+}
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    match std::env::var("DATABASE_URL") {
+        Ok(url) => {
+            let store = PostgresStore::connect(&url)
+                .await
+                .map_err(std::io::Error::other)?;
+            store.migrate().await.map_err(std::io::Error::other)?;
+            println!("store: postgres");
+            serve(store).await
+        }
+        Err(_) => {
+            println!("store: in-memory (set DATABASE_URL for Postgres)");
+            serve(MemoryStore::new()).await
+        }
+    }
 }
 ```
 
@@ -583,45 +616,34 @@ Then, in another terminal:
 $ curl -s -X POST localhost:3000/tasks/t1/commands -d '{"Create":{"title":"Buy milk"}}'
 {"aggregate":"Task","events":[{"Created":{"title":"Buy milk"}}],"id":"t1","state":{"completed_at_ms":null,"status":"Open","title":"Buy milk"},"version":1}
 $ curl -s -X POST localhost:3000/tasks/t1/commands -d '"Complete"'
-{"aggregate":"Task","events":[{"Completed":{"at_ms":1796310800597}}],"id":"t1","state":{"completed_at_ms":1796310800597,"status":"Done","title":"Buy milk"},"version":2}
+{"aggregate":"Task","events":[{"Completed":{"at_ms":1796312508398}}],"id":"t1","state":{"completed_at_ms":1796312508398,"status":"Done","title":"Buy milk"},"version":2}
 $ curl -s -i -X POST localhost:3000/tasks/t1/commands -d '"Complete"'
 HTTP/1.1 409 Conflict
 content-type: application/problem+json
-content-length: 113
-date: Thu, 03 Dec 2026 15:13:20 GMT
+content-length: 135
+date: Thu, 03 Dec 2026 15:41:48 GMT
 
-{"code":"task.already_done","detail":"task is already done","status":409,"title":"Conflict","type":"about:blank"}
+{"code":"task.already_done","detail":"task is already done","error":"AlreadyDone","status":409,"title":"Conflict","type":"about:blank"}
 $ curl -s localhost:3000/tasks/t1
-{"aggregate":"Task","id":"t1","state":{"completed_at_ms":1796310800597,"status":"Done","title":"Buy milk"},"version":2}
+{"aggregate":"Task","id":"t1","state":{"completed_at_ms":1796312508398,"status":"Done","title":"Buy milk"},"version":2}
 $ curl -s -i localhost:3000/tasks/nope
 HTTP/1.1 404 Not Found
 content-type: application/problem+json
 content-length: 126
-date: Thu, 03 Dec 2026 15:13:20 GMT
+date: Thu, 03 Dec 2026 15:41:48 GMT
 
 {"code":"triad.not_found","detail":"Task `nope` has never been written","status":404,"title":"Not Found","type":"about:blank"}
 $ curl -s -X POST localhost:3000/tasks/t2/commands -d '{"Finish":{}}'
 {"code":"triad.invalid_command","detail":"unknown variant `Finish`, expected one of `Create`, `Complete`, `Reopen` at line 1 column 9","hint":"Send one command as {\"<Name>\": {..fields}}; commands: Create, Complete, Reopen. Schemas: GET /model","status":400,"title":"Bad Request","type":"about:blank"}
 ```
 
-Each status comes from the declaration: `task.already_done` was declared with `.http(409)`. Unknown commands get a `triad.invalid_command` hint that lists the valid ones. `GET /model` returns the whole catalog.
+Each status comes from the declaration: `task.already_done` was declared with `.http(409)`. The `error` member is the serialized domain error, so a client can read its fields (here a unit variant, so just its name). Unknown commands get a `triad.invalid_command` hint that lists the valid ones. `GET /model` returns the whole catalog.
 
 The server uses `Ctx::new(now)` with the server clock and takes the actor from an `x-actor` header. That header is **not authenticated**. Do not expose this server publicly without putting authentication in front of it.
 
 ## Step 10 — persist to Postgres
 
-`main` picks the store from the environment:
-
-```rust
-match std::env::var("DATABASE_URL") {
-    Ok(url) => {
-        let store = PostgresStore::connect(&url).await.map_err(std::io::Error::other)?;
-        store.migrate().await.map_err(std::io::Error::other)?;   // embedded, idempotent
-        serve(store).await
-    }
-    Err(_) => serve(MemoryStore::new()).await,
-}
-```
+`main` (shown in Step 9) already picks the store: with `DATABASE_URL` set it connects, runs the embedded, idempotent migrations and serves from Postgres.
 
 Start a database (with `docker compose up postgres` from [examples/docker](../examples/docker), or any recent PostgreSQL; only 17 has been tested), then run:
 

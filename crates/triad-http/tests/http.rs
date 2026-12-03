@@ -72,6 +72,21 @@ async fn domain_errors_use_the_declared_status_and_code() {
     assert_eq!(content_type, "application/problem+json");
     assert_eq!(body["code"], "account.not_open");
     assert_eq!(body["hint"], "Send Open first.");
+    assert_eq!(body["error"], json!("NotOpen"));
+}
+
+#[tokio::test]
+async fn domain_error_fields_are_in_the_error_member() {
+    let app = app();
+    let open = json!({"Open": {"owner": "ada", "overdraft_limit_cents": 0}});
+    send(&app, "POST", "/accounts/e1/commands", Some(open)).await;
+    let withdraw = json!({"Withdraw": {"amount_cents": 700}});
+    let (status, _, body) = send(&app, "POST", "/accounts/e1/commands", Some(withdraw)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        body["error"],
+        json!({"InsufficientFunds": {"requested_cents": 700, "available_cents": 0}})
+    );
 }
 
 #[tokio::test]

@@ -34,7 +34,9 @@ pub struct OutboxMessage {
     pub aggregate: String,
     /// Aggregate instance id.
     pub stream_id: String,
-    /// Version of the aggregate after the change.
+    /// Version recorded for this event: its own stream version when event-sourced (unique per
+    /// event), or the row's new version when state-stored (shared by the events of one save).
+    /// Consumers should dedupe on [`id`](Self::id), which is stable across re-sends.
     pub version: u64,
     /// Variant name.
     pub event_type: String,
@@ -96,7 +98,10 @@ pub trait Store: Send + Sync {
         events: &[NewEvent],
     ) -> impl Future<Output = Result<u64, StoreError>> + Send;
 
-    /// Up to `limit` unpublished outbox messages, oldest first.
+    /// Up to `limit` unpublished outbox messages, oldest first. Stores shared by several
+    /// processes should *claim* them for a short lease so concurrent relays do not publish the
+    /// same row at the same time (Postgres: 30 s, `FOR UPDATE SKIP LOCKED`); rows that are not
+    /// marked published become available again after the lease (at-least-once delivery).
     fn pending_outbox(
         &self,
         limit: u32,

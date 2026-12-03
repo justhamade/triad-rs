@@ -14,6 +14,10 @@ use triad_core::Ctx;
 use triad_runtime::{NewEvent, Runtime, Store, StoreError};
 use triad_store_postgres::PostgresStore;
 
+/// Tests that call `pending_outbox` claim rows table-wide, so they take this lock to avoid
+/// claiming each other's rows when cargo runs them in parallel.
+static OUTBOX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn store() -> Option<PostgresStore> {
     let Ok(url) = std::env::var("TRIAD_TEST_DATABASE_URL") else {
         eprintln!("skipped: set TRIAD_TEST_DATABASE_URL to run Postgres integration tests");
@@ -122,6 +126,7 @@ async fn runtime_round_trip_for_both_persistence_modes() {
 #[tokio::test]
 async fn outbox_is_written_with_the_change_and_can_be_marked() {
     let Some(store) = store().await else { return };
+    let _serial = OUTBOX.lock().await;
     let id = unique("outbox");
     store
         .append_events("Account", &id, 0, &[event(9)])
@@ -152,4 +157,48 @@ async fn a_separate_password_is_applied_to_the_url() {
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn multi_event_appends_get_one_outbox_version_per_event() {
+    let Some(store) = store().await else { return };
+    let _serial = OUTBOX.lock().await;
+    let id = unique("multi");
+    store
+        .append_events("Account", &id, 0, &[event(1), event(2)])
+        .await
+        .unwrap();
+    let pending = store.pending_outbox(10_000).await.unwrap();
+    let versions: Vec<u64> = pending
+        .iter()
+        .filter(|m| m.stream_id == id)
+        .map(|m| m.version)
+        .collect();
+    assert_eq!(versions, [1, 2]);
+}
+
+#[tokio::test]
+async fn concurrent_relays_never_claim_the_same_rows() {
+    let Some(store) = store().await else { return };
+    let _serial = OUTBOX.lock().await;
+    let id = unique("claim");
+    let events: Vec<_> = (1..=20).map(event).collect();
+    store
+        .append_events("Account", &id, 0, &events)
+        .await
+        .unwrap();
+    let (a, b) = tokio::join!(store.pending_outbox(10_000), store.pending_outbox(10_000));
+    let mine = |batch: &Vec<triad_runtime::OutboxMessage>| -> Vec<i64> {
+        batch
+            .iter()
+            .filter(|m| m.stream_id == id)
+            .map(|m| m.id)
+            .collect()
+    };
+    let (a, b) = (mine(&a.unwrap()), mine(&b.unwrap()));
+    assert_eq!(a.len() + b.len(), 20, "every row claimed exactly once");
+    assert!(a.iter().all(|x| !b.contains(x)), "no row claimed twice");
+    // Claimed rows are not handed out again while the lease runs.
+    let again = store.pending_outbox(10_000).await.unwrap();
+    assert!(again.iter().all(|m| m.stream_id != id));
 }

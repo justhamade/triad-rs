@@ -40,6 +40,29 @@ pub struct Problem {
     pub detail: String,
     /// What to do next, from the error declaration (if any).
     pub hint: Option<String>,
+    /// The serialized domain error (extension member `error`), so clients and agents can read
+    /// its fields, e.g. `{"InsufficientFunds":{"available_cents":500}}`.
+    pub error: Option<Value>,
+}
+
+impl Problem {
+    /// A problem with no hint and no `error` member.
+    pub fn new(status: StatusCode, code: impl Into<String>, detail: impl Into<String>) -> Self {
+        Self {
+            status,
+            code: code.into(),
+            detail: detail.into(),
+            hint: None,
+            error: None,
+        }
+    }
+
+    /// Adds a `hint`.
+    #[must_use]
+    pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
 }
 
 impl IntoResponse for Problem {
@@ -54,6 +77,9 @@ impl IntoResponse for Problem {
         if let Some(hint) = self.hint {
             body["hint"] = Value::String(hint);
         }
+        if let Some(error) = self.error {
+            body["error"] = error;
+        }
         let mut response = (self.status, Json(body)).into_response();
         response.headers_mut().insert(
             header::CONTENT_TYPE,
@@ -64,12 +90,7 @@ impl IntoResponse for Problem {
 }
 
 fn problem(status: StatusCode, code: &str, detail: impl Into<String>) -> Problem {
-    Problem {
-        status,
-        code: code.to_owned(),
-        detail: detail.into(),
-        hint: None,
-    }
+    Problem::new(status, code, detail)
 }
 
 /// HTTP status for an execution error. Domain errors use the declared status (default 422).
@@ -94,7 +115,11 @@ pub fn status_for<E: DomainError>(
     }
 }
 
-/// Converts an execution error into a problem response (adds the declared `hint`).
+/// Converts an execution error into a problem response.
+///
+/// Domain errors carry the declared `hint` and the serialized error as `error`. Store,
+/// corruption and registration failures get a generic `detail` (the full error is logged with
+/// `tracing`), so backend messages never reach unauthenticated clients.
 pub fn exec_problem<A: Aggregate, S: Store>(
     rt: &Runtime<S>,
     error: &ExecError<A::Error>,
@@ -110,11 +135,23 @@ pub fn exec_problem<A: Aggregate, S: Store>(
         ExecError::Conflict => Some("Reload and retry the command.".to_owned()),
         _ => None,
     };
+    let detail = match error {
+        ExecError::Store(_) | ExecError::Corrupt(_) | ExecError::Unregistered(_) => {
+            tracing::error!(aggregate = A::NAME, code = error.code(), error = %error, "command failed");
+            "internal error; see the server log".to_owned()
+        }
+        _ => error.to_string(),
+    };
+    let serialized = match error {
+        ExecError::Domain(e) => serde_json::to_value(e).ok(),
+        _ => None,
+    };
     Problem {
         status,
         code: error.code().to_owned(),
-        detail: error.to_string(),
+        detail,
         hint,
+        error: serialized,
     }
 }
 

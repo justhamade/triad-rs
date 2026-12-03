@@ -113,14 +113,16 @@ impl PostgresStore {
     }
 }
 
+/// Adds one outbox row per event; `versions[i]` is the version recorded for `events[i]`
+/// (its stream version when event-sourced, the row's new version when state-stored).
 async fn insert_outbox(
     tx: &mut Transaction<'_, Postgres>,
     aggregate: &str,
     id: &str,
-    version: u64,
+    versions: &[u64],
     events: &[NewEvent],
 ) -> Result<(), StoreError> {
-    for event in events {
+    for (event, &version) in events.iter().zip(versions) {
         sqlx::query(
             "INSERT INTO triad_outbox (aggregate, stream_id, version, event_type, payload) \
              VALUES ($1, $2, $3, $4, $5)",
@@ -205,7 +207,8 @@ impl Store for PostgresStore {
                 Err(e) => return Err(backend(e)),
             }
         }
-        insert_outbox(&mut tx, aggregate, id, version, events).await?;
+        let versions: Vec<u64> = (expected_version + 1..=version).collect();
+        insert_outbox(&mut tx, aggregate, id, &versions, events).await?;
         tx.commit().await.map_err(|e| {
             if is_unique_violation(&e) {
                 StoreError::Conflict {
@@ -285,21 +288,28 @@ impl Store for PostgresStore {
         if affected != 1 {
             return Err(conflict);
         }
-        insert_outbox(&mut tx, aggregate, id, version, events).await?;
+        insert_outbox(&mut tx, aggregate, id, &vec![version; events.len()], events).await?;
         tx.commit().await.map_err(backend)?;
         Ok(version)
     }
 
+    /// Claims up to `limit` pending rows for a 30-second lease (`FOR UPDATE SKIP LOCKED`), so
+    /// concurrent relays never receive the same row at the same time.
     async fn pending_outbox(&self, limit: u32) -> Result<Vec<OutboxMessage>, StoreError> {
         let rows = sqlx::query(
-            "SELECT id, aggregate, stream_id, version, event_type, payload FROM triad_outbox \
-             WHERE published_at IS NULL ORDER BY id LIMIT $1",
+            "UPDATE triad_outbox SET claimed_until = now() + interval '30 seconds' \
+             WHERE id IN ( \
+               SELECT id FROM triad_outbox \
+               WHERE published_at IS NULL AND (claimed_until IS NULL OR claimed_until < now()) \
+               ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED) \
+             RETURNING id, aggregate, stream_id, version, event_type, payload",
         )
         .bind(i64::from(limit))
         .fetch_all(&self.pool)
         .await
         .map_err(backend)?;
-        rows.into_iter()
+        let mut messages = rows
+            .into_iter()
             .map(|row| {
                 Ok(OutboxMessage {
                     id: row.try_get("id").map_err(backend)?,
@@ -310,7 +320,9 @@ impl Store for PostgresStore {
                     payload: row.try_get("payload").map_err(backend)?,
                 })
             })
-            .collect()
+            .collect::<Result<Vec<_>, StoreError>>()?;
+        messages.sort_by_key(|m| m.id);
+        Ok(messages)
     }
 
     async fn mark_published(&self, ids: &[i64]) -> Result<(), StoreError> {

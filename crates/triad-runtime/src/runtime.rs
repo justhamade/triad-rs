@@ -220,6 +220,8 @@ impl<S: Store> Runtime<S> {
                         .await?
                 }
             }
+            // No events means no change: do not create or bump the row (same as event-sourced).
+            Persistence::StateStored if new_events.is_empty() => loaded.version,
             Persistence::StateStored => {
                 let value = serde_json::to_value(&state)
                     .map_err(|err| ExecError::Corrupt(format!("serialize state: {err}")))?;

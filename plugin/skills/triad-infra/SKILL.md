@@ -32,7 +32,7 @@ let loaded = rt.load::<Task>(&id).await?;                 // version 0 = never w
 | `triad.unregistered` | The aggregate is not in `app()` |
 | `triad.store_unavailable` | Database error |
 
-Postgres tables: `triad_events`, `triad_states`, `triad_outbox`. The outbox is written in the same transaction as the change, and delivery is at-least-once.
+Postgres tables: `triad_events`, `triad_states`, `triad_outbox`. The outbox is written in the same transaction as the change, and delivery is at-least-once: consumers dedupe on the outbox id (`outbox_id` in the SQS body). Postgres claims rows with a 30 s lease (`FOR UPDATE SKIP LOCKED`), so every replica can run a relay.
 
 ## HTTP (works today)
 
@@ -49,7 +49,7 @@ let router = triad_http::aggregate_routes::<Task, S>("/tasks")
 | `GET /tasks/{id}` | 200 returns `{aggregate, id, version, state}`. 404 `triad.not_found` if the id was never written |
 | `GET /model` | The catalog |
 
-Errors are `application/problem+json` with `{type, title, status, code, detail, hint?}`:
+Errors are `application/problem+json` with `{type, title, status, code, detail, hint?, error?}`. `error` is the serialized domain error (read its fields instead of parsing `detail`); 5xx store failures get a generic `detail`, and the full error goes to the server log:
 
 - domain errors use the declared `.http()` status (default 422);
 - `triad.invalid_id` and `triad.invalid_command` are 400;
