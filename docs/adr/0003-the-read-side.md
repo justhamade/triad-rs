@@ -49,9 +49,24 @@ events, the row looks like this"), and the gate checks it. You choose how it run
 | **One shared table, rows stored as JSON** (the default) | triad-rs, once, in `migrate()` | Nothing to do: it is just new rows in the same table |
 | **Your own SQL table**, with real columns | triad-rs, from the projection's row type | triad-rs creates the table the first time the projection runs |
 
-**triad-rs creates tables, but never changes them.** If you change a projection's row type (add a
-field, rename a column), triad-rs does not alter the existing table. Instead you bump the
-projection's version, and triad-rs:
+**Changing a projection: two ways, both supported.**
+
+**Way 1: change the table in place (automatic).** When a projection starts, triad-rs compares its
+row type with the table in the database and changes the table to match:
+
+| You change the row type by… | triad-rs does |
+|---|---|
+| Adding a field | Adds the column |
+| Removing a field | Drops the column |
+| Changing a field's type | Changes the column's type if Postgres can convert it; otherwise drops and re-adds it |
+| Renaming a field | Drops the old column and adds the new one (a diff can't tell a rename from a remove plus an add) |
+
+Changing the table isn't enough on its own: a new column is empty for every existing row. So after
+any change, triad-rs replays the event log through the projection and rewrites every row. Nothing is
+lost by dropping a column, because the events still hold the data. While the replay runs, some rows
+have the new shape and some the old one. Good for development and for small changes.
+
+**Way 2: treat it as a new projection version.** You bump the projection's version, and triad-rs:
 
 1. creates a new table for the new version, next to the old one (in the shared JSON table, a
    new set of rows under the new version instead);
@@ -59,13 +74,18 @@ projection's version, and triad-rs:
 3. switches reads to the new table once it has caught up;
 4. leaves the old table for you to drop when you're ready.
 
-Why not alter the table in place? A projection can always be rebuilt from the events, so building
-a fresh table is simpler and safer than a migration: no half-migrated data, no locked tables, and
-reads keep working on the old version until the new one is ready. `cargo triad check` warns when
-a row type changed but its version did not, just as it already does for stored events.
+Reads keep using the old version until the new one is complete, so nobody sees a half-built table.
+Use this in production, or whenever reads must stay correct during the change.
 
-For comparison, Marten creates *and* migrates its SQL projection tables. We choose to rebuild
-instead, for the reasons above.
+**Safety nets.**
+
+- `cargo triad check` warns when a row type changed, and says which way will be used: a version
+  bump means way 2, no bump means way 1.
+- In production you can turn way 1 off. `cargo triad check` then shows the SQL it would run, and
+  the projection doesn't start until the table matches or you bump the version.
+
+This is close to Marten, which also migrates its SQL projection tables in place and uses projection
+versions for side-by-side rebuilds.
 
 **2. A projection runner.** One background task that keeps every projection up to date:
 
@@ -74,7 +94,7 @@ instead, for the reasons above.
   event twice;
 - an event that fails is set aside for that one stream, and everything else carries on;
 - it wakes up when the log changes (`Store::changes`, added in #17) instead of polling;
-- a rebuild (or a new version, see above) writes into new tables beside the old ones, then
+- a rebuild with a new version (see above) writes into new tables beside the old ones, then
   switches over, so reads never see a half-built projection.
 
 **3. Declared queries.** A query names the projection it reads and its parameters. From that,
@@ -138,4 +158,6 @@ the docs and `status.md` describe it, and `cargo triad check --strict` covers it
 - **Same:** `read_all`, `project()` and `drive_policy` stay, for anything the new pieces don't
   cover.
 - **Worse:** more framework to learn and maintain. The runner adds moving parts (locks, set-aside
-  events, rebuilds) that need good dashboard visibility.
+  events, rebuilds) that need good dashboard visibility. Changing tables automatically (way 1)
+  drops columns and briefly mixes old and new rows, which is why production can switch it off and
+  use a new version instead.
