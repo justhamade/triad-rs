@@ -73,12 +73,12 @@ Projections, process managers, command idempotency and durable timers are in `tr
 
 ## Not built yet: do not call or import
 
-- `#[derive(Model)]`;
-- `triad test`, `triad dev` and `triad diff` (snapshot diffs and `check --against` exist);
+- `#[derive(Model)]` (use `#[derive(Variants)]` and `#[derive(DomainError)]`, which exist);
+- `triad test` and `triad diff` (snapshot diffs and `check --against` exist);
 - the `affected`, `path` and `explain_error` queries;
-- MCP;
+- MCP resources (the `mcp` server has tools only);
 - `triad-test` (property tests) and `triad-sim`;
-- OpenAPI and AsyncAPI output;
+- AsyncAPI output (OpenAPI exists: `describe --openapi`, `GET /openapi.json`);
 - a built-in identity system (`AggregateRoute::authorize` is the hook);
 - SNS and other brokers;
 - generated IaC.

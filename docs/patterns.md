@@ -82,6 +82,14 @@ records this call applied. One call reads one page; call it again while `lag` is
 zero. The outbox is the delivery queue for the relay, not the projection source:
 `mark_published` is global, so two consumers cannot share it.
 
+## Commands that need data from elsewhere
+
+`decide` cannot do IO, so a command that depends on another system (a price, a credit check, whether an email is taken) takes one of three shapes:
+
+- **Look it up first and put it in the command.** The HTTP handler or caller fetches the price and sends `Order::AddLine { sku, unit_price_cents }`. `decide` validates what it was given, and a scenario can state "a line at 0 cents is rejected" without a fake service. Use this when the caller is trusted, or when the value is checked again later.
+- **Decide, then react.** `decide` records the intent (`PaymentRequested`). A policy ([below](#process-managers-and-policies)) calls the payment provider and sends the outcome back as a command (`RecordPayment` or `RecordPaymentFailure`). Use this when the IO is slow, can fail, or must not happen twice.
+- **Keep the invariant in one aggregate.** "Email must be unique" across users is a set rule. Model the set as its own aggregate (`EmailRegistry`, keyed by the normalized email) and claim the email there before creating the user.
+
 ## Process managers and policies
 
 Two shapes, and both are driven by code in `triad-runtime`:

@@ -98,12 +98,12 @@ triad-rs is designed so that a coding agent can ask the model questions instead 
 | `crates/triad-runtime`, `triad-store-postgres`, `triad-http` (`triad-rs-runtime`, `triad-rs-store-postgres`, `triad-rs-http`) | Adapters: async runtime, stores, axum routes |
 | `examples/` | `bank`, `ledger`, `tasks` (domains); `*-triad` (CLIs); `bank-server`, `tasks-server`; `local-ministack`, `docker`, `aws-deploy` |
 | `plugin/`, `.claude-plugin/` | Claude Code plugin and marketplace |
-| `docs/` | Guides ([index](docs/README.md)), [DESIGN.md](docs/DESIGN.md), [REVIEW-LOG.md](docs/REVIEW-LOG.md) |
+| `docs/` | Guides ([index](docs/README.md)), [DESIGN.md](design/DESIGN.md), [REVIEW-LOG.md](design/REVIEW-LOG.md) |
 | `scripts/check.sh`, `scripts/check-docs.sh` | The CI gates |
 
 ## Relationship to TriadJS
 
-triad-rs is a sibling of [TriadJS](https://github.com/justhamade/triadjs), not a port. They share the "one model, many outputs" idea and aim to share a catalog format. See [DESIGN.md §6](docs/DESIGN.md).
+triad-rs is a sibling of [TriadJS](https://github.com/justhamade/triadjs), not a port. They share the "one model, many outputs" idea and aim to share a catalog format. See [DESIGN.md §6](design/DESIGN.md).
 
 ## License
 

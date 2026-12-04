@@ -16,6 +16,9 @@
 | `Policy::react` | The second argument is `&PolicyContext` (metadata, stream id, event id, position), not `&EventMeta`. `Policy` was not in the published 0.1.0 crates; this breaks code written against main after 0.1.0. |
 | `PostgresStore::connect` acquire timeout | The default is 2 seconds (`PoolConfig::acquire_timeout`). sqlx's default was 30 seconds. A saturated pool now fails fast, which is what `/readyz` needs. Pass `connect_with` or `connect_configured` to choose another budget. |
 | `Store` methods for checkpoints, idempotency and timers | They have default implementations that return a store error. `MemoryStore` and `PostgresStore` implement them. A hand-written store compiles and fails only when something calls the new methods. |
+| `Store::load_enriched_after` | Used by the state cache. The default filters `load_enriched`, so a hand-written store compiles unchanged; override it to read only the new rows. |
+| `new_event_id()` returns a UUIDv7 | Event ids were `<nanos hex>-<counter hex>`, unique only within one process. They are now hyphenated UUIDv7 strings, unique everywhere. Code that parsed the old format must stop; treat the id as opaque. |
+| `triad-core` has a default `derive` feature | It brings in `triad-rs-macros` for `#[derive(Variants, DomainError)]`. `default-features = false` drops it. |
 
 `Ctx` is `#[non_exhaustive]`. The actor, tenant, correlation and causation fields added after 0.1.0 are set through `with_*` builders. Old `Ctx::new` / `Ctx::default` code still compiles.
 
@@ -36,6 +39,14 @@ On a database that 0.1.0 already migrated:
 3. Deploy one process at a time. `migrate` holds a session advisory lock so two starters do not create the same table at once. That lock is not sqlx's.
 
 New columns on `triad_events` (`schema_version`, `event_id`, `actor`, `tenant`, `correlation_id`, `causation_id`) default so old rows still load. `schema_version` defaults to 1.
+
+Migration `20261204000005` (event ids and outbox) does three things on an existing database:
+
+- It gives every event an id that is unique across `triad_events` and across `triad_log`: empty ids are backfilled, and duplicates from 0.1.0's per-process ids are replaced (the first row keeps its id). Then it adds unique indexes on both tables. On a large table, run it in a maintenance window; it rewrites only the rows that need a new id, but the index builds read everything.
+- `triad_outbox` gains `log_position`, and `payload` becomes nullable. New rows store the position and read the payload through `triad_log`; old rows keep their payload. `pending_outbox` returns the payload either way. **A consumer that reads `triad_outbox.payload` with its own SQL must join `triad_log` on `log_position`** (or use `pending_outbox`).
+- An index on `triad_outbox (published_at)` makes `prune_published_outbox` cheap.
+
+Global log positions are now assigned in commit order (a transaction-scoped advisory lock, `LOG_LOCK`, around the log insert). Nothing changes for readers, except that `read_all` no longer skips an event whose transaction committed after a later one (0.1.0 could; see the CHANGELOG).
 
 The pool's 2-second acquire timeout is the other operational change. A readiness check that used to wait half a minute for a connection now fails in about 2 seconds.
 
