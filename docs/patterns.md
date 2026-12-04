@@ -68,10 +68,15 @@ loop {
     if page.is_empty() { break; }
     for record in &page {
         cursor = record.position;
-        // apply record.payload to the read model
+        // apply the record to the read model
     }
 }
 ```
+
+Payloads in the log are stored as they were written, so an event recorded before a schema
+bump still has its old shape. Decode with `decode_record::<A>(&A::declaration(), record)`,
+which runs the declared upcasters, instead of `serde_json::from_value(record.payload)`. Build
+the declaration once, outside the loop. `drive_policy` decodes this way already.
 
 `fold_log` is that loop for one page. The runner is `project(store, name, batch, apply)`. It
 reads after the checkpoint named `name`, calls `apply` for each record, then writes the

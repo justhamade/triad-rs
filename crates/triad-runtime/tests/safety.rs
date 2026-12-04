@@ -560,3 +560,91 @@ async fn two_apps_share_one_store_and_a_policy_reads_the_log() {
     assert_eq!(page[1].meta.causation_id.as_deref(), Some("opened"));
     assert!(page[1].position > page[0].position);
 }
+
+struct StartedToLabel;
+
+impl Policy for StartedToLabel {
+    type Source = Sub;
+    fn react(event: &SubEvt, ctx: &triad_runtime::PolicyContext<'_>) -> Vec<Intent> {
+        match event {
+            SubEvt::Started {
+                label,
+                discount_pct,
+            } => vec![Intent {
+                aggregate: Sub::NAME,
+                id: ctx.stream_id.to_owned(),
+                command: json!({ "label": label, "discount_pct": discount_pct }),
+            }],
+            SubEvt::PaidPeriodStarted { label } => vec![Intent {
+                aggregate: Sub::NAME,
+                id: ctx.stream_id.to_owned(),
+                command: json!({ "renamed": label }),
+            }],
+        }
+    }
+}
+
+#[tokio::test]
+async fn policies_and_projections_see_stored_v1_events_upcast() {
+    let store = MemoryStore::new();
+    store
+        .append_writes("Sub", "s1", 0, &[old_started()])
+        .await
+        .unwrap();
+    store
+        .append_writes(
+            "Sub",
+            "s2",
+            0,
+            &[EventWrite {
+                event_type: "Activated".into(),
+                payload: json!({"Activated": {"label": "yearly"}}),
+                schema_version: 1,
+                meta: EventMeta::default(),
+            }],
+        )
+        .await
+        .unwrap();
+
+    let mut seen = Vec::new();
+    let report = triad_runtime::drive_policy::<_, StartedToLabel, _, _>(
+        &store,
+        "labels",
+        10,
+        |intent, _record| {
+            seen.push(intent.command);
+            async { Ok(()) }
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(report.lag, 0);
+    assert_eq!(
+        seen,
+        vec![
+            json!({ "label": "pro", "discount_pct": 0 }),
+            json!({ "renamed": "yearly" })
+        ]
+    );
+    assert_eq!(store.read_checkpoint("labels").await.unwrap(), 2);
+
+    let declaration = Sub::declaration();
+    let mut events = Vec::new();
+    triad_runtime::project(&store, "read-model", 10, |record| {
+        events.push(triad_runtime::decode_record::<Sub>(&declaration, record).unwrap());
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        events,
+        vec![
+            SubEvt::Started {
+                label: "pro".into(),
+                discount_pct: 0
+            },
+            SubEvt::PaidPeriodStarted {
+                label: "yearly".into()
+            }
+        ]
+    );
+}

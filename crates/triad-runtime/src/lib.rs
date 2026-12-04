@@ -51,7 +51,8 @@ mod runtime;
 mod store;
 
 pub use follow::{
-    DriveError, FollowReport, drive_policy, fire_due, project, reset_projection, schedule,
+    DriveError, FollowReport, decode_record, drive_policy, fire_due, project, reset_projection,
+    schedule,
 };
 pub use memory::MemoryStore;
 pub use policy::{Intent, Policy, PolicyContext, fold_log};

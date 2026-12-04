@@ -24,6 +24,7 @@ Breaking relative to crates.io 0.1.0. Do not `cargo publish` from this commit. D
 ### Fixed
 
 - `read_all` could skip events: a transaction holding a lower `triad_log` position could commit after a reader had already moved past a higher one, so projections and policies lost those events for good (reproduced: 4 to 6 lost per 640 concurrent writes). Log positions are now assigned in commit order under a transaction-scoped advisory lock. A regression test with 16 concurrent writers fails without the lock.
+- `drive_policy` decoded log payloads without running upcasters, so a policy failed on events stored before a schema bump. It now upcasts, and `decode_record::<A>` does the same for `project` callbacks. It also writes one checkpoint per page for records that cause no effect, instead of one per record.
 
 ### Added
 
