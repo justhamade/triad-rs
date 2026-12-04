@@ -1,6 +1,6 @@
 # ADR 0003: The read side: declared projections, a projection runner, and queries
 
-- **Status:** Proposed. Not built yet.
+- **Status:** Accepted. Steps 1–3 (declared projections, the runner, changing a projection, declared queries) are in this repository and covered by tests. Live queries (#25) are not built. Not published.
 - **Date:** 2026-12-04
 - **Background:** [cqrs-comparison.md](../cqrs-comparison.md) compares triad-rs with Marten, Wolverine and Axon in detail.
 

@@ -56,36 +56,115 @@ field on `state_schema()`; the fix is `#[serde(default)]`, or a data migration p
 
 ## Projections
 
-`Store::read_all(after_position, limit)` returns `LogRecord`s in global order. Event-sourced
-and state-stored events are both there. Each record has a position, an event id, the stream
-version, the schema version, and the actor, tenant, correlation id and causation id copied
-from `Ctx`.
+A projection is a pure fold, like `evolve`: given an event, it updates one row. It does no IO
+and reads no clock. Register it on the app and choose when the row is updated.
+
+| Mode | When the row is updated |
+|---|---|
+| `Lifecycle::Inline` | Before the command that wrote the event returns |
+| `Lifecycle::Background` | Shortly after, by the projection runner |
+| `Lifecycle::OnRequest` | When a query runs, from the events; nothing is stored |
 
 ```rust
-let mut cursor = 0;
-loop {
-    let page = store.read_all(cursor, 500).await?;
-    if page.is_empty() { break; }
-    for record in &page {
-        cursor = record.position;
-        // apply the record to the read model
+impl Projection for AccountBalance {
+    const NAME: &'static str = "AccountBalance";
+    fn reads() -> &'static [&'static str] {
+        &["Account.Opened", "Account.Deposited", "Account.Withdrawn"]
     }
+    fn key(record: &RecordedEvent) -> Option<String> {
+        (record.aggregate == "Account").then(|| record.stream_id.clone())
+    }
+    fn apply(row: Option<Self>, record: &RecordedEvent) -> Result<Option<Self>, String> {
+        // Ok(None) deletes the row. Err sets that stream aside.
+    }
+    fn scenarios() -> Vec<ProjectionScenario<Self>> { /* given events, then the row */ }
 }
+
+App::new("bank")
+    .projection::<AccountBalance>(Lifecycle::Background);
 ```
 
-Payloads in the log are stored as they were written, so an event recorded before a schema
-bump still has its old shape. Decode with `decode_record::<A>(&A::declaration(), record)`,
-which runs the declared upcasters, instead of `serde_json::from_value(record.payload)`. Build
-the declaration once, outside the loop. `drive_policy` decodes this way already.
+The default storage is one shared JSON table, `triad_projection_rows`, created by `migrate()`.
+`fn storage() -> ProjectionStorage::Table { name: "account_balances" }` asks for a table with one
+column per field of the row. triad-rs creates it the first time the projection runs.
 
-`fold_log` is that loop for one page. The runner is `project(store, name, batch, apply)`. It
-reads after the checkpoint named `name`, calls `apply` for each record, then writes the
-checkpoint once. A crash before that write replays the page, so `apply` must be idempotent
-(ignore an event id you have already folded). `reset_projection` sets the checkpoint to 0.
-`FollowReport` is the last position, the log head, the lag (`head - position`) and how many
-records this call applied. One call reads one page; call it again while `lag` is greater than
-zero. The outbox is the delivery queue for the relay, not the projection source:
-`mark_published` is global, so two consumers cannot share it.
+Events are upcast before `apply` sees them. A scenario is `given` events then `then_row`,
+`then_absent`, or `then_error`, and `cargo triad check` runs it with no database. A projection
+with no scenario fails the gate. An event in `reads` that no scenario gives is a warning.
+
+`examples/bank` declares `AccountBalance` this way. The older `project(store, name, batch, apply)`
+loop is still there for a fold that is not a declared row. It reads `read_all`, which is also
+what the runner reads, and it still checkpoints in `triad_checkpoints`. Payloads in the log are
+stored as written; `decode_record::<A>` runs the upcasters for that loop.
+
+## The projection runner
+
+`ProjectionRunner::new(&app(), store)` keeps every background projection up to date. Call
+`catch_up` once, or `run` until shutdown. It wakes on `Store::changes` and polls every 2 seconds
+when a notification is missed.
+
+One process runs each projection. On Postgres that is a session advisory lock per projection,
+held on a connection taken out of the pool, so the pool needs a free connection for each
+background projection plus the ones that serve commands. When the holder stops, or the process
+dies, the lock is released and another server's runner takes it. `MemoryStore` uses the same
+rule with an in-process flag.
+
+The rows and the checkpoint commit in one transaction. A crash rolls both back, so the event is
+applied once. An event whose `apply` returns `Err` (or panics) is set aside for that stream;
+later events of that stream wait behind it, and every other stream continues.
+`list_set_aside`, `retry_set_aside` and `drop_set_aside` are the operations. The dev dashboard
+at `/_triad` shows the position, the lag, the holder and the set-aside events.
+
+`TRIAD_PROJECTION_AUTO_MIGRATE=0` (or `ProjectionRunner::auto_migrate(false)`) turns off the
+automatic table change described below. `bank-server` starts one runner per process and reads
+that variable.
+
+Inline projections are folded by `Runtime::execute` before the command returns, and again at
+the start of the next command, so a crash after the event commit is repaired by the following
+call. The row write and its checkpoint are one transaction. The event insert stays in the
+command transaction the store already commits; the runner does not reopen that transaction, so
+it keeps working whichever way `read_all` orders the log.
+
+## Changing a projection
+
+Two ways, and `cargo triad check --against triad.model.json` says which one will run.
+
+**Way 1, same version.** You change the row type and leave `VERSION` at 1. For a projection
+with its own table, triad-rs compares the columns with `information_schema` and alters the
+table: a new field adds a column, a removed field drops one, a type change uses
+`ALTER COLUMN ... TYPE ... USING` when Postgres can cast and otherwise drops the column and
+adds it again. A rename looks like a drop plus an add; a diff cannot tell them apart. Then the
+log is replayed so every row is rewritten. The shared JSON table needs no `ALTER`, only the
+replay. While the replay runs, some rows have the new shape.
+
+**Way 2, bump `const VERSION`.** triad-rs builds the new version beside the old one (a new
+table, or a new set of rows in the JSON table), replays from the start into that version, and
+switches reads only when it has caught up. Until then, reads use the old version. The old table
+is left for you to drop. `ProjectionRunner::stale_versions` lists the versions still stored.
+
+With way 1 turned off, `check --against --no-auto-migrate` prints the SQL it would run, and the
+runner refuses to start that projection until the table matches or you bump `VERSION`.
+
+## Queries
+
+A query names the projection it reads, its parameters, and a pure function from the rows to a
+result. Register it on the aggregate's declaration (or with `App::query`).
+
+```rust
+Declaration::new().query(
+    QueryDecl::new("Balance")
+        .reads::<AccountBalance>()
+        .param("id")
+        .route("/accounts/{id}/balance")
+        .select(|rows, params| { /* the row, or QueryError::NotFound */ })
+        .scenario(/* given events, then the result */),
+);
+```
+
+`triad-http` mounts the GET route, `describe --openapi` documents it, and the dev dashboard has
+a form for each query. The gate fails a query that has no scenario. The scenario folds the
+events through the projection and runs the function, with no database. There is no query bus:
+`Runtime::query` and the HTTP route call the function directly.
 
 ## Commands that need data from elsewhere
 

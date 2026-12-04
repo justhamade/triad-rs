@@ -26,6 +26,18 @@ This page explains how a triad-rs service runs in each environment. One binary, 
 | `AWS_REGION`, credentials | SDK chain | dummy `test`/`test` | task role (no keys) |
 | `RUST_LOG` | Log filter. Logs are JSON on stdout | `info` | `info` → CloudWatch |
 
+## The projection runner
+
+`bank-server` starts one `ProjectionRunner` in the process. It holds a Postgres session advisory
+lock per background projection, on a connection taken out of the pool, and releases it on
+shutdown. Another task takes the lock when this process dies. Size the pool for the commands
+plus one connection per background projection (`PoolConfig::max_connections`, default 5).
+
+`TRIAD_PROJECTION_AUTO_MIGRATE=0` refuses to alter a projection table whose row type changed.
+Bump the projection `VERSION` instead, and drop the old table after `stale_versions` shows it
+is no longer the one reads use. Leave the variable unset in development so a changed row is
+altered and replayed.
+
 ## PostgreSQL
 
 `triad-store-postgres` (sqlx 0.8, rustls, no OpenSSL) runs its embedded migrations on `migrate()`; `bank-server` calls it at startup. Migrations are recorded in `triad_schema_migrations`, not in sqlx's `_sqlx_migrations`, so an application can run `sqlx::migrate!` against the same database. They are idempotent and safe to run at every start. Your own tables go in your own sqlx migrations; the bullets under "How writes behave" say how.

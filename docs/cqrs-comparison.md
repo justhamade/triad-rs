@@ -25,11 +25,11 @@ Status legend: **has it** (works today, tested), **partial** (exists in a smalle
 
 | Concept | Where it comes from | triad-rs | Where in the code |
 |---|---|---|---|
-| Async projections run by a daemon, with checkpoints | Marten async daemon, Axon tracking processors | **partial**. `project(store, name, batch, apply)` reads the log after a stored checkpoint, applies a batch and moves the checkpoint (at-least-once). You run the loop. No leader election, no parallel segments, no lag metric beyond `FollowReport` | `crates/triad-runtime/src/follow.rs` |
-| Rebuild / replay a projection | Marten rebuild, Axon `resetTokens` | **has it**, by hand. `reset_projection` sets the checkpoint to 0; you clear your read table yourself. No blue/green rebuild | `reset_projection` |
-| Inline projections (same transaction as the events) | Marten | **missing**. Every projection is eventually consistent | — |
-| Live projections (fold on demand, nothing stored) | Marten | **partial**. `fold_log` folds the log into a value on demand; per-stream folds are `Runtime::load` | `crates/triad-runtime/src/policy.rs` |
-| Declared read models and queries (`@QueryHandler`, Marten documents) | Axon, Marten | **missing**. A projection is a closure. It is not in the catalog, has no scenarios and no HTTP route | — |
+| Async projections run by a daemon, with checkpoints | Marten async daemon, Axon tracking processors | **has it**. `ProjectionRunner` locks one projection per process, commits rows with the checkpoint, sets a failing event aside, and wakes on `Store::changes`. `project()` remains for a fold that is not a declared row | `crates/triad-runtime/src/projection.rs` |
+| Rebuild / replay a projection | Marten rebuild, Axon `resetTokens` | **has it**. Way 1 replays in place after a table change. Way 2 (bump `VERSION`) rebuilds beside the old rows and switches when caught up | `ProjectionRunner` |
+| Inline projections (same transaction as the events) | Marten | **has it**. `Lifecycle::Inline` folds before `execute` returns. The row and its checkpoint commit together. The event insert stays in the command transaction the store already closed | `Runtime::execute` |
+| Live projections (fold on demand, nothing stored) | Marten | **has it**. `Lifecycle::OnRequest` folds the log when a query runs. A page that keeps streaming updates (#25) is not built | `Projection` |
+| Declared read models and queries (`@QueryHandler`, Marten documents) | Axon, Marten | **has it**. A projection and a `QueryDecl` are in the catalog, have scenarios, and the query is a GET route in OpenAPI and on the dashboard. No query bus, and no live subscription query | `QueryDecl`, `triad-http` |
 | Time travel (state as of a version or time) | Axon, Marten (`AggregateStreamAsync(version:)`) | **missing** as an API; the data is there (`load_enriched` returns every event with its version) | — |
 
 ### Messaging
