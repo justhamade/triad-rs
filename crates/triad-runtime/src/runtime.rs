@@ -9,6 +9,8 @@ use triad_core::catalog::{AggregateModel, Catalog};
 use triad_core::naming::variant_name;
 use triad_core::{Aggregate, App, Ctx, Declaration, DomainError, Persistence};
 
+use tracing::Instrument;
+
 use crate::cache::StateCache;
 
 use crate::store::{
@@ -336,6 +338,12 @@ impl<S: Store> Runtime<S> {
 
     /// [`execute`](Self::execute) with an expected version and optional conflict retry.
     ///
+    /// Every call runs inside a `triad.command` [`tracing`] span with the fields `aggregate`,
+    /// `id`, `command`, `correlation_id`, and, when it finishes, `version`, `events`,
+    /// `outcome` (`ok` or the error code) and `elapsed_us`. Failures other than domain errors
+    /// are also logged at `warn`. Install any `tracing` subscriber to see them; an
+    /// OpenTelemetry layer (`tracing-opentelemetry`) turns the spans into traces.
+    ///
     /// `expected_version` is checked after the load and before `decide`. A mismatch is
     /// [`ExecError::Conflict`] and is not retried. A conflict from a concurrent writer is
     /// retried only when [`ExecuteOptions::retry`] is set and `expected_version` is `None`.
@@ -344,6 +352,48 @@ impl<S: Store> Runtime<S> {
     /// The same errors as [`execute`](Self::execute). Retry sleeps on a Tokio timer, so this
     /// must run inside a Tokio runtime when a retry policy is set.
     pub async fn execute_with<A: Aggregate>(
+        &self,
+        id: &A::Id,
+        command: &A::Command,
+        ctx: &Ctx,
+        options: ExecuteOptions,
+    ) -> Result<Executed<A>, ExecError<A::Error>> {
+        let span = tracing::info_span!(
+            "triad.command",
+            aggregate = A::NAME,
+            id = %id,
+            command = %variant_name(command).unwrap_or_default(),
+            correlation_id = ctx.correlation_id.as_deref(),
+            version = tracing::field::Empty,
+            events = tracing::field::Empty,
+            outcome = tracing::field::Empty,
+            elapsed_us = tracing::field::Empty,
+        );
+        let started = std::time::Instant::now();
+        let result = self
+            .execute_attempts::<A>(id, command, ctx, options)
+            .instrument(span.clone())
+            .await;
+        let elapsed = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+        span.record("elapsed_us", elapsed);
+        match &result {
+            Ok(done) => {
+                span.record("version", done.version);
+                span.record("events", done.events.len());
+                span.record("outcome", "ok");
+            }
+            Err(error) => {
+                span.record("outcome", error.code());
+                // Domain rejections are normal; anything else deserves a warning in the log.
+                if !matches!(error, ExecError::Domain(_)) {
+                    span.in_scope(|| tracing::warn!(code = error.code(), %error, "command failed"));
+                }
+            }
+        }
+        result
+    }
+
+    async fn execute_attempts<A: Aggregate>(
         &self,
         id: &A::Id,
         command: &A::Command,
