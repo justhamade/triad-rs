@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/triad-core", "crates/triad-macros", "crates/triad-cli", "crates/cargo-triad", "examples/bank", "examples/bank-triad", "examples/ledger", "examples/ledger-triad", "examples/dunning", "examples/dunning-triad", "crates/triad-runtime", "crates/triad-store-postgres", "crates/triad-http", "examples/bank-server", "examples/tasks", "examples/tasks-triad", "examples/tasks-server", "crates/triad-web"]
+members = ["crates/triad-core", "crates/triad-macros", "crates/triad-cli", "crates/cargo-triad", "examples/bank", "examples/bank-triad", "examples/ledger", "examples/ledger-triad", "examples/dunning", "examples/dunning-triad", "crates/triad-runtime", "crates/triad-store-postgres", "crates/triad-http", "examples/bank-server", "examples/tasks", "examples/tasks-triad", "examples/tasks-server", "crates/triad-web", "examples/bank-web"]
 
 [workspace.package]
 version = "0.2.0"

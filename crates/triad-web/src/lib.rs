@@ -41,7 +41,9 @@
 //! * [`sse`] — the Datastar event format, for your own streams.
 //!
 //! The Datastar bundle is vendored (version [`assets::DATASTAR_VERSION`], MIT) and served from
-//! the binary; nothing loads from a CDN. Maud is re-exported as [`maud`], so one version is used.
+//! the binary; nothing loads from a CDN. Maud is re-exported as [`maud`]; because `html!` expands
+//! to `extern crate maud`, add `maud = "0.27"` to the crate that writes templates (Cargo resolves
+//! it to the same version).
 
 mod feature;
 mod forms;
@@ -63,6 +65,9 @@ pub use page::page;
 pub use security::CONTENT_SECURITY_POLICY;
 
 /// Everything a feature module usually needs: `use triad_web::prelude::*;`.
+///
+/// `html!` expands to `extern crate maud`, so a crate that writes templates also lists
+/// `maud = "0.27"` in its `Cargo.toml`; Cargo then uses the same Maud as `triad-rs-web`.
 pub mod prelude {
     pub use crate::maud::{Markup, PreEscaped, html};
     pub use crate::{CommandForm, Denied, Feature, View, WebApp, busy, page, view_id};

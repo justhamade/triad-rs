@@ -589,6 +589,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "bank-web"
+version = "0.2.0"
+dependencies = [
+ "axum",
+ "bank",
+ "http-body-util",
+ "maud",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "triad-rs-core",
+ "triad-rs-http",
+ "triad-rs-runtime",
+ "triad-rs-web",
+ "uuid",
+]
+
+[[package]]
 name = "base16ct"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
