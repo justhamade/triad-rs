@@ -281,7 +281,15 @@ async fn page_route<A: Aggregate, S: Store + 'static>(
     let loaded = match runtime.load::<A>(&id).await {
         Ok(loaded) => loaded,
         Err(error) => {
-            tracing::error!(aggregate = A::NAME, %id, code = error.code(), %error, "page load failed");
+            let trace_id = request_trace_id(&headers);
+            tracing::error!(
+                aggregate = A::NAME,
+                %id,
+                code = error.code(),
+                %error,
+                %trace_id,
+                "page load failed"
+            );
             return error_page(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "This page could not be loaded. Try again shortly.",
@@ -434,13 +442,32 @@ async fn command_route<A: Aggregate, S: Store + 'static>(
             };
             sse(&[form_error(&form_id, &error.to_string(), &dev)])
         }
-        Err(ExecError::Conflict) => sse(&[form_error(
-            &form_id,
-            "Someone changed this at the same moment. Check the values and send it again.",
-            "triad.conflict after retries",
-        )]),
+        Err(ExecError::Conflict) => {
+            // The retries lost. Show the state as it is now, then the message, so the form
+            // matches what was saved instead of the values the user just typed.
+            let mut events = Vec::new();
+            if let Ok(loaded) = runtime.load::<A>(&id).await {
+                let view = Feature::<A, S>::render(&m.view, &id, &loaded.state, loaded.version)
+                    .into_string();
+                events.push(PatchElements::new(&view).mode(Mode::Replace).to_event());
+            }
+            events.push(form_error(
+                &form_id,
+                "Someone changed this at the same moment. Check the values and send it again.",
+                "triad.conflict after retries",
+            ));
+            sse(&events)
+        }
         Err(error) => {
-            tracing::error!(aggregate = A::NAME, %id, code = error.code(), %error, "command failed");
+            let trace_id = request_trace_id(&headers);
+            tracing::error!(
+                aggregate = A::NAME,
+                %id,
+                code = error.code(),
+                %error,
+                %trace_id,
+                "command failed"
+            );
             sse(&[form_error(
                 &form_id,
                 "Something went wrong. Try again.",
@@ -451,6 +478,16 @@ async fn command_route<A: Aggregate, S: Store + 'static>(
 }
 
 const GENERIC_FORM_ERROR: &str = "This form could not be sent. Reload the page and try again.";
+
+/// `x-request-id` when the caller sent one, otherwise a fresh id for the log line.
+fn request_trace_id(headers: &HeaderMap) -> String {
+    headers
+        .get("x-request-id")
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| uuid::Uuid::now_v7().to_string())
+}
 
 /// Patches a form's error slot (and gives it a fresh idempotency key, so a corrected form is a
 /// new command). `dev` is shown in debug builds only.

@@ -10,7 +10,7 @@ use bank::{Account, Status};
 use http_body_util::BodyExt as _;
 use sha2::{Digest as _, Sha256};
 use tower::ServiceExt as _;
-use triad_runtime::{MemoryStore, Runtime};
+use triad_runtime::{MemoryStore, OutboxMessage, Runtime, Store, StoreError, StoredEvent};
 use triad_web::prelude::*;
 use triad_web::{WebApp, assets};
 
@@ -291,6 +291,233 @@ async fn an_open_live_stream_does_not_block_shutdown() {
         .await
         .expect("the server closed the live stream")
         .unwrap();
+}
+
+#[tokio::test]
+async fn favicon_is_no_content() {
+    let app = web().build();
+    let response = app
+        .oneshot(Request::get("/favicon.ico").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn authorize_refuses_the_page_and_the_command() {
+    let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    let app = WebApp::new(runtime)
+        .feature(Feature::new(account).authorize(|_| Err(Denied::forbidden("not allowed"))))
+        .build();
+    let (status, html) = send(
+        &app,
+        Request::get("/accounts/a1").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(html.contains("not allowed"), "{html}");
+    let (_, sse) = send(
+        &app,
+        form(
+            "/accounts/a1/commands/Open",
+            "owner=ada&overdraft_limit_cents=0",
+        ),
+    )
+    .await;
+    assert!(sse.contains("not allowed"), "{sse}");
+}
+
+/// `append_events` always conflicts, so the form's retries end in `triad.conflict`.
+struct AlwaysConflict;
+
+impl Store for AlwaysConflict {
+    async fn load_events(&self, _: &str, _: &str) -> Result<Vec<StoredEvent>, StoreError> {
+        Ok(Vec::new())
+    }
+    async fn append_events(
+        &self,
+        _: &str,
+        _: &str,
+        expected_version: u64,
+        _: &[triad_runtime::NewEvent],
+    ) -> Result<u64, StoreError> {
+        Err(StoreError::Conflict {
+            expected: expected_version,
+        })
+    }
+    async fn load_state(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> Result<Option<(u64, serde_json::Value)>, StoreError> {
+        Ok(None)
+    }
+    async fn save_state(
+        &self,
+        _: &str,
+        _: &str,
+        _: u64,
+        _: &serde_json::Value,
+        _: &[triad_runtime::NewEvent],
+    ) -> Result<u64, StoreError> {
+        Err(StoreError::Conflict { expected: 0 })
+    }
+    async fn pending_outbox(&self, _: u32) -> Result<Vec<OutboxMessage>, StoreError> {
+        Ok(Vec::new())
+    }
+    async fn mark_published(&self, _: &[i64]) -> Result<(), StoreError> {
+        Ok(())
+    }
+    async fn lookup_idempotency(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<Option<triad_runtime::CachedCommand>, StoreError> {
+        Ok(None)
+    }
+    async fn append_idempotent(
+        &self,
+        _: &str,
+        _: &str,
+        expected: u64,
+        _: &[triad_runtime::EventWrite],
+        _: &triad_runtime::IdempotencyWrite,
+    ) -> Result<triad_runtime::ApplyOutcome, StoreError> {
+        Err(StoreError::Conflict { expected })
+    }
+}
+
+#[tokio::test]
+async fn a_conflict_re_renders_the_current_state() {
+    let runtime = Arc::new(Runtime::new(&bank::app(), AlwaysConflict));
+    let app = WebApp::new(runtime)
+        .feature(Feature::new(account).example("new", Account::default()))
+        .build();
+    let (_, sse) = send(
+        &app,
+        form(
+            "/accounts/a1/commands/Open",
+            "owner=ada&overdraft_limit_cents=0&_triad_key=k",
+        ),
+    )
+    .await;
+    assert!(sse.contains("Someone changed this"), "{sse}");
+    assert!(
+        sse.contains("data-version=\"0\""),
+        "the current state is rendered again: {sse}"
+    );
+    assert!(sse.contains("Account.Open"), "{sse}");
+}
+
+struct Capture(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
+
+impl tracing::Subscriber for Capture {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        event.record(&mut FieldVisit(self.0.as_ref()));
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+struct FieldVisit<'a>(&'a std::sync::Mutex<Vec<String>>);
+
+impl tracing::field::Visit for FieldVisit<'_> {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("{}={value:?}", field.name()));
+    }
+    fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("{}={value}", field.name()));
+    }
+}
+
+/// Idempotency lookup fails, so the command becomes an internal error before `decide`.
+struct BrokenIdempotency;
+
+impl Store for BrokenIdempotency {
+    async fn load_events(&self, _: &str, _: &str) -> Result<Vec<StoredEvent>, StoreError> {
+        Ok(Vec::new())
+    }
+    async fn append_events(
+        &self,
+        _: &str,
+        _: &str,
+        _: u64,
+        _: &[triad_runtime::NewEvent],
+    ) -> Result<u64, StoreError> {
+        Ok(0)
+    }
+    async fn load_state(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> Result<Option<(u64, serde_json::Value)>, StoreError> {
+        Ok(None)
+    }
+    async fn save_state(
+        &self,
+        _: &str,
+        _: &str,
+        _: u64,
+        _: &serde_json::Value,
+        _: &[triad_runtime::NewEvent],
+    ) -> Result<u64, StoreError> {
+        Ok(1)
+    }
+    async fn pending_outbox(&self, _: u32) -> Result<Vec<OutboxMessage>, StoreError> {
+        Ok(Vec::new())
+    }
+    async fn mark_published(&self, _: &[i64]) -> Result<(), StoreError> {
+        Ok(())
+    }
+    async fn lookup_idempotency(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<Option<triad_runtime::CachedCommand>, StoreError> {
+        Err(StoreError::Backend("idempotency down".into()))
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_internal_error_logs_the_request_trace_id() {
+    let lines = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let app = WebApp::new(Arc::new(Runtime::new(&bank::app(), BrokenIdempotency)))
+        .feature(Feature::new(account))
+        .build();
+    let _guard = tracing::subscriber::set_default(Capture(std::sync::Arc::clone(&lines)));
+    tracing::callsite::rebuild_interest_cache();
+    let request = Request::post("/accounts/a1/commands/Open")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header("datastar-request", "true")
+        .header("x-request-id", "req-1")
+        .body(Body::from(
+            "owner=ada&overdraft_limit_cents=0&_triad_key=k".to_owned(),
+        ))
+        .unwrap();
+    let (_, sse) = send(&app, request).await;
+    assert!(sse.contains("Something went wrong"), "{sse}");
+    drop(_guard);
+    let logged = lines.lock().unwrap().join("\n");
+    assert!(
+        logged.contains("req-1"),
+        "the log line should include the request trace id:\n{logged}"
+    );
 }
 
 async fn next_text(body: &mut Body) -> String {
