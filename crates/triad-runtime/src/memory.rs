@@ -244,6 +244,20 @@ impl Store for MemoryStore {
             .unwrap_or_default())
     }
 
+    async fn load_enriched_after(
+        &self,
+        aggregate: &str,
+        id: &str,
+        after_version: u64,
+    ) -> Result<Vec<EnrichedEvent>, StoreError> {
+        let inner = self.lock()?;
+        let Some(stream) = inner.streams.get(&key(aggregate, id)) else {
+            return Ok(Vec::new());
+        };
+        let skip = usize::try_from(after_version).unwrap_or(usize::MAX);
+        Ok(stream.iter().skip(skip).cloned().collect())
+    }
+
     async fn read_all(
         &self,
         after_position: u64,

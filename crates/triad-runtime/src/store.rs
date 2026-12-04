@@ -337,6 +337,24 @@ pub trait Store: Send + Sync {
         }
     }
 
+    /// The events of one stream with `version > after_version`, in order.
+    ///
+    /// The runtime's state cache uses this to bring a cached state up to date without reading
+    /// the whole stream. The default loads everything and drops the prefix, so it is correct
+    /// for any store; [`MemoryStore`](crate::MemoryStore) and `PostgresStore` read only the tail.
+    fn load_enriched_after(
+        &self,
+        aggregate: &str,
+        id: &str,
+        after_version: u64,
+    ) -> impl Future<Output = Result<Vec<EnrichedEvent>, StoreError>> + Send {
+        async move {
+            let mut events = self.load_enriched(aggregate, id).await?;
+            events.retain(|event| event.version > after_version);
+            Ok(events)
+        }
+    }
+
     /// Events from the global log with `position > after_position`, oldest first, at most `limit`.
     ///
     /// The default fails: a store that cannot see a global order must say so, rather than look
@@ -577,6 +595,17 @@ impl<S: Store + ?Sized> Store for std::sync::Arc<S> {
         id: &str,
     ) -> Result<Vec<EnrichedEvent>, StoreError> {
         self.as_ref().load_enriched(aggregate, id).await
+    }
+
+    async fn load_enriched_after(
+        &self,
+        aggregate: &str,
+        id: &str,
+        after_version: u64,
+    ) -> Result<Vec<EnrichedEvent>, StoreError> {
+        self.as_ref()
+            .load_enriched_after(aggregate, id, after_version)
+            .await
     }
 
     async fn read_all(

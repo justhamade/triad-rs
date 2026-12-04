@@ -522,11 +522,12 @@ async fn read_all_returns_events_in_position_order() {
         return;
     };
     let id = unique("log");
+    let start = store.log_head().await.unwrap();
     store
         .append_events("Account", &id, 0, &[event(1)])
         .await
         .unwrap();
-    let page = store.read_all(0, 10_000).await.unwrap();
+    let page = store.read_all(start, 10_000).await.unwrap();
     let mine: Vec<_> = page.iter().filter(|row| row.stream_id == id).collect();
     assert_eq!(mine.len(), 1);
     assert_eq!(mine[0].schema_version, 1);
@@ -673,6 +674,12 @@ async fn timers_follow_the_caller_clock_and_projections_checkpoint() {
 
     let name = unique("proj");
     let _log = LOG_HEAD.lock().await;
+    // Start near the head so a long-lived test database does not need many pages.
+    let head = rt.store().log_head().await.unwrap();
+    rt.store()
+        .write_checkpoint(&name, head.saturating_sub(5))
+        .await
+        .unwrap();
     let report = triad_runtime::project(rt.store(), &name, 10_000, |_| {})
         .await
         .unwrap();
@@ -707,7 +714,7 @@ async fn read_all_never_skips_events_committed_out_of_order() {
     let _log = LOG_HEAD.lock().await;
     let prefix = unique("gap");
     let writers = 16u32;
-    let per_writer = 40u64;
+    let per_writer = 100u64;
     let start = store.log_head().await.unwrap();
 
     let mut handles = Vec::new();
@@ -756,4 +763,10 @@ async fn read_all_never_skips_events_committed_out_of_order() {
         expected,
         "the reader's cursor moved past events that committed later"
     );
+    // Leave no unpublished outbox rows behind for the outbox tests to page through.
+    sqlx::query("UPDATE triad_outbox SET published_at = now() WHERE stream_id LIKE $1")
+        .bind(format!("{prefix}-%"))
+        .execute(store.pool())
+        .await
+        .unwrap();
 }

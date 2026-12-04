@@ -11,6 +11,7 @@
 //! registry's catalog, so a command can never write something the model does not declare
 //! (fail closed with [`ExecError::UndeclaredBehaviour`]).
 
+mod cache;
 mod follow;
 mod memory;
 mod policy;

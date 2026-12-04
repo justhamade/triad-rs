@@ -475,24 +475,27 @@ async fn deliver_and_commit(
     expected_version: u64,
 ) -> Result<(), StoreError> {
     if !columns.is_empty() {
-        sqlx::query("SELECT pg_advisory_xact_lock($1)")
-            .bind(LOG_LOCK)
-            .execute(&mut *tx)
-            .await
-            .map_err(backend)?;
-        let rows = sqlx::query(
-            "INSERT INTO triad_log \
-             (event_id, aggregate, stream_id, stream_version, schema_version, event_type, \
-              payload, actor, tenant, correlation_id, causation_id) \
-             SELECT u.event_id, $1, $2, u.version, u.schema_version, u.event_type, u.payload, \
-                    u.actor, u.tenant, u.correlation_id, u.causation_id \
-             FROM UNNEST($3::bigint[], $4::text[], $5::jsonb[], $6::int[], $7::text[], \
-                         $8::text[], $9::text[], $10::text[], $11::text[]) \
-                  WITH ORDINALITY \
-                  AS u(version, event_type, payload, schema_version, event_id, \
-                       actor, tenant, correlation_id, causation_id, ord) \
-             ORDER BY u.ord \
-             RETURNING position, event_id",
+        // One round trip: take the lock, insert the log rows, and insert outbox rows that
+        // point at them. The lock CTE is joined into the log insert, so it is acquired before
+        // any position is drawn from the sequence.
+        sqlx::query(
+            "WITH lock AS (SELECT pg_advisory_xact_lock($12)), \
+             logged AS ( \
+               INSERT INTO triad_log \
+               (event_id, aggregate, stream_id, stream_version, schema_version, event_type, \
+                payload, actor, tenant, correlation_id, causation_id) \
+               SELECT u.event_id, $1, $2, u.version, u.schema_version, u.event_type, u.payload, \
+                      u.actor, u.tenant, u.correlation_id, u.causation_id \
+               FROM lock, \
+                    UNNEST($3::bigint[], $4::text[], $5::jsonb[], $6::int[], $7::text[], \
+                           $8::text[], $9::text[], $10::text[], $11::text[]) \
+                    WITH ORDINALITY \
+                    AS u(version, event_type, payload, schema_version, event_id, \
+                         actor, tenant, correlation_id, causation_id, ord) \
+               ORDER BY u.ord \
+               RETURNING position, stream_version, event_type) \
+             INSERT INTO triad_outbox (aggregate, stream_id, version, event_type, log_position) \
+             SELECT $1, $2, stream_version, event_type, position FROM logged ORDER BY position",
         )
         .bind(aggregate)
         .bind(id)
@@ -505,31 +508,7 @@ async fn deliver_and_commit(
         .bind(&columns.tenants)
         .bind(&columns.correlations)
         .bind(&columns.causations)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(backend)?;
-        let mut positions = Vec::with_capacity(rows.len());
-        for event_id in &columns.ids {
-            let position: i64 = rows
-                .iter()
-                .find(|row| row.try_get::<&str, _>("event_id").ok() == Some(event_id.as_str()))
-                .ok_or_else(|| backend("triad_log insert did not return every event"))?
-                .try_get("position")
-                .map_err(backend)?;
-            positions.push(position);
-        }
-        sqlx::query(
-            "INSERT INTO triad_outbox (aggregate, stream_id, version, event_type, log_position) \
-             SELECT $1, $2, u.version, u.event_type, u.log_position \
-             FROM UNNEST($3::bigint[], $4::text[], $5::bigint[]) \
-                  WITH ORDINALITY AS u(version, event_type, log_position, ord) \
-             ORDER BY u.ord",
-        )
-        .bind(aggregate)
-        .bind(id)
-        .bind(&columns.versions)
-        .bind(&columns.types)
-        .bind(&positions)
+        .bind(LOG_LOCK)
         .execute(&mut *tx)
         .await
         .map_err(backend)?;
@@ -671,13 +650,23 @@ impl Store for PostgresStore {
         aggregate: &str,
         id: &str,
     ) -> Result<Vec<EnrichedEvent>, StoreError> {
+        self.load_enriched_after(aggregate, id, 0).await
+    }
+
+    async fn load_enriched_after(
+        &self,
+        aggregate: &str,
+        id: &str,
+        after_version: u64,
+    ) -> Result<Vec<EnrichedEvent>, StoreError> {
         let rows = sqlx::query(
             "SELECT version, event_type, payload, schema_version, event_id, actor, tenant, \
              correlation_id, causation_id FROM triad_events \
-             WHERE aggregate = $1 AND stream_id = $2 ORDER BY version",
+             WHERE aggregate = $1 AND stream_id = $2 AND version > $3 ORDER BY version",
         )
         .bind(aggregate)
         .bind(id)
+        .bind(to_i64(after_version)?)
         .fetch_all(&self.pool)
         .await
         .map_err(backend)?;
