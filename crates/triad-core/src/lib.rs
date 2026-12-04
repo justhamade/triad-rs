@@ -6,6 +6,9 @@
 //! * [`Catalog`] — the machine-readable model produced by executing the registry.
 //! * [`check`] — runs every scenario, enforces declarations and the coverage gate.
 
+// Lets the derive macros' `::triad_core::..` paths resolve inside this crate's own tests.
+extern crate self as triad_core;
+
 pub mod aggregate;
 pub mod app;
 pub mod catalog;
@@ -16,8 +19,8 @@ pub mod scenario;
 pub mod schema;
 
 pub use aggregate::{
-    Aggregate, CommandDecl, Ctx, Declaration, DomainError, ErrorDecl, EventDecl, Invariant,
-    InvariantViolation, Persistence, Spec, UpcastFn, UpcastStep,
+    Aggregate, CommandDecl, Ctx, Declaration, DomainError, ErrorCodes, ErrorDecl, EventDecl,
+    Invariant, InvariantViolation, Persistence, Spec, UpcastFn, UpcastStep, Variants,
 };
 pub use app::App;
 pub use catalog::{CATALOG_VERSION, Catalog};
@@ -30,6 +33,9 @@ pub use evolution::{
 };
 pub use scenario::Scenario;
 pub use schema::schema_for;
+/// `#[derive(DomainError)]` and `#[derive(Variants)]`; see [`triad_macros`].
+#[cfg(feature = "derive")]
+pub use triad_macros::{DomainError, Variants};
 
 /// Everything an application's domain crate normally needs.
 ///
@@ -45,8 +51,8 @@ pub use schema::schema_for;
 /// ```
 pub mod prelude {
     pub use crate::{
-        Aggregate, App, CommandDecl, Ctx, Declaration, DomainError, ErrorDecl, EventDecl,
-        Invariant, Persistence, Scenario, Spec,
+        Aggregate, App, CommandDecl, Ctx, Declaration, DomainError, ErrorCodes, ErrorDecl,
+        EventDecl, Invariant, Persistence, Scenario, Spec, Variants,
     };
     pub use schemars::JsonSchema;
     pub use serde::{Deserialize, Serialize};

@@ -3140,6 +3140,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "triad-rs-macros",
 ]
 
 [[package]]
@@ -3157,6 +3158,15 @@ dependencies = [
  "tracing",
  "triad-rs-core",
  "triad-rs-runtime",
+]
+
+[[package]]
+name = "triad-rs-macros"
+version = "0.2.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
