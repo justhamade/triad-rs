@@ -202,6 +202,14 @@ live view. That connection is:
 
 Datastar reconnects after a drop, and the first event after a reconnect is the current view.
 
+That connection does not end while the tab is open. `axum::serve` waits for every connection
+on shutdown, so a future that only listens for Ctrl-C never finishes, and a second Ctrl-C
+does nothing because the first one already fired. Take `WebApp::shutdown_handle` and pass
+`triad_web::shutdown_signal` to `with_graceful_shutdown` (as `examples/bank-web` and
+`cargo triad new --with web` do). The first Ctrl-C or SIGTERM closes every live stream,
+including the dev reload stream. A second signal, or five seconds with a connection still
+open, exits the process with status 130.
+
 A store with no global log (`read_all` not implemented) serves pages and forms, but they are
 not live. A warning is logged.
 

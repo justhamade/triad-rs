@@ -15,6 +15,7 @@ use triad_core::{Aggregate, Ctx};
 use triad_http::Shared;
 use triad_runtime::{ExecError, ExecuteOptions, RetryPolicy, Store};
 
+use crate::Shutdown;
 use crate::forms::{
     FormProblem, IDEMPOTENCY_FIELD, check_forms, decode_command, dev_note, form_dom_id, key_input,
     path_segment,
@@ -166,7 +167,7 @@ impl<A: Aggregate, S: Store + 'static> Feature<A, S> {
         }
     }
 
-    fn mount(self, hub: Arc<Hub<S>>) -> (Router<Shared<S>>, Check) {
+    fn mount(self, hub: Arc<Hub<S>>, shutdown: Shutdown) -> (Router<Shared<S>>, Check) {
         let shared = Arc::new(Mounted {
             base: self.base.clone(),
             view: self.view,
@@ -174,6 +175,7 @@ impl<A: Aggregate, S: Store + 'static> Feature<A, S> {
             authorize: self.authorize,
             map_id: self.map_id,
             hub,
+            shutdown,
         });
         let router = Router::new()
             .route(
@@ -250,6 +252,7 @@ struct Mounted<A: Aggregate, S> {
     authorize: AuthorizeFn,
     map_id: MapIdFn<A>,
     hub: Arc<Hub<S>>,
+    shutdown: Shutdown,
 }
 
 impl<A: Aggregate, S: Store + 'static> Mounted<A, S> {
@@ -340,7 +343,7 @@ async fn live_route<A: Aggregate, S: Store + 'static>(
     if new && !entry.refresh().await {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
-    crate::live::stream(entry, &headers)
+    crate::live::stream(entry, &headers, m.shutdown.subscribe())
 }
 
 async fn command_route<A: Aggregate, S: Store + 'static>(
@@ -516,12 +519,14 @@ pub struct WebApp<S> {
     extra: Router,
     checks: Vec<Check>,
     mounted: Vec<(String, String)>,
+    shutdown: Shutdown,
 }
 
 impl<S: Store + 'static> WebApp<S> {
     /// An app over the shared runtime (the same `Arc` you pass to `triad-http`, if any).
     pub fn new(runtime: Shared<S>) -> Self {
-        let hub = Hub::new(Arc::clone(&runtime));
+        let shutdown = Shutdown::new();
+        let hub = Hub::new(Arc::clone(&runtime), shutdown.clone());
         Self {
             runtime,
             hub,
@@ -529,6 +534,7 @@ impl<S: Store + 'static> WebApp<S> {
             extra: Router::new(),
             checks: Vec::new(),
             mounted: Vec::new(),
+            shutdown,
         }
     }
 
@@ -537,7 +543,7 @@ impl<S: Store + 'static> WebApp<S> {
     pub fn feature<A: Aggregate>(mut self, feature: Feature<A, S>) -> Self {
         self.mounted
             .push((A::NAME.to_owned(), feature.base.clone()));
-        let (router, check) = feature.mount(Arc::clone(&self.hub));
+        let (router, check) = feature.mount(Arc::clone(&self.hub), self.shutdown.clone());
         self.router = self.router.merge(router);
         self.checks.push(check);
         self
@@ -599,9 +605,33 @@ impl<S: Store + 'static> WebApp<S> {
         }
     }
 
+    /// The signal live streams watch. Pass it to [`shutdown_signal`](crate::shutdown_signal)
+    /// before [`build`](Self::build); both share this value, so either order works.
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    ///
+    /// use bank::Account;
+    /// use triad_runtime::{MemoryStore, Runtime};
+    /// use triad_web::maud::html;
+    /// use triad_web::{Feature, WebApp};
+    ///
+    /// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// let web = WebApp::new(runtime).feature(Feature::<Account, _>::new(|view| {
+    ///     html! { p { (view.state.balance_cents) } }
+    /// }));
+    /// let shutdown = web.shutdown_handle();
+    /// assert!(!shutdown.is_triggered());
+    /// let _router: axum::Router = web.build();
+    /// ```
+    #[must_use]
+    pub fn shutdown_handle(&self) -> Shutdown {
+        self.shutdown.clone()
+    }
+
     /// The router: features, `/_triad/web/*` assets, and (debug builds) auto-reload.
     pub fn build(self) -> Router {
-        let assets = crate::assets::routes();
+        let assets = crate::assets::routes(self.shutdown.subscribe());
         self.router
             .with_state(self.runtime)
             .merge(self.extra)

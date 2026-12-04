@@ -237,6 +237,62 @@ async fn a_live_view_receives_changes_made_elsewhere() {
     assert!(update.contains("data-version=\"1\""), "{update}");
 }
 
+#[tokio::test]
+async fn an_open_live_stream_does_not_block_shutdown() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    let web = web();
+    let shutdown = web.shutdown_handle();
+    let stop = shutdown.clone();
+    let app = web.build();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, app)
+            .with_graceful_shutdown(async move { stop.cancelled().await })
+            .await
+            .unwrap();
+    });
+
+    let mut client = tokio::net::TcpStream::connect(addr).await.unwrap();
+    client
+        .write_all(
+            b"GET /accounts/a1/live HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n",
+        )
+        .await
+        .unwrap();
+    let mut buf = vec![0_u8; 8192];
+    let n = tokio::time::timeout(Duration::from_secs(2), client.read(&mut buf))
+        .await
+        .expect("the live stream sends the current view")
+        .unwrap();
+    let text = String::from_utf8_lossy(&buf[..n]);
+    assert!(
+        text.contains("data-version") || text.contains("text/event-stream"),
+        "{text}"
+    );
+
+    // The socket stays open, the way a browser tab does.
+    let reader = tokio::spawn(async move {
+        let mut buf = [0_u8; 1024];
+        loop {
+            match client.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {}
+            }
+        }
+    });
+    shutdown.trigger();
+    tokio::time::timeout(Duration::from_secs(2), server)
+        .await
+        .expect("serve returned while the live stream was still open")
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(2), reader)
+        .await
+        .expect("the server closed the live stream")
+        .unwrap();
+}
+
 async fn next_text(body: &mut Body) -> String {
     let frame = tokio::time::timeout(Duration::from_secs(5), body.frame())
         .await

@@ -15,6 +15,7 @@ use tokio::sync::watch;
 use triad_http::Shared;
 use triad_runtime::Store;
 
+use crate::Shutdown;
 use crate::sse::KEEP_ALIVE;
 
 /// How long an idle live connection waits before sending a keep-alive comment.
@@ -59,14 +60,16 @@ pub(crate) struct Hub<S> {
     runtime: Shared<S>,
     watched: Mutex<HashMap<Key, Weak<Watched>>>,
     started: tokio::sync::OnceCell<bool>,
+    shutdown: Shutdown,
 }
 
 impl<S: Store + 'static> Hub<S> {
-    pub(crate) fn new(runtime: Shared<S>) -> Arc<Self> {
+    pub(crate) fn new(runtime: Shared<S>, shutdown: Shutdown) -> Arc<Self> {
         Arc::new(Self {
             runtime,
             watched: Mutex::new(HashMap::new()),
             started: tokio::sync::OnceCell::new(),
+            shutdown,
         })
     }
 
@@ -74,12 +77,13 @@ impl<S: Store + 'static> Hub<S> {
     /// time, so no change between that render and the follower's first read is missed.
     pub(crate) async fn start(self: &Arc<Self>) {
         let hub = Arc::clone(self);
+        let shutdown = self.shutdown.subscribe();
         self.started
             .get_or_init(|| async move {
                 match hub.runtime.store().log_head().await {
                     Ok(head) => {
                         let changes = hub.runtime.store().changes();
-                        tokio::spawn(follow(Arc::downgrade(&hub), head, changes));
+                        tokio::spawn(follow(Arc::downgrade(&hub), head, changes, shutdown));
                         true
                     }
                     Err(error) => {
@@ -132,9 +136,13 @@ async fn follow<S: Store + 'static>(
     hub: Weak<Hub<S>>,
     mut cursor: u64,
     mut changes: Option<watch::Receiver<u64>>,
+    mut shutdown: watch::Receiver<bool>,
 ) {
     let mut warned = false;
     loop {
+        if *shutdown.borrow() {
+            return;
+        }
         // A hole that closes by rollback sends no NOTIFY. While one is open, look again
         // quickly instead of sleeping out the 30 second listen timeout. The store also wakes
         // `changes` when the hole can move; this bound covers a missed wake.
@@ -146,16 +154,18 @@ async fn follow<S: Store + 'static>(
         } else {
             Duration::from_secs(30)
         };
-        match changes.as_mut() {
-            Some(rx) => {
-                let woke = tokio::time::timeout(budget, rx.changed()).await;
-                if matches!(woke, Ok(Err(_))) {
-                    changes = None;
+        let closed = tokio::select! {
+            biased;
+            changed = shutdown.changed() => {
+                if changed.is_err() || *shutdown.borrow_and_update() {
+                    return;
                 }
+                false
             }
-            None => {
-                tokio::time::sleep(if waiting { budget } else { POLL_EVERY }).await;
-            }
+            closed = wait_for_log(&mut changes, waiting, budget) => closed,
+        };
+        if closed {
+            changes = None;
         }
         let Some(hub) = hub.upgrade() else { return };
         let mut changed: Vec<Key> = Vec::new();
@@ -214,21 +224,54 @@ fn static_name(name: &str) -> &'static str {
     leaked
 }
 
+/// Waits for a log wake-up. `true` when the store's watch channel closed.
+async fn wait_for_log(
+    changes: &mut Option<watch::Receiver<u64>>,
+    waiting: bool,
+    budget: Duration,
+) -> bool {
+    match changes.as_mut() {
+        Some(rx) => {
+            let woke = tokio::time::timeout(budget, rx.changed()).await;
+            matches!(woke, Ok(Err(_)))
+        }
+        None => {
+            tokio::time::sleep(if waiting { budget } else { POLL_EVERY }).await;
+            false
+        }
+    }
+}
+
 /// The SSE response for one live view: the current render, then every change, with
 /// keep-alives. Compressed with gzip (flushed after every event) when the browser accepts it.
-pub(crate) fn stream(entry: Arc<Watched>, request: &HeaderMap) -> Response {
+/// The stream ends when `shutdown` fires, so a browser tab cannot hold the process open.
+pub(crate) fn stream(
+    entry: Arc<Watched>,
+    request: &HeaderMap,
+    shutdown: watch::Receiver<bool>,
+) -> Response {
     let gzip = crate::assets::accepts_gzip(request);
     let mut rx = entry.subscribe();
     rx.mark_changed();
     let state = Conn {
         entry,
         rx,
+        shutdown,
         encoder: gzip
             .then(|| flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast())),
     };
     let body = futures_util::stream::unfold(state, |mut conn| async move {
+        if *conn.shutdown.borrow() {
+            return None;
+        }
         let text: Arc<str> = loop {
             tokio::select! {
+                biased;
+                changed = conn.shutdown.changed() => {
+                    if changed.is_err() || *conn.shutdown.borrow_and_update() {
+                        return None;
+                    }
+                }
                 changed = conn.rx.changed() => {
                     if changed.is_err() {
                         return None;
@@ -263,6 +306,7 @@ struct Conn {
     #[allow(dead_code)]
     entry: Arc<Watched>,
     rx: watch::Receiver<Arc<str>>,
+    shutdown: watch::Receiver<bool>,
     encoder: Option<flate2::write::GzEncoder<Vec<u8>>>,
 }
 
