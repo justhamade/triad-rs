@@ -29,6 +29,7 @@ tokio = { version = "1", features = ["time"] }
 [dev-dependencies]
 schemars.workspace = true
 bank = { path = "../../examples/bank" }
+dunning = { path = "../../examples/dunning" }
 ledger = { path = "../../examples/ledger" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 

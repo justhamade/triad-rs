@@ -25,6 +25,31 @@ fn app() -> Router {
         .with_state(rt)
 }
 
+async fn send_keyed(
+    app: &Router,
+    uri: &str,
+    body: &Value,
+    key: &str,
+) -> (StatusCode, String, Value) {
+    let request = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("content-type", "application/json")
+        .header("idempotency-key", key)
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let content_type = response
+        .headers()
+        .get("content-type")
+        .map(|v| v.to_str().unwrap().to_owned())
+        .unwrap_or_default();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, content_type, json)
+}
+
 async fn send(
     app: &Router,
     method: &str,
@@ -66,6 +91,27 @@ async fn open_deposit_and_read_back() {
     let (status, _, body) = send(&app, "GET", "/accounts/acc-1", None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["state"]["balance_cents"], 500);
+}
+
+#[tokio::test]
+async fn an_idempotency_key_replays_the_stored_result() {
+    let app = app();
+    let open = json!({"Open": {"owner": "ada", "overdraft_limit_cents": 0}});
+    let (status, _, first) = send_keyed(&app, "/accounts/idem-1/commands", &open, "open-ada").await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let (status, _, second) =
+        send_keyed(&app, "/accounts/idem-1/commands", &open, "open-ada").await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(second["version"], first["version"]);
+    assert_eq!(second["events"], first["events"]);
+    let other = json!({"Open": {"owner": "bob", "overdraft_limit_cents": 0}});
+    let (status, _, body) = send_keyed(&app, "/accounts/idem-1/commands", &other, "open-ada").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "triad.idempotency_mismatch");
+    let (status, _, loaded) = send(&app, "GET", "/accounts/idem-1", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(loaded["version"], 1);
+    assert_eq!(loaded["state"]["balance_cents"], 0);
 }
 
 #[tokio::test]

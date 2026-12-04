@@ -143,7 +143,7 @@ enum BombEvt {
     Boom,
 }
 
-static BOMB_DECIDES: AtomicU32 = AtomicU32::new(0);
+static BOMB_REJECTS: AtomicU32 = AtomicU32::new(0);
 
 impl Aggregate for Bomb {
     const NAME: &'static str = "Bomb";
@@ -157,12 +157,14 @@ impl Aggregate for Bomb {
     }
 
     fn decide(&self, command: &BombCmd, _ctx: &Ctx) -> Result<Vec<BombEvt>, Nope> {
-        BOMB_DECIDES.fetch_add(1, Ordering::SeqCst);
         match command {
             BombCmd::Tick => Ok(vec![BombEvt::Ticked]),
             BombCmd::ExplodeDecide => panic!("decide blew up"),
             BombCmd::ExplodeEvolve => Ok(vec![BombEvt::Boom]),
-            BombCmd::Reject => Err(Nope),
+            BombCmd::Reject => {
+                BOMB_REJECTS.fetch_add(1, Ordering::SeqCst);
+                Err(Nope)
+            }
         }
     }
 
@@ -337,7 +339,7 @@ async fn expected_version_conflicts_before_decide() {
 #[tokio::test]
 async fn domain_errors_are_not_retried() {
     let rt = Runtime::new(&app(), MemoryStore::new());
-    BOMB_DECIDES.store(0, Ordering::SeqCst);
+    let rejects_before = BOMB_REJECTS.load(Ordering::SeqCst);
     let err = rt
         .execute_with::<Bomb>(
             &"b2".to_owned(),
@@ -352,7 +354,7 @@ async fn domain_errors_are_not_retried() {
         .await
         .unwrap_err();
     assert!(matches!(err, ExecError::Domain(_)));
-    assert_eq!(BOMB_DECIDES.load(Ordering::SeqCst), 1);
+    assert_eq!(BOMB_REJECTS.load(Ordering::SeqCst) - rejects_before, 1);
 }
 
 struct Flaky {
@@ -492,13 +494,13 @@ struct OpenedToLedger;
 
 impl Policy for OpenedToLedger {
     type Source = Account;
-    fn react(event: &AccountEvent, meta: &EventMeta) -> Vec<Intent> {
+    fn react(event: &AccountEvent, ctx: &triad_runtime::PolicyContext<'_>) -> Vec<Intent> {
         match event {
             AccountEvent::Opened { owner, .. } => vec![Intent {
                 aggregate: Ledger::NAME,
                 id: owner.clone(),
                 command: json!({
-                    "Record": { "memo": meta.tenant.clone().unwrap_or_default(), "amount_cents": 1 }
+                    "Record": { "memo": ctx.meta.tenant.clone().unwrap_or_default(), "amount_cents": 1 }
                 }),
             }],
             _ => Vec::new(),
@@ -525,7 +527,15 @@ async fn two_apps_share_one_store_and_a_policy_reads_the_log() {
     let position = fold_log(accounts.store(), 0, 10, |record| {
         if record.event_type == "Opened" {
             let event: AccountEvent = serde_json::from_value(record.payload.clone()).unwrap();
-            let intents = OpenedToLedger::react(&event, &record.meta);
+            let intents = OpenedToLedger::react(
+                &event,
+                &triad_runtime::PolicyContext {
+                    meta: &record.meta,
+                    stream_id: &record.stream_id,
+                    event_id: &record.event_id,
+                    position: record.position,
+                },
+            );
             assert_eq!(intents.len(), 1);
             assert_eq!(intents[0].id, "ada");
         }

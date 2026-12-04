@@ -11,15 +11,19 @@
 //! registry's catalog, so a command can never write something the model does not declare
 //! (fail closed with [`ExecError::UndeclaredBehaviour`]).
 
+mod follow;
 mod memory;
 mod policy;
 mod runtime;
 mod store;
 
+pub use follow::{
+    DriveError, FollowReport, drive_policy, fire_due, project, reset_projection, schedule,
+};
 pub use memory::MemoryStore;
-pub use policy::{Intent, Policy, fold_log};
+pub use policy::{Intent, Policy, PolicyContext, fold_log};
 pub use runtime::{ExecError, ExecuteOptions, Executed, Loaded, RetryPolicy, Runtime};
 pub use store::{
-    EnrichedEvent, EventMeta, EventWrite, LogRecord, NewEvent, OutboxMessage, Store, StoreError,
-    StoredEvent, new_event_id,
+    ApplyOutcome, CachedCommand, DueTimer, EnrichedEvent, EventMeta, EventWrite, IdempotencyWrite,
+    LogRecord, NewEvent, NewTimer, OutboxMessage, Store, StoreError, StoredEvent, new_event_id,
 };

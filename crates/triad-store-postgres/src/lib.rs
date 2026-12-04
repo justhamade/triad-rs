@@ -20,11 +20,17 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
-use sqlx::{Postgres, Row, Transaction};
+use sqlx::{Acquire, Postgres, Row, Transaction};
 use triad_runtime::{
     EnrichedEvent, EventMeta, EventWrite, LogRecord, NewEvent, OutboxMessage, Store, StoreError,
     StoredEvent, new_event_id,
 };
+
+/// Session advisory lock taken for the whole of [`PostgresStore::migrate`].
+///
+/// One connection holds it, so two processes starting together cannot both insert the same
+/// version. It is not sqlx's `_sqlx_migrations` lock.
+const MIGRATE_LOCK: i64 = 7_482_190_001;
 
 /// Name of the table triad's own migrations are recorded in.
 ///
@@ -147,85 +153,110 @@ impl PostgresStore {
     /// Applies the embedded migrations to [`MIGRATION_TABLE`] (idempotent).
     ///
     /// Safe to call on every start, including when the application has its own sqlx migrations
-    /// in `_sqlx_migrations`. A checksum mismatch or a triad version this crate does not contain
-    /// is an error that names `triad_schema_migrations` rather than sqlx's default table.
+    /// in `_sqlx_migrations`, and including a database that was migrated by triad-rs 0.1.0
+    /// (those rows stay in `_sqlx_migrations`; this method records its own history and re-runs
+    /// the idempotent SQL). Concurrent callers take a session advisory lock on one connection.
+    /// A checksum mismatch or a triad version this crate does not contain is an error that names
+    /// `triad_schema_migrations` rather than sqlx's default table.
     ///
     /// # Errors
     /// Migration failures.
     pub async fn migrate(&self) -> Result<(), StoreError> {
-        sqlx::query(&format!(
-            "CREATE TABLE IF NOT EXISTS {MIGRATION_TABLE} (
-                version BIGINT PRIMARY KEY,
-                description TEXT NOT NULL,
-                installed_on TIMESTAMPTZ NOT NULL DEFAULT now(),
-                success BOOLEAN NOT NULL,
-                checksum BYTEA NOT NULL,
-                execution_time BIGINT NOT NULL
-            )"
-        ))
-        .execute(&self.pool)
-        .await
-        .map_err(backend)?;
-
-        let rows = sqlx::query(&format!(
-            "SELECT version, checksum FROM {MIGRATION_TABLE} WHERE success ORDER BY version"
-        ))
-        .fetch_all(&self.pool)
-        .await
-        .map_err(backend)?;
-        let mut applied: Vec<(i64, Vec<u8>)> = Vec::new();
-        for row in rows {
-            applied.push((
-                row.try_get("version").map_err(backend)?,
-                row.try_get("checksum").map_err(backend)?,
-            ));
+        let mut conn = self.pool.acquire().await.map_err(backend)?;
+        sqlx::query("SELECT pg_advisory_lock($1)")
+            .bind(MIGRATE_LOCK)
+            .execute(&mut *conn)
+            .await
+            .map_err(backend)?;
+        let applied = apply_migrations(&mut conn).await;
+        let unlocked = sqlx::query("SELECT pg_advisory_unlock($1)")
+            .bind(MIGRATE_LOCK)
+            .execute(&mut *conn)
+            .await
+            .map(|_| ())
+            .map_err(backend);
+        match (applied, unlocked) {
+            (Ok(()), Ok(())) => Ok(()),
+            (Err(err), _) => Err(err),
+            (Ok(()), Err(err)) => Err(err),
         }
+    }
+}
 
-        let migrations: Vec<&sqlx::migrate::Migration> = MIGRATOR
+async fn apply_migrations(conn: &mut sqlx::PgConnection) -> Result<(), StoreError> {
+    sqlx::query(&format!(
+        "CREATE TABLE IF NOT EXISTS {MIGRATION_TABLE} (
+            version BIGINT PRIMARY KEY,
+            description TEXT NOT NULL,
+            installed_on TIMESTAMPTZ NOT NULL DEFAULT now(),
+            success BOOLEAN NOT NULL,
+            checksum BYTEA NOT NULL,
+            execution_time BIGINT NOT NULL
+        )"
+    ))
+    .execute(&mut *conn)
+    .await
+    .map_err(backend)?;
+
+    let rows = sqlx::query(&format!(
+        "SELECT version, checksum FROM {MIGRATION_TABLE} WHERE success ORDER BY version"
+    ))
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(backend)?;
+    let mut applied: Vec<(i64, Vec<u8>)> = Vec::new();
+    for row in rows {
+        applied.push((
+            row.try_get("version").map_err(backend)?,
+            row.try_get("checksum").map_err(backend)?,
+        ));
+    }
+
+    let migrations: Vec<&sqlx::migrate::Migration> = MIGRATOR
+        .iter()
+        .filter(|migration| {
+            migration.migration_type != sqlx::migrate::MigrationType::ReversibleDown
+        })
+        .collect();
+    for (version, _) in &applied {
+        if !migrations
             .iter()
-            .filter(|migration| {
-                migration.migration_type != sqlx::migrate::MigrationType::ReversibleDown
-            })
-            .collect();
-        for (version, _) in &applied {
-            if !migrations
-                .iter()
-                .any(|migration| migration.version == *version)
-            {
-                return Err(StoreError::Backend(format!(
-                    "triad-store-postgres found version {version} in {MIGRATION_TABLE}, which this crate does not contain. \
+            .any(|migration| migration.version == *version)
+        {
+            return Err(StoreError::Backend(format!(
+                "triad-store-postgres found version {version} in {MIGRATION_TABLE}, which this crate does not contain. \
                      That table belongs to triad, not to your application's `_sqlx_migrations`"
+            )));
+        }
+    }
+
+    for migration in migrations {
+        if let Some((_, checksum)) = applied
+            .iter()
+            .find(|(version, _)| *version == migration.version)
+        {
+            if checksum.as_slice() != migration.checksum.as_ref() {
+                return Err(StoreError::Backend(format!(
+                    "triad migration {} ({}) in {MIGRATION_TABLE} was applied with a different checksum. \
+                         Refuse to continue; the application's own migrations live in `_sqlx_migrations`",
+                    migration.version, migration.description
                 )));
             }
+            continue;
         }
-
-        for migration in migrations {
-            if let Some((_, checksum)) = applied
-                .iter()
-                .find(|(version, _)| *version == migration.version)
-            {
-                if checksum.as_slice() != migration.checksum.as_ref() {
-                    return Err(StoreError::Backend(format!(
-                        "triad migration {} ({}) in {MIGRATION_TABLE} was applied with a different checksum. \
-                         Refuse to continue; the application's own migrations live in `_sqlx_migrations`",
-                        migration.version, migration.description
-                    )));
-                }
-                continue;
-            }
-            let started = Instant::now();
-            let mut tx = self.pool.begin().await.map_err(backend)?;
-            sqlx::raw_sql(migration.sql.as_ref())
-                .execute(&mut *tx)
-                .await
-                .map_err(|err| {
-                    backend(format!(
-                        "triad migration {} ({}): {err}",
-                        migration.version, migration.description
-                    ))
-                })?;
-            let elapsed = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
-            sqlx::query(&format!(
+        let started = Instant::now();
+        let mut tx = conn.begin().await.map_err(backend)?;
+        sqlx::raw_sql(migration.sql.as_ref())
+            .execute(&mut *tx)
+            .await
+            .map_err(|err| {
+                backend(format!(
+                    "triad migration {} ({}): {err}",
+                    migration.version, migration.description
+                ))
+            })?;
+        let elapsed = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
+        sqlx::query(&format!(
                 "INSERT INTO {MIGRATION_TABLE} (version, description, success, checksum, execution_time) \
                  VALUES ($1, $2, true, $3, $4)"
             ))
@@ -236,11 +267,12 @@ impl PostgresStore {
             .execute(&mut *tx)
             .await
             .map_err(backend)?;
-            tx.commit().await.map_err(backend)?;
-        }
-        Ok(())
+        tx.commit().await.map_err(backend)?;
     }
+    Ok(())
+}
 
+impl PostgresStore {
     /// `SELECT 1`, for readiness checks.
     ///
     /// # Errors
@@ -417,66 +449,28 @@ impl Store for PostgresStore {
         expected_version: u64,
         events: &[EventWrite],
     ) -> Result<u64, StoreError> {
-        let mut tx = self.pool.begin().await.map_err(backend)?;
-        let current: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(MAX(version), 0) FROM triad_events WHERE aggregate = $1 AND stream_id = $2",
+        applied_version(
+            commit_appends(&self.pool, aggregate, id, expected_version, events, None).await?,
         )
-        .bind(aggregate)
-        .bind(id)
-        .fetch_one(&mut *tx)
+    }
+
+    async fn append_idempotent(
+        &self,
+        aggregate: &str,
+        id: &str,
+        expected_version: u64,
+        events: &[EventWrite],
+        idempotency: &triad_runtime::IdempotencyWrite,
+    ) -> Result<triad_runtime::ApplyOutcome, StoreError> {
+        commit_appends(
+            &self.pool,
+            aggregate,
+            id,
+            expected_version,
+            events,
+            Some(idempotency),
+        )
         .await
-        .map_err(backend)?;
-        if to_u64(current)? != expected_version {
-            return Err(StoreError::Conflict {
-                expected: expected_version,
-            });
-        }
-        let event_ids: Vec<String> = events.iter().map(|_| new_event_id()).collect();
-        let mut version = expected_version;
-        for (event, event_id) in events.iter().zip(&event_ids) {
-            version += 1;
-            let meta = meta_of(event);
-            let inserted = sqlx::query(
-                "INSERT INTO triad_events \
-                 (aggregate, stream_id, version, event_type, payload, schema_version, event_id, \
-                  actor, tenant, correlation_id, causation_id) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
-            )
-            .bind(aggregate)
-            .bind(id)
-            .bind(to_i64(version)?)
-            .bind(&event.event_type)
-            .bind(&event.payload)
-            .bind(i32::try_from(event.schema_version).map_err(backend)?)
-            .bind(event_id)
-            .bind(&meta.actor)
-            .bind(&meta.tenant)
-            .bind(&meta.correlation_id)
-            .bind(&meta.causation_id)
-            .execute(&mut *tx)
-            .await;
-            match inserted {
-                Ok(_) => {}
-                Err(e) if is_unique_violation(&e) => {
-                    return Err(StoreError::Conflict {
-                        expected: expected_version,
-                    });
-                }
-                Err(e) => return Err(backend(e)),
-            }
-        }
-        let versions: Vec<u64> = (expected_version + 1..=version).collect();
-        insert_delivery(&mut tx, aggregate, id, &versions, events, &event_ids).await?;
-        tx.commit().await.map_err(|e| {
-            if is_unique_violation(&e) {
-                StoreError::Conflict {
-                    expected: expected_version,
-                }
-            } else {
-                backend(e)
-            }
-        })?;
-        Ok(version)
     }
 
     async fn save_state_writes(
@@ -601,6 +595,191 @@ impl Store for PostgresStore {
             .collect()
     }
 
+    async fn read_checkpoint(&self, name: &str) -> Result<u64, StoreError> {
+        let position: Option<i64> =
+            sqlx::query_scalar("SELECT position FROM triad_checkpoints WHERE name = $1")
+                .bind(name)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(backend)?;
+        position
+            .map(to_u64)
+            .transpose()
+            .map(|value| value.unwrap_or(0))
+    }
+
+    async fn write_checkpoint(&self, name: &str, position: u64) -> Result<(), StoreError> {
+        sqlx::query(
+            "INSERT INTO triad_checkpoints (name, position) VALUES ($1, $2) \
+             ON CONFLICT (name) DO UPDATE SET position = EXCLUDED.position, updated_at = now()",
+        )
+        .bind(name)
+        .bind(to_i64(position)?)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(backend)
+    }
+
+    async fn log_head(&self) -> Result<u64, StoreError> {
+        let head: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(position), 0) FROM triad_log")
+            .fetch_one(&self.pool)
+            .await
+            .map_err(backend)?;
+        to_u64(head)
+    }
+
+    async fn lookup_idempotency(
+        &self,
+        aggregate: &str,
+        id: &str,
+        key: &str,
+    ) -> Result<Option<triad_runtime::CachedCommand>, StoreError> {
+        let row = sqlx::query(
+            "SELECT fingerprint, version, events, state FROM triad_idempotency \
+             WHERE aggregate = $1 AND stream_id = $2 AND idem_key = $3",
+        )
+        .bind(aggregate)
+        .bind(id)
+        .bind(key)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(backend)?;
+        row.map(|row| cached_from_row(&row, key)).transpose()
+    }
+
+    async fn remember_idempotency(
+        &self,
+        aggregate: &str,
+        id: &str,
+        cached: &triad_runtime::CachedCommand,
+    ) -> Result<triad_runtime::ApplyOutcome, StoreError> {
+        let write = triad_runtime::IdempotencyWrite {
+            key: cached.key.clone(),
+            fingerprint: cached.fingerprint.clone(),
+            events: cached.events.clone(),
+            state: cached.state.clone(),
+        };
+        let mut tx = self.pool.begin().await.map_err(backend)?;
+        lock_command(&mut tx, aggregate, id, &cached.key).await?;
+        if let Some(existing) = read_idempotency(&mut tx, aggregate, id, Some(&write)).await? {
+            return Ok(existing);
+        }
+        if let Err(error) = insert_idempotency(&mut tx, aggregate, id, &write, cached.version).await
+        {
+            if is_race(&error) {
+                return finish_idempotency_race(&self.pool, aggregate, id, &write).await;
+            }
+            return Err(error);
+        }
+        tx.commit().await.map_err(backend)?;
+        Ok(triad_runtime::ApplyOutcome::Applied {
+            version: cached.version,
+        })
+    }
+
+    async fn save_state_idempotent(
+        &self,
+        aggregate: &str,
+        id: &str,
+        expected_version: u64,
+        state: &Value,
+        events: &[EventWrite],
+        idempotency: &triad_runtime::IdempotencyWrite,
+    ) -> Result<triad_runtime::ApplyOutcome, StoreError> {
+        let mut tx = self.pool.begin().await.map_err(backend)?;
+        lock_command(&mut tx, aggregate, id, &idempotency.key).await?;
+        if let Some(existing) = read_idempotency(&mut tx, aggregate, id, Some(idempotency)).await? {
+            return Ok(existing);
+        }
+        let version = expected_version + 1;
+        let affected =
+            write_state(&mut tx, aggregate, id, expected_version, version, state).await?;
+        if affected != 1 {
+            return Err(StoreError::Conflict {
+                expected: expected_version,
+            });
+        }
+        let event_ids: Vec<String> = events.iter().map(|_| new_event_id()).collect();
+        insert_delivery(
+            &mut tx,
+            aggregate,
+            id,
+            &vec![version; events.len()],
+            events,
+            &event_ids,
+        )
+        .await?;
+        if let Err(error) = insert_idempotency(&mut tx, aggregate, id, idempotency, version).await {
+            if is_race(&error) {
+                return finish_idempotency_race(&self.pool, aggregate, id, idempotency).await;
+            }
+            return Err(error);
+        }
+        tx.commit().await.map_err(backend)?;
+        Ok(triad_runtime::ApplyOutcome::Applied { version })
+    }
+
+    async fn schedule_timer(&self, timer: &triad_runtime::NewTimer) -> Result<(), StoreError> {
+        sqlx::query(
+            "INSERT INTO triad_timers (id, due_ms, aggregate, stream_id, command) \
+             VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(&timer.id)
+        .bind(timer.due_ms)
+        .bind(&timer.aggregate)
+        .bind(&timer.stream_id)
+        .bind(&timer.command)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(backend)
+    }
+
+    async fn claim_due_timers(
+        &self,
+        now_ms: i64,
+        lease_ms: i64,
+        limit: u32,
+    ) -> Result<Vec<triad_runtime::DueTimer>, StoreError> {
+        let until = now_ms.saturating_add(lease_ms);
+        let rows = sqlx::query(
+            "UPDATE triad_timers SET claimed_until_ms = $1 \
+             WHERE id IN ( \
+               SELECT id FROM triad_timers \
+               WHERE NOT completed AND due_ms <= $2 \
+                 AND (claimed_until_ms IS NULL OR claimed_until_ms <= $2) \
+               ORDER BY due_ms LIMIT $3 FOR UPDATE SKIP LOCKED) \
+             RETURNING id, due_ms, aggregate, stream_id, command",
+        )
+        .bind(until)
+        .bind(now_ms)
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(backend)?;
+        rows.into_iter()
+            .map(|row| {
+                Ok(triad_runtime::DueTimer {
+                    id: row.try_get("id").map_err(backend)?,
+                    due_ms: row.try_get("due_ms").map_err(backend)?,
+                    aggregate: row.try_get("aggregate").map_err(backend)?,
+                    stream_id: row.try_get("stream_id").map_err(backend)?,
+                    command: row.try_get("command").map_err(backend)?,
+                })
+            })
+            .collect()
+    }
+
+    async fn complete_timer(&self, id: &str) -> Result<(), StoreError> {
+        sqlx::query("UPDATE triad_timers SET completed = true WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .map(|_| ())
+            .map_err(backend)
+    }
+
     /// Claims up to `limit` pending rows for a 30-second lease (`FOR UPDATE SKIP LOCKED`), so
     /// concurrent relays never receive the same row at the same time.
     async fn pending_outbox(&self, limit: u32) -> Result<Vec<OutboxMessage>, StoreError> {
@@ -641,4 +820,249 @@ impl Store for PostgresStore {
             .map(|_| ())
             .map_err(backend)
     }
+}
+
+fn applied_version(outcome: triad_runtime::ApplyOutcome) -> Result<u64, StoreError> {
+    match outcome {
+        triad_runtime::ApplyOutcome::Applied { version } => Ok(version),
+        triad_runtime::ApplyOutcome::Replayed(_) => {
+            Err(StoreError::Backend("replay without a key".into()))
+        }
+    }
+}
+
+fn is_race(error: &StoreError) -> bool {
+    matches!(error, StoreError::Backend(message) if message == "idempotency-race")
+}
+
+fn is_idempotency_violation(error: &sqlx::Error) -> bool {
+    error
+        .as_database_error()
+        .and_then(|db| db.constraint())
+        .is_some_and(|name| name.contains("triad_idempotency"))
+}
+
+fn cached_from_row(
+    row: &sqlx::postgres::PgRow,
+    key: &str,
+) -> Result<triad_runtime::CachedCommand, StoreError> {
+    Ok(triad_runtime::CachedCommand {
+        key: key.to_owned(),
+        fingerprint: row.try_get("fingerprint").map_err(backend)?,
+        version: to_u64(row.try_get("version").map_err(backend)?)?,
+        events: row.try_get("events").map_err(backend)?,
+        state: row.try_get("state").map_err(backend)?,
+    })
+}
+
+async fn read_idempotency(
+    tx: &mut Transaction<'_, Postgres>,
+    aggregate: &str,
+    id: &str,
+    idempotency: Option<&triad_runtime::IdempotencyWrite>,
+) -> Result<Option<triad_runtime::ApplyOutcome>, StoreError> {
+    let Some(idempotency) = idempotency else {
+        return Ok(None);
+    };
+    let row = sqlx::query(
+        "SELECT fingerprint, version, events, state FROM triad_idempotency \
+         WHERE aggregate = $1 AND stream_id = $2 AND idem_key = $3",
+    )
+    .bind(aggregate)
+    .bind(id)
+    .bind(&idempotency.key)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(backend)?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let cached = cached_from_row(&row, &idempotency.key)?;
+    if cached.fingerprint != idempotency.fingerprint {
+        return Err(StoreError::IdempotencyMismatch);
+    }
+    Ok(Some(triad_runtime::ApplyOutcome::Replayed(cached)))
+}
+
+/// Serializes two commits that share an idempotency key. The lock lasts until the transaction
+/// ends, so the second caller sees the row the first one committed instead of appending again.
+async fn lock_command(
+    tx: &mut Transaction<'_, Postgres>,
+    aggregate: &str,
+    id: &str,
+    key: &str,
+) -> Result<(), StoreError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("{aggregate}/{id}/{key}"))
+        .execute(&mut **tx)
+        .await
+        .map(|_| ())
+        .map_err(backend)
+}
+
+async fn insert_idempotency(
+    tx: &mut Transaction<'_, Postgres>,
+    aggregate: &str,
+    id: &str,
+    idempotency: &triad_runtime::IdempotencyWrite,
+    version: u64,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO triad_idempotency \
+         (aggregate, stream_id, idem_key, fingerprint, version, events, state) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(aggregate)
+    .bind(id)
+    .bind(&idempotency.key)
+    .bind(&idempotency.fingerprint)
+    .bind(to_i64(version)?)
+    .bind(&idempotency.events)
+    .bind(&idempotency.state)
+    .execute(&mut **tx)
+    .await
+    .map_err(|error| {
+        if is_idempotency_violation(&error) {
+            StoreError::Backend("idempotency-race".into())
+        } else {
+            backend(error)
+        }
+    })?;
+    Ok(())
+}
+
+async fn finish_idempotency_race(
+    pool: &sqlx::PgPool,
+    aggregate: &str,
+    id: &str,
+    idempotency: &triad_runtime::IdempotencyWrite,
+) -> Result<triad_runtime::ApplyOutcome, StoreError> {
+    let mut tx = pool.begin().await.map_err(backend)?;
+    read_idempotency(&mut tx, aggregate, id, Some(idempotency))
+        .await?
+        .ok_or_else(|| StoreError::Backend("idempotency key disappeared during a race".into()))
+}
+
+async fn write_state(
+    tx: &mut Transaction<'_, Postgres>,
+    aggregate: &str,
+    id: &str,
+    expected_version: u64,
+    version: u64,
+    state: &Value,
+) -> Result<u64, StoreError> {
+    let affected = if expected_version == 0 {
+        match sqlx::query(
+            "INSERT INTO triad_states (aggregate, stream_id, version, state) VALUES ($1, $2, 1, $3)",
+        )
+        .bind(aggregate)
+        .bind(id)
+        .bind(state)
+        .execute(&mut **tx)
+        .await
+        {
+            Ok(done) => done.rows_affected(),
+            Err(error) if is_unique_violation(&error) => return Ok(0),
+            Err(error) => return Err(backend(error)),
+        }
+    } else {
+        sqlx::query(
+            "UPDATE triad_states SET version = $4, state = $3, updated_at = now() \
+             WHERE aggregate = $1 AND stream_id = $2 AND version = $5",
+        )
+        .bind(aggregate)
+        .bind(id)
+        .bind(state)
+        .bind(to_i64(version)?)
+        .bind(to_i64(expected_version)?)
+        .execute(&mut **tx)
+        .await
+        .map_err(backend)?
+        .rows_affected()
+    };
+    Ok(affected)
+}
+
+async fn commit_appends(
+    pool: &sqlx::PgPool,
+    aggregate: &str,
+    id: &str,
+    expected_version: u64,
+    events: &[EventWrite],
+    idempotency: Option<&triad_runtime::IdempotencyWrite>,
+) -> Result<triad_runtime::ApplyOutcome, StoreError> {
+    let mut tx = pool.begin().await.map_err(backend)?;
+    if let Some(idem) = idempotency {
+        lock_command(&mut tx, aggregate, id, &idem.key).await?;
+    }
+    if let Some(cached) = read_idempotency(&mut tx, aggregate, id, idempotency).await? {
+        return Ok(cached);
+    }
+    let current: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(MAX(version), 0) FROM triad_events WHERE aggregate = $1 AND stream_id = $2",
+        )
+        .bind(aggregate)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(backend)?;
+    if to_u64(current)? != expected_version {
+        return Err(StoreError::Conflict {
+            expected: expected_version,
+        });
+    }
+    let event_ids: Vec<String> = events.iter().map(|_| new_event_id()).collect();
+    let mut version = expected_version;
+    for (event, event_id) in events.iter().zip(&event_ids) {
+        version += 1;
+        let meta = meta_of(event);
+        let inserted = sqlx::query(
+            "INSERT INTO triad_events \
+                 (aggregate, stream_id, version, event_type, payload, schema_version, event_id, \
+                  actor, tenant, correlation_id, causation_id) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+        )
+        .bind(aggregate)
+        .bind(id)
+        .bind(to_i64(version)?)
+        .bind(&event.event_type)
+        .bind(&event.payload)
+        .bind(i32::try_from(event.schema_version).map_err(backend)?)
+        .bind(event_id)
+        .bind(&meta.actor)
+        .bind(&meta.tenant)
+        .bind(&meta.correlation_id)
+        .bind(&meta.causation_id)
+        .execute(&mut *tx)
+        .await;
+        match inserted {
+            Ok(_) => {}
+            Err(e) if is_unique_violation(&e) => {
+                return Err(StoreError::Conflict {
+                    expected: expected_version,
+                });
+            }
+            Err(e) => return Err(backend(e)),
+        }
+    }
+    let versions: Vec<u64> = (expected_version + 1..=version).collect();
+    insert_delivery(&mut tx, aggregate, id, &versions, events, &event_ids).await?;
+    if let Some(idem) = idempotency {
+        if let Err(error) = insert_idempotency(&mut tx, aggregate, id, idem, version).await {
+            if is_race(&error) {
+                return finish_idempotency_race(pool, aggregate, id, idem).await;
+            }
+            return Err(error);
+        }
+    }
+    tx.commit().await.map_err(|e| {
+        if is_unique_violation(&e) {
+            StoreError::Conflict {
+                expected: expected_version,
+            }
+        } else {
+            backend(e)
+        }
+    })?;
+    Ok(triad_runtime::ApplyOutcome::Applied { version })
 }

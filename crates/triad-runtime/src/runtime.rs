@@ -8,7 +8,10 @@ use triad_core::catalog::{AggregateModel, Catalog};
 use triad_core::naming::variant_name;
 use triad_core::{Aggregate, App, Ctx, DomainError, Persistence};
 
-use crate::store::{EnrichedEvent, EventMeta, EventWrite, Store, StoreError};
+use crate::store::{
+    ApplyOutcome, CachedCommand, EnrichedEvent, EventMeta, EventWrite, IdempotencyWrite, Store,
+    StoreError,
+};
 
 /// The result of a successful command.
 #[derive(Debug)]
@@ -59,6 +62,9 @@ pub enum ExecError<E: DomainError> {
     /// HTTP responses replace it with a generic detail.
     #[error("internal error: {0}")]
     Panicked(String),
+    /// An idempotency key was reused with a different command. Nothing new was saved.
+    #[error("idempotency key was already used for a different command")]
+    IdempotencyMismatch,
 }
 
 impl<E: DomainError> ExecError<E> {
@@ -73,6 +79,7 @@ impl<E: DomainError> ExecError<E> {
             Self::Corrupt(_) => "triad.corrupt",
             Self::Store(_) => "triad.store_unavailable",
             Self::Panicked(_) => "triad.internal",
+            Self::IdempotencyMismatch => "triad.idempotency_mismatch",
         }
     }
 }
@@ -109,6 +116,9 @@ pub struct ExecuteOptions {
     pub expected_version: Option<u64>,
     /// Retries a race ([`ExecError::Conflict`] from the store) with backoff.
     pub retry: Option<RetryPolicy>,
+    /// When set, a repeated command with this key returns the stored result and does not
+    /// append again. A different command with the same key is [`ExecError::IdempotencyMismatch`].
+    pub idempotency_key: Option<String>,
 }
 
 impl ExecuteOptions {
@@ -118,6 +128,7 @@ impl ExecuteOptions {
         Self {
             expected_version: Some(version),
             retry: None,
+            idempotency_key: None,
         }
     }
 
@@ -127,6 +138,17 @@ impl ExecuteOptions {
         Self {
             expected_version: None,
             retry: Some(policy),
+            idempotency_key: None,
+        }
+    }
+
+    /// Cache the result of this command under `key`.
+    #[must_use]
+    pub fn idempotent(key: impl Into<String>) -> Self {
+        Self {
+            expected_version: None,
+            retry: None,
+            idempotency_key: Some(key.into()),
         }
     }
 }
@@ -135,6 +157,7 @@ impl<E: DomainError> From<StoreError> for ExecError<E> {
     fn from(error: StoreError) -> Self {
         match error {
             StoreError::Conflict { .. } => Self::Conflict,
+            StoreError::IdempotencyMismatch => Self::IdempotencyMismatch,
             other => Self::Store(other),
         }
     }
@@ -265,7 +288,13 @@ impl<S: Store> Runtime<S> {
         loop {
             attempt += 1;
             match self
-                .execute_once::<A>(id, command, ctx, options.expected_version)
+                .execute_once::<A>(
+                    id,
+                    command,
+                    ctx,
+                    options.expected_version,
+                    options.idempotency_key.as_deref(),
+                )
                 .await
             {
                 Err(ExecError::Conflict)
@@ -292,9 +321,22 @@ impl<S: Store> Runtime<S> {
         command: &A::Command,
         ctx: &Ctx,
         expected_version: Option<u64>,
+        idempotency_key: Option<&str>,
     ) -> Result<Executed<A>, ExecError<A::Error>> {
         let model = self.model::<A>()?;
         let command_name = variant_name(command).unwrap_or_default();
+        let fingerprint = serde_json::to_string(command)
+            .map_err(|err| ExecError::Corrupt(format!("fingerprint {command_name}: {err}")))?;
+        let stream_id = id.to_string();
+        if let Some(key) = idempotency_key {
+            if let Some(cached) = self
+                .store
+                .lookup_idempotency(A::NAME, &stream_id, key)
+                .await?
+            {
+                return replay_cached::<A>(cached, &fingerprint);
+            }
+        }
         let declared = model
             .commands
             .iter()
@@ -369,25 +411,80 @@ impl<S: Store> Runtime<S> {
             Ok(None) => {}
             Err(payload) => return Err(ExecError::Panicked(panic_message(payload.as_ref()))),
         }
-        let id = id.to_string();
-        let version = match model.persistence {
-            Persistence::EventSourced => {
-                if writes.is_empty() {
-                    loaded.version
-                } else {
-                    self.store
-                        .append_writes(A::NAME, &id, loaded.version, &writes)
-                        .await?
-                }
+        let events_json = serde_json::to_value(&events)
+            .map_err(|err| ExecError::Corrupt(format!("serialize events: {err}")))?;
+        let state_json = serde_json::to_value(&state)
+            .map_err(|err| ExecError::Corrupt(format!("serialize state: {err}")))?;
+        let idempotency = idempotency_key.map(|key| IdempotencyWrite {
+            key: key.to_owned(),
+            fingerprint: fingerprint.clone(),
+            events: events_json,
+            state: state_json,
+        });
+        let version = match (model.persistence, writes.is_empty(), idempotency) {
+            (_, true, Some(write)) => {
+                let cached = CachedCommand {
+                    key: write.key.clone(),
+                    fingerprint: write.fingerprint.clone(),
+                    version: loaded.version,
+                    events: write.events.clone(),
+                    state: write.state.clone(),
+                };
+                return match self
+                    .store
+                    .remember_idempotency(A::NAME, &stream_id, &cached)
+                    .await?
+                {
+                    ApplyOutcome::Applied { version } => Ok(Executed {
+                        version,
+                        events,
+                        state,
+                    }),
+                    ApplyOutcome::Replayed(stored) => replay_cached(stored, &fingerprint),
+                };
             }
-            // No events means no change: do not create or bump the row (same as event-sourced).
-            Persistence::StateStored if writes.is_empty() => loaded.version,
-            Persistence::StateStored => {
+            (Persistence::EventSourced, true, None) => loaded.version,
+            (Persistence::EventSourced, false, None) => {
+                self.store
+                    .append_writes(A::NAME, &stream_id, loaded.version, &writes)
+                    .await?
+            }
+            (Persistence::EventSourced, false, Some(write)) => {
+                return applied_or_replayed(
+                    self.store
+                        .append_idempotent(A::NAME, &stream_id, loaded.version, &writes, &write)
+                        .await?,
+                    &fingerprint,
+                    events,
+                    state,
+                );
+            }
+            (Persistence::StateStored, true, None) => loaded.version,
+            (Persistence::StateStored, false, None) => {
                 let value = serde_json::to_value(&state)
                     .map_err(|err| ExecError::Corrupt(format!("serialize state: {err}")))?;
                 self.store
-                    .save_state_writes(A::NAME, &id, loaded.version, &value, &writes)
+                    .save_state_writes(A::NAME, &stream_id, loaded.version, &value, &writes)
                     .await?
+            }
+            (Persistence::StateStored, false, Some(write)) => {
+                let value = serde_json::to_value(&state)
+                    .map_err(|err| ExecError::Corrupt(format!("serialize state: {err}")))?;
+                return applied_or_replayed(
+                    self.store
+                        .save_state_idempotent(
+                            A::NAME,
+                            &stream_id,
+                            loaded.version,
+                            &value,
+                            &writes,
+                            &write,
+                        )
+                        .await?,
+                    &fingerprint,
+                    events,
+                    state,
+                );
             }
         };
         Ok(Executed {
@@ -396,6 +493,40 @@ impl<S: Store> Runtime<S> {
             state,
         })
     }
+}
+
+fn applied_or_replayed<A: Aggregate>(
+    outcome: ApplyOutcome,
+    fingerprint: &str,
+    events: Vec<A::Event>,
+    state: A,
+) -> Result<Executed<A>, ExecError<A::Error>> {
+    match outcome {
+        ApplyOutcome::Applied { version } => Ok(Executed {
+            version,
+            events,
+            state,
+        }),
+        ApplyOutcome::Replayed(cached) => replay_cached(cached, fingerprint),
+    }
+}
+
+fn replay_cached<A: Aggregate>(
+    cached: CachedCommand,
+    fingerprint: &str,
+) -> Result<Executed<A>, ExecError<A::Error>> {
+    if cached.fingerprint != fingerprint {
+        return Err(ExecError::IdempotencyMismatch);
+    }
+    let events = serde_json::from_value(cached.events)
+        .map_err(|err| ExecError::Corrupt(format!("cached events: {err}")))?;
+    let state = serde_json::from_value(cached.state)
+        .map_err(|err| ExecError::Corrupt(format!("cached state: {err}")))?;
+    Ok(Executed {
+        version: cached.version,
+        events,
+        state,
+    })
 }
 
 fn event_meta(ctx: &Ctx) -> EventMeta {
