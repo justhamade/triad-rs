@@ -42,7 +42,30 @@ events, the row looks like this"), and the gate checks it. You choose how it run
 | Background | Shortly after, by the projection runner | The usual case |
 | On request | Computed from the events each time, never stored | Rarely read, or cheap to compute |
 
-Rows go to one shared table as JSON by default, or to your own SQL table through a small trait.
+**Where the rows are stored, and who creates the tables.** You pick one of two places:
+
+| Storage | Who creates the table | When you add a projection |
+|---|---|---|
+| **One shared table, rows stored as JSON** (the default) | triad-rs, once, in `migrate()` | Nothing to do: it is just new rows in the same table |
+| **Your own SQL table**, with real columns | triad-rs, from the projection's row type | triad-rs creates the table the first time the projection runs |
+
+**triad-rs creates tables, but never changes them.** If you change a projection's row type (add a
+field, rename a column), triad-rs does not alter the existing table. Instead you bump the
+projection's version, and triad-rs:
+
+1. creates a new table for the new version, next to the old one (in the shared JSON table, a
+   new set of rows under the new version instead);
+2. fills it by replaying the event log from the start;
+3. switches reads to the new table once it has caught up;
+4. leaves the old table for you to drop when you're ready.
+
+Why not alter the table in place? A projection can always be rebuilt from the events, so building
+a fresh table is simpler and safer than a migration: no half-migrated data, no locked tables, and
+reads keep working on the old version until the new one is ready. `cargo triad check` warns when
+a row type changed but its version did not, just as it already does for stored events.
+
+For comparison, Marten creates *and* migrates its SQL projection tables. We choose to rebuild
+instead, for the reasons above.
 
 **2. A projection runner.** One background task that keeps every projection up to date:
 
@@ -51,8 +74,8 @@ Rows go to one shared table as JSON by default, or to your own SQL table through
   event twice;
 - an event that fails is set aside for that one stream, and everything else carries on;
 - it wakes up when the log changes (`Store::changes`, added in #17) instead of polling;
-- a rebuild writes into new tables beside the old ones, then switches over, so reads never see a
-  half-built projection.
+- a rebuild (or a new version, see above) writes into new tables beside the old ones, then
+  switches over, so reads never see a half-built projection.
 
 **3. Declared queries.** A query names the projection it reads and its parameters. From that,
 triad-rs mounts the HTTP route, adds it to the OpenAPI document and the dashboard, and the gate
