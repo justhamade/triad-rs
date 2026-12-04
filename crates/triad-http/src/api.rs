@@ -1,19 +1,20 @@
 //! [`Api`]: one builder for a whole service's routes.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::Json;
 use axum::Router;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, RawPathParams, State};
 use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse};
 use axum::routing::get;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use triad_core::catalog::Catalog;
 use triad_core::openapi::{self, Options};
 use triad_core::{Aggregate, Persistence};
-use triad_runtime::{EnrichedEvent, EventMeta, LogRecord, Store};
+use triad_runtime::{EnrichedEvent, EventMeta, LogRecord, QueryExecError, Store};
 
 use crate::{AggregateRoute, Problem, Shared, model_routes, problem};
 
@@ -144,6 +145,7 @@ impl<S: Store + 'static> Api<S> {
                 async move { Json(document.as_ref().clone()) }
             }),
         );
+        router = router.merge(query_routes::<S>(self.runtime.catalog()));
         if self.dashboard {
             tracing::warn!(
                 "triad dev dashboard is mounted at /_triad; it is unauthenticated, do not deploy it"
@@ -151,6 +153,61 @@ impl<S: Store + 'static> Api<S> {
             router = router.merge(dashboard_routes::<S>(Arc::new(self.mounted)));
         }
         router.with_state(self.runtime)
+    }
+}
+
+fn query_routes<S: Store + 'static>(catalog: &Catalog) -> Router<Shared<S>> {
+    let mut router = Router::new();
+    for query in &catalog.queries {
+        let name = query.name.clone();
+        router = router.route(
+            &query.route,
+            get(
+                move |State(rt): State<Shared<S>>,
+                      path: RawPathParams,
+                      Query(fields): Query<HashMap<String, String>>| {
+                    let name = name.clone();
+                    async move { run_query(rt, &name, path, fields).await }
+                },
+            ),
+        );
+    }
+    router
+}
+
+async fn run_query<S: Store>(
+    rt: Shared<S>,
+    name: &str,
+    path: RawPathParams,
+    fields: HashMap<String, String>,
+) -> Result<Json<Value>, Problem> {
+    let mut params = Map::new();
+    for (key, value) in &path {
+        params.insert((*key).to_owned(), Value::String((*value).to_owned()));
+    }
+    for (key, value) in fields {
+        params.entry(key).or_insert(Value::String(value));
+    }
+    match rt.query(name, &Value::Object(params)).await {
+        Ok(body) => Ok(Json(body)),
+        Err(QueryExecError::NotFound) => Err(problem(
+            StatusCode::NOT_FOUND,
+            "triad.not_found",
+            format!("query `{name}` found no row"),
+        )),
+        Err(QueryExecError::Unknown(missing)) => Err(problem(
+            StatusCode::NOT_FOUND,
+            "triad.not_found",
+            format!("no query named `{missing}`"),
+        )),
+        Err(QueryExecError::Message(message)) => {
+            Err(problem(StatusCode::BAD_REQUEST, "triad.query", message))
+        }
+        Err(QueryExecError::Projection(error)) => Err(problem(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "triad.store_unavailable",
+            error.to_string(),
+        )),
     }
 }
 
@@ -188,6 +245,49 @@ fn dashboard_routes<S: Store + 'static>(mounted: Arc<Vec<(String, String)>>) -> 
         )
         .route("/_triad/streams/{aggregate}/{id}", get(stream::<S>))
         .route("/_triad/log", get(log::<S>))
+        .route("/_triad/projections", get(projections::<S>))
+}
+
+async fn projections<S: Store + 'static>(
+    State(rt): State<Shared<S>>,
+) -> Result<Json<Value>, Problem> {
+    if !rt.store().projections_enabled() {
+        return Ok(Json(json!([])));
+    }
+    let head = rt.store().log_head().await.unwrap_or(0);
+    let metas = rt.store().projection_statuses().await.map_err(|error| {
+        problem(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "triad.store_unavailable",
+            error.to_string(),
+        )
+    })?;
+    let mut body = Vec::new();
+    for meta in metas {
+        let aside = rt
+            .store()
+            .projection_aside(&meta.name, meta.version)
+            .await
+            .unwrap_or_default();
+        body.push(json!({
+            "name": meta.name,
+            "version": meta.version,
+            "active": meta.active,
+            "position": meta.position,
+            "head": head,
+            "lag": head.saturating_sub(meta.position),
+            "holder": meta.holder,
+            "storage": meta.storage,
+            "set_aside": aside.iter().filter(|event| event.status != triad_runtime::AsideStatus::Dropped).map(|event| json!({
+                "position": event.position,
+                "stream_id": event.stream_id,
+                "event_type": event.event_type,
+                "status": event.status.as_str(),
+                "message": event.message,
+            })).collect::<Vec<_>>(),
+        }));
+    }
+    Ok(Json(Value::Array(body)))
 }
 
 async fn stream<S: Store + 'static>(
