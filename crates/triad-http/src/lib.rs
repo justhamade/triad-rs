@@ -13,6 +13,10 @@
 //! statuses (see [`status_for`]). The default routes read unauthenticated `x-actor` / `x-tenant`
 //! headers. [`AggregateRoute::authorize`] is where a real auth layer supplies the [`Ctx`].
 
+mod api;
+
+pub use api::Api;
+
 use std::marker::PhantomData;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};

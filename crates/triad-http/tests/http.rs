@@ -390,3 +390,80 @@ async fn a_panic_in_decide_is_a_problem_not_a_dropped_connection() {
     assert_eq!(body["detail"], "internal error; see the server log");
     assert_eq!(rt.load::<Bomb>(&"b1".to_owned()).await.unwrap().version, 0);
 }
+
+fn api(dashboard: bool) -> Router {
+    let rt = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    let api = triad_http::Api::new(rt)
+        .aggregate::<Account>()
+        .info("Bank", "1.2.3");
+    assert_eq!(
+        api.mounted(),
+        [("Account".to_owned(), "/accounts".to_owned())]
+    );
+    if dashboard { api.dev_dashboard() } else { api }.build()
+}
+
+#[tokio::test]
+async fn api_mounts_default_paths_model_and_openapi() {
+    let app = api(false);
+    let open = json!({"Open": {"owner": "alice", "overdraft_limit_cents": 0}});
+    let (status, _, body) = send(&app, "POST", "/accounts/a1/commands", Some(open)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _, model) = send(&app, "GET", "/model", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(model["aggregates"][0]["name"], "Account");
+    let (status, _, doc) = send(&app, "GET", "/openapi.json", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(doc["openapi"], "3.1.0");
+    assert_eq!(doc["info"]["title"], "Bank");
+    assert_eq!(doc["info"]["version"], "1.2.3");
+    assert!(doc["paths"]["/accounts/{id}/commands"]["post"].is_object());
+    // The dashboard is opt-in.
+    let (status, _, _) = send(&app, "GET", "/_triad", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn dev_dashboard_shows_streams_and_the_log() {
+    let app = api(true);
+    for body in [
+        json!({"Open": {"owner": "alice", "overdraft_limit_cents": 0}}),
+        json!({"Deposit": {"amount_cents": 500}}),
+    ] {
+        let (status, _, out) = send(&app, "POST", "/accounts/a1/commands", Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{out}");
+    }
+    let request = Request::builder()
+        .uri("/_triad")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let html = response.into_body().collect().await.unwrap().to_bytes();
+    assert!(String::from_utf8_lossy(&html).contains("triad dev dashboard"));
+
+    let (_, _, routes) = send(&app, "GET", "/_triad/routes", None).await;
+    assert_eq!(
+        routes,
+        json!([{"aggregate": "Account", "base": "/accounts"}])
+    );
+
+    let (status, _, stream) = send(&app, "GET", "/_triad/streams/Account/a1", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(stream["version"], 2);
+    assert_eq!(stream["events"][1]["event_type"], "Deposited");
+    assert_eq!(
+        stream["events"][1]["payload"]["Deposited"]["amount_cents"],
+        500
+    );
+
+    let (_, _, log) = send(&app, "GET", "/_triad/log?after=1&limit=10", None).await;
+    let records = log["records"].as_array().unwrap();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0]["position"], 2);
+    assert_eq!(records[0]["stream_id"], "a1");
+
+    let (status, ct, _) = send(&app, "GET", "/_triad/streams/Nope/a1", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(ct, "application/problem+json");
+}
