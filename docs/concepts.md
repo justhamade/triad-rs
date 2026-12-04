@@ -149,7 +149,6 @@ These are described in [DESIGN.md](DESIGN.md); none of them exists yet:
 
 - `#[derive(Model)]` to generate the declaration;
 - property tests;
-- projections and process managers;
 - deterministic simulation;
 - `triad dev`, which brings up the local stack from code;
 - OpenAPI and AsyncAPI generation;

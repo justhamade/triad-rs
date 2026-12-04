@@ -103,7 +103,6 @@ It needs Rust 1.88+ because of the AWS SDK.
 
 - `triad dev`;
 - an SNS or other broker abstraction (`triad-bus`);
-- idempotency keys;
 - authentication;
 - OpenAPI;
 - RDS password-rotation handling;

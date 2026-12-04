@@ -130,13 +130,11 @@ None of these exist yet:
 - the `affected`, `path` and `explain_error` queries;
 - an MCP server;
 - property tests (`triad-test`) and simulation (`triad-sim`);
-- a hosted projection or process-manager runtime (the `read_all` log, `Policy`, and the process-as-aggregate pattern exist; see [patterns.md](patterns.md));
 - OpenAPI and AsyncAPI output;
-- transactional HTTP idempotency keys (a key inside `decide` works today);
 - a built-in identity system (`AggregateRoute::authorize` is the hook);
 - SNS fan-out or other brokers;
 - generated IaC.
 
-`cargo install cargo-triad` works. 0.1.0 is the published release.
+`cargo install cargo-triad` from crates.io installs 0.1.0. This repository is 0.2.0 and is not published; see [upgrading.md](upgrading.md). Projections, policies, idempotency keys and timers are in [patterns.md](patterns.md).
 
 If a task needs one of them, say that it is planned (see [status.md](status.md)) and propose a manual alternative.

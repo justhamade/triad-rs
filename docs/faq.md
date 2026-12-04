@@ -3,7 +3,7 @@
 ## General
 
 **Is this production-ready?**
-No. It is a pre-release prototype with no published crates and no stable API. Authentication and idempotency are missing, and the Docker and AWS examples have never run for real. See [status.md](status.md).
+0.1.0 is on crates.io and the API is still 0.x. This repository is 0.2.0 and is not published ([upgrading.md](upgrading.md)). Authentication is a hook you supply. Command idempotency keys exist (`Idempotency-Key`). The Docker and AWS examples have never been started or applied. See [status.md](status.md).
 
 **How does this relate to TriadJS?**
 It is a sibling, not a port. Both aim for "one model, many outputs" and a shared catalog idea. triad-rs is built around a pure `decide`/`evolve` core; TriadJS is built around HTTP endpoint definitions. See [DESIGN.md §6](DESIGN.md).

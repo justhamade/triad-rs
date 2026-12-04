@@ -2,7 +2,7 @@
 
 **Write your domain model once, as ordinary Rust. It becomes the spec, the test suite, the docs and the AI's context.**
 
-> **Status: 0.1.0 is on crates.io; the API is still 0.x.** Authentication is a hook you supply, not a built-in identity system. [docs/status.md](docs/status.md) lists exactly what **works today**, what is **written, not yet run**, and what is **planned**. Every page in this repository uses those labels.
+> **Status: 0.1.0 is on crates.io; this tree is 0.2.0 and is not published. The API is still 0.x.** Authentication is a hook you supply, not a built-in identity system. [docs/status.md](docs/status.md) lists exactly what **works today**, what is **written, not yet run**, and what is **planned**. Breaking changes are in [docs/upgrading.md](docs/upgrading.md).
 
 ```rust
 impl Aggregate for Task {

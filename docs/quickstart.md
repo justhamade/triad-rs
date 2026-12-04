@@ -2,7 +2,7 @@
 
 The goal: install the tooling once, create a project, ask the model questions, add a command, and watch the gate catch what you forgot. You need only Rust: no database, no Docker, no AWS, and no clone of this repository.
 
-Everything on this page **works today**. `cargo install cargo-triad` installs 0.1.0 from crates.io. Every command and every block of output below was produced by running it; the blocks marked "checked" are re-run by `scripts/check-docs.sh` in CI.
+Everything on this page **works today**. `cargo install cargo-triad` from crates.io installs 0.1.0. This repository is 0.2.0 and is not published ([upgrading.md](upgrading.md)). Every command and every block of output below was produced by running the binary from this checkout; the blocks marked "checked" are re-run by `scripts/check-docs.sh` in CI.
 
 ## 0. Prerequisites
 
@@ -20,10 +20,10 @@ The build takes a few seconds (one small crate and `serde_json`). Make sure `~/.
 
 ```console
 $ cargo triad --version
-cargo-triad 0.1.0
+cargo-triad 0.2.0
 ```
 
-`cargo triad new my-app` pins `triad-rs-core` and `triad-rs-cli` at the installed version (`version = "=0.1.0"`). You do not need access to the git repository. Contributors who want unreleased code use `cargo triad new my-app --git https://github.com/justhamade/triad-rs --rev <sha>` instead.
+That `0.2.0` is this repository's binary. The crates.io install still prints `0.1.0` until 0.2.0 is published. `cargo triad new` pins `triad-rs-core` and `triad-rs-cli` at the binary's version, so a binary built here writes `version = "=0.2.0"`, which crates.io cannot resolve yet. Until the release, install 0.1.0 from crates.io or pass `--version 0.1.0`. Contributors who want this tree use `cargo triad new my-app --git https://github.com/justhamade/triad-rs --rev <sha>` or `--path-to-triad`.
 
 `cargo install` builds into a temporary directory and does not touch your projects. To try it without installing into `~/.cargo`, add `--root /tmp/triad-try` and put `/tmp/triad-try/bin` on your `PATH`.
 

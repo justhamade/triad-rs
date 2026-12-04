@@ -23,6 +23,7 @@ Each page marks every feature as **works today**, **written, not yet run**, or *
 | [faq.md](faq.md) | Common errors and their fixes |
 | [status.md](status.md) | Works today, written-not-yet-run, and planned |
 | [publishing.md](publishing.md) | crates.io: 0.1.0 is published; further releases, names, the dry-run workflow |
+| [upgrading.md](upgrading.md) | Breaking changes from 0.1.0 to 0.2.0, and how to move a database |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Working on triad-rs itself: clone, `scripts/check.sh`, the rules |
 
 ## AI agents
@@ -39,6 +40,7 @@ Each page marks every feature as **works today**, **written, not yet run**, or *
 |---|---|---|
 | [bank](../examples/bank) | Event-sourced aggregate, 12 scenarios, invariants | `cargo test` |
 | [ledger](../examples/ledger) | State-stored aggregate | `cargo test` |
+| [dunning](../examples/dunning) | Projection, policy dispatch and a trial-end timer | `cargo test` |
 | [tasks](../examples/tasks) + [tasks-server](../examples/tasks-server) | The tutorial's result | `cargo test`, manual curl run, PG 17 |
 | [bank-server](../examples/bank-server/README.md) | Reference service: Postgres, SQS outbox relay, S3 export, health checks | tests, Ministack smoke, PG 17 |
 | [local-ministack](../examples/local-ministack/README.md) | S3 + SQS emulation scripts | smoke test passed |
