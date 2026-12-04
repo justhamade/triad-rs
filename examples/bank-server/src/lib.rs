@@ -111,6 +111,142 @@ impl Store for AnyStore {
             Self::Postgres(s) => s.mark_published(ids).await,
         }
     }
+    async fn read_all(
+        &self,
+        after_position: u64,
+        limit: u32,
+    ) -> Result<Vec<triad_runtime::LogRecord>, StoreError> {
+        match self {
+            Self::Memory(s) => s.read_all(after_position, limit).await,
+            Self::Postgres(s) => s.read_all(after_position, limit).await,
+        }
+    }
+    async fn log_head(&self) -> Result<u64, StoreError> {
+        match self {
+            Self::Memory(s) => s.log_head().await,
+            Self::Postgres(s) => s.log_head().await,
+        }
+    }
+    fn projections_enabled(&self) -> bool {
+        true
+    }
+    async fn projection_try_lock(
+        &self,
+        name: &str,
+        version: u32,
+        holder: &str,
+    ) -> Result<bool, StoreError> {
+        match self {
+            Self::Memory(s) => s.projection_try_lock(name, version, holder).await,
+            Self::Postgres(s) => s.projection_try_lock(name, version, holder).await,
+        }
+    }
+    async fn projection_unlock(
+        &self,
+        name: &str,
+        version: u32,
+        holder: &str,
+    ) -> Result<(), StoreError> {
+        match self {
+            Self::Memory(s) => s.projection_unlock(name, version, holder).await,
+            Self::Postgres(s) => s.projection_unlock(name, version, holder).await,
+        }
+    }
+    async fn projection_metas(
+        &self,
+        name: &str,
+    ) -> Result<Vec<triad_runtime::ProjectionMeta>, StoreError> {
+        match self {
+            Self::Memory(s) => s.projection_metas(name).await,
+            Self::Postgres(s) => s.projection_metas(name).await,
+        }
+    }
+    async fn projection_statuses(&self) -> Result<Vec<triad_runtime::ProjectionMeta>, StoreError> {
+        match self {
+            Self::Memory(s) => s.projection_statuses().await,
+            Self::Postgres(s) => s.projection_statuses().await,
+        }
+    }
+    async fn projection_upsert_meta(
+        &self,
+        meta: &triad_runtime::ProjectionMeta,
+    ) -> Result<(), StoreError> {
+        match self {
+            Self::Memory(s) => s.projection_upsert_meta(meta).await,
+            Self::Postgres(s) => s.projection_upsert_meta(meta).await,
+        }
+    }
+    async fn projection_commit(
+        &self,
+        commit: &triad_runtime::ProjectionCommit,
+    ) -> Result<bool, StoreError> {
+        match self {
+            Self::Memory(s) => s.projection_commit(commit).await,
+            Self::Postgres(s) => s.projection_commit(commit).await,
+        }
+    }
+    async fn projection_row(
+        &self,
+        name: &str,
+        version: u32,
+        key: &str,
+        table: Option<&str>,
+    ) -> Result<Option<Value>, StoreError> {
+        match self {
+            Self::Memory(s) => s.projection_row(name, version, key, table).await,
+            Self::Postgres(s) => s.projection_row(name, version, key, table).await,
+        }
+    }
+    async fn projection_rows(
+        &self,
+        name: &str,
+        version: u32,
+        table: Option<&str>,
+    ) -> Result<Vec<(String, Value)>, StoreError> {
+        match self {
+            Self::Memory(s) => s.projection_rows(name, version, table).await,
+            Self::Postgres(s) => s.projection_rows(name, version, table).await,
+        }
+    }
+    async fn projection_aside(
+        &self,
+        name: &str,
+        version: u32,
+    ) -> Result<Vec<triad_runtime::AsideEvent>, StoreError> {
+        match self {
+            Self::Memory(s) => s.projection_aside(name, version).await,
+            Self::Postgres(s) => s.projection_aside(name, version).await,
+        }
+    }
+    async fn projection_prepare_table(
+        &self,
+        table: &str,
+        columns: &[triad_core::ColumnDef],
+        auto_migrate: bool,
+    ) -> Result<triad_runtime::PrepareOutcome, StoreError> {
+        match self {
+            Self::Memory(s) => {
+                s.projection_prepare_table(table, columns, auto_migrate)
+                    .await
+            }
+            Self::Postgres(s) => {
+                s.projection_prepare_table(table, columns, auto_migrate)
+                    .await
+            }
+        }
+    }
+    async fn projection_reset(
+        &self,
+        name: &str,
+        version: u32,
+        table: Option<&str>,
+        schema_hash: &str,
+    ) -> Result<(), StoreError> {
+        match self {
+            Self::Memory(s) => s.projection_reset(name, version, table, schema_hash).await,
+            Self::Postgres(s) => s.projection_reset(name, version, table, schema_hash).await,
+        }
+    }
 }
 
 /// Everything the routes need.
