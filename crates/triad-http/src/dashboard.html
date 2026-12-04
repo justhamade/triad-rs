@@ -80,6 +80,7 @@
         <label>after position <input id="log-after" value="0" size="8"></label>
         <button class="go" id="log-load">Read</button>
         <label><input type="checkbox" id="log-follow"> follow</label>
+        <span id="log-lag" class="doc"></span>
       </div>
       <table><thead><tr><th>#</th><th>stream</th><th>event</th><th>payload</th><th>meta</th></tr></thead>
         <tbody id="log-rows"></tbody></table>
@@ -232,10 +233,19 @@ async function loadStream() {
 
 const compact = (meta) => Object.fromEntries(Object.entries(meta).filter(([, v]) => v != null));
 
+function renderLag(body) {
+  const lag = body.lag ?? 0;
+  const waiting = body.waiting_at;
+  $("log-lag").textContent = waiting == null
+    ? `projection lag ${lag}`
+    : `projection lag ${lag} · waiting at position ${waiting}`;
+}
+
 async function loadLog() {
   const after = Number($("log-after").value) || 0;
   const result = await getJson(`/_triad/log?after=${after}&limit=100`);
   if (!result.ok) return;
+  renderLag(result.body);
   const rows = $("log-rows");
   for (const r of result.body.records) {
     rows.prepend(el("tr", {}, el("td", {}, String(r.position)),

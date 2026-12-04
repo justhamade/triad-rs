@@ -252,10 +252,34 @@ async fn log<S: Store + 'static>(
     Query(query): Query<LogQuery>,
 ) -> impl IntoResponse {
     let limit = query.limit.unwrap_or(50).clamp(1, 500);
-    match rt.store().read_all(query.after.unwrap_or(0), limit).await {
-        Ok(records) => Ok(Json(json!({
-            "records": records.iter().map(log_record).collect::<Vec<_>>(),
-        }))),
+    let after = query.after.unwrap_or(0);
+    match rt.store().read_all(after, limit).await {
+        Ok(records) => {
+            let position = records
+                .last()
+                .map(|record| record.position)
+                .unwrap_or(after);
+            let head = match rt.store().log_head().await {
+                Ok(head) => head,
+                Err(e) => {
+                    return Err(problem(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "triad.store_unavailable",
+                        e.to_string(),
+                    ));
+                }
+            };
+            // `lag` is how far this reader is behind the log, the same number a projection
+            // reports. `waiting_at` is set when the next position is missing and an open
+            // transaction might still fill it.
+            Ok(Json(json!({
+                "records": records.iter().map(log_record).collect::<Vec<_>>(),
+                "head": head,
+                "position": position,
+                "lag": head.saturating_sub(position),
+                "waiting_at": rt.store().waiting_position(),
+            })))
+        }
         Err(e) => Err(problem(
             StatusCode::SERVICE_UNAVAILABLE,
             "triad.store_unavailable",

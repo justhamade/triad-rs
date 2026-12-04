@@ -1,6 +1,6 @@
 # ADR 0002: Keep the event log in order without a global lock
 
-- **Status:** Accepted. Not built yet.
+- **Status:** Accepted. Built in 0.2.x.
 - **Date:** 2026-12-04
 
 ## Why
