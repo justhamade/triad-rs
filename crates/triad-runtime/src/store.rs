@@ -109,17 +109,13 @@ pub struct LogRecord {
     pub meta: EventMeta,
 }
 
-/// A new id for one stored event. Unique within a process; not a parseable UUID.
+/// A new id for one stored event: a UUIDv7 in its hyphenated text form.
+///
+/// UUIDv7 is unique across processes and replicas (74 random bits per millisecond) and sorts
+/// roughly by creation time. The Postgres store enforces uniqueness with an index.
 #[must_use]
 pub fn new_event_id() -> String {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static COUNTER: AtomicU64 = AtomicU64::new(1);
-    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    format!("{nanos:x}-{n:x}")
+    uuid::Uuid::now_v7().to_string()
 }
 
 /// An event waiting in the outbox to be published (written in the same transaction as the

@@ -18,6 +18,10 @@ use triad_store_postgres::PostgresStore;
 /// claiming each other's rows when cargo runs them in parallel.
 static OUTBOX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// Tests that assert how far a reader is behind the head of the global log, and the test that
+/// floods the log from many writers, take this lock so one does not move the other's head.
+static LOG_HEAD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn store() -> Option<PostgresStore> {
     let Ok(url) = std::env::var("TRIAD_TEST_DATABASE_URL") else {
         eprintln!("skipped: set TRIAD_TEST_DATABASE_URL to run Postgres integration tests");
@@ -142,6 +146,77 @@ async fn outbox_is_written_with_the_change_and_can_be_marked() {
     store.expire_outbox_claims().await.unwrap();
     let after = store.pending_outbox(10_000).await.unwrap();
     assert!(after.iter().all(|m| m.stream_id != id));
+}
+
+#[tokio::test]
+async fn outbox_reads_the_payload_through_the_log_and_prunes_published_rows() {
+    let Some(store) = store().await else { return };
+    let _serial = OUTBOX.lock().await;
+    let id = unique("prune");
+    store
+        .append_events("Account", &id, 0, &[event(4), event(5)])
+        .await
+        .unwrap();
+    // The outbox row stores no payload copy; pending_outbox joins it from triad_log.
+    let copies: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM triad_outbox WHERE stream_id = $1 AND payload IS NOT NULL",
+    )
+    .bind(&id)
+    .fetch_one(store.pool())
+    .await
+    .unwrap();
+    assert_eq!(copies, 0);
+    let pending = store.pending_outbox(10_000).await.unwrap();
+    let mine: Vec<_> = pending.iter().filter(|m| m.stream_id == id).collect();
+    assert_eq!(mine.len(), 2);
+    assert_eq!(mine[0].payload, event(4).payload);
+    assert_eq!(mine[1].payload, event(5).payload);
+    let ids: Vec<i64> = mine.iter().map(|m| m.id).collect();
+    store.mark_published(&ids).await.unwrap();
+
+    // Only rows published longer ago than the cut-off are deleted.
+    sqlx::query("UPDATE triad_outbox SET published_at = now() - interval '2 days' WHERE id = $1")
+        .bind(ids[0])
+        .execute(store.pool())
+        .await
+        .unwrap();
+    let pruned = store
+        .prune_published_outbox(std::time::Duration::from_secs(24 * 3600))
+        .await
+        .unwrap();
+    assert!(pruned >= 1);
+    let left: Vec<i64> = sqlx::query_scalar("SELECT id FROM triad_outbox WHERE stream_id = $1")
+        .bind(&id)
+        .fetch_all(store.pool())
+        .await
+        .unwrap();
+    assert_eq!(left, [ids[1]]);
+}
+
+#[tokio::test]
+async fn event_ids_are_uuid_v7_and_unique() {
+    let Some(store) = store().await else { return };
+    let id = unique("uuid");
+    store
+        .append_events("Account", &id, 0, &[event(1), event(2)])
+        .await
+        .unwrap();
+    let events = store.load_enriched("Account", &id).await.unwrap();
+    for stored in &events {
+        let parsed = uuid::Uuid::parse_str(&stored.event_id).expect("a UUID");
+        assert_eq!(parsed.get_version_num(), 7);
+    }
+    assert_ne!(events[0].event_id, events[1].event_id);
+    // The unique index rejects a second log row with the same id.
+    let duplicate = sqlx::query(
+        "INSERT INTO triad_log (event_id, aggregate, stream_id, stream_version, schema_version, \
+         event_type, payload) VALUES ($1, 'Account', $2, 99, 1, 'Deposited', '{}')",
+    )
+    .bind(&events[0].event_id)
+    .bind(&id)
+    .execute(store.pool())
+    .await;
+    assert!(duplicate.is_err(), "event ids are unique in triad_log");
 }
 
 #[tokio::test]
@@ -597,6 +672,7 @@ async fn timers_follow_the_caller_clock_and_projections_checkpoint() {
     assert!(finished.iter().all(|row| row.id != timer_id));
 
     let name = unique("proj");
+    let _log = LOG_HEAD.lock().await;
     let report = triad_runtime::project(rt.store(), &name, 10_000, |_| {})
         .await
         .unwrap();
@@ -606,4 +682,78 @@ async fn timers_follow_the_caller_clock_and_projections_checkpoint() {
         .await
         .unwrap();
     assert_eq!(idle.applied, 0);
+}
+
+/// Regression test for issue 6: `read_all` must never skip an event because a transaction
+/// that took a lower log position committed after one that took a higher position.
+///
+/// Many writers append concurrently while a reader pages through the log with a cursor, the
+/// way `project` and `drive_policy` do. Every event must be seen exactly once.
+#[tokio::test]
+async fn read_all_never_skips_events_committed_out_of_order() {
+    let Ok(url) = std::env::var("TRIAD_TEST_DATABASE_URL") else {
+        eprintln!("skipped: set TRIAD_TEST_DATABASE_URL to run Postgres integration tests");
+        return;
+    };
+    let config = triad_store_postgres::PoolConfig {
+        max_connections: 24,
+        acquire_timeout: std::time::Duration::from_secs(10),
+        ..triad_store_postgres::PoolConfig::default()
+    };
+    let store = PostgresStore::connect_with(&url, config)
+        .await
+        .expect("connect");
+    store.migrate().await.expect("migrate");
+    let _log = LOG_HEAD.lock().await;
+    let prefix = unique("gap");
+    let writers = 16u32;
+    let per_writer = 40u64;
+    let start = store.log_head().await.unwrap();
+
+    let mut handles = Vec::new();
+    for w in 0..writers {
+        let store = store.clone();
+        let stream = format!("{prefix}-{w}");
+        handles.push(tokio::spawn(async move {
+            for n in 0..per_writer {
+                store
+                    .append_events("Account", &stream, n, &[event(n + 1)])
+                    .await
+                    .expect("append");
+            }
+        }));
+    }
+
+    let expected = u64::from(writers) * per_writer;
+    let mut cursor = start;
+    let mut seen = std::collections::HashSet::new();
+    // Read while the writers run; after they finish, one more pass drains what is left.
+    let mut drained = false;
+    loop {
+        let page = store.read_all(cursor, 7).await.expect("read_all");
+        for record in &page {
+            assert!(record.position > cursor, "positions only move forward");
+            cursor = record.position;
+            if record.stream_id.starts_with(&prefix) {
+                assert!(seen.insert(record.event_id.clone()), "event seen twice");
+            }
+        }
+        if page.is_empty() {
+            if drained {
+                break;
+            }
+            if handles.iter().all(tokio::task::JoinHandle::is_finished) {
+                drained = true;
+            }
+            tokio::task::yield_now().await;
+        }
+    }
+    for handle in handles {
+        handle.await.unwrap();
+    }
+    assert_eq!(
+        seen.len() as u64,
+        expected,
+        "the reader's cursor moved past events that committed later"
+    );
 }

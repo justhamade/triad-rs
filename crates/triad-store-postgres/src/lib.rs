@@ -32,6 +32,19 @@ use triad_runtime::{
 /// version. It is not sqlx's `_sqlx_migrations` lock.
 const MIGRATE_LOCK: i64 = 7_482_190_001;
 
+/// Transaction-level advisory lock that every writer of `triad_log` holds from its log insert
+/// until it commits.
+///
+/// `triad_log.position` comes from a sequence, and Postgres hands out sequence values when a
+/// row is inserted, not when its transaction commits. Without this lock, a transaction that
+/// took position 5 could commit after one that took position 6; a reader that had already
+/// moved its cursor to 6 would never see 5 (issue 6). Holding the lock across the insert and
+/// the commit makes positions follow commit order, so `read_all(after)` can never skip a row.
+/// The lock is taken as the last step before commit, so only the log insert, the outbox
+/// insert and the commit itself are serialized; loading, `decide` and the stream insert still
+/// run in parallel. Code outside this crate that inserts into `triad_log` must take it too.
+pub const LOG_LOCK: i64 = 7_482_190_002;
+
 /// Name of the table triad's own migrations are recorded in.
 ///
 /// This is deliberately not `_sqlx_migrations`. An application that also uses sqlx migrations
@@ -75,11 +88,16 @@ fn backend(error: impl std::fmt::Display) -> StoreError {
     StoreError::Backend(error.to_string())
 }
 
-fn is_unique_violation(error: &sqlx::Error) -> bool {
-    error
-        .as_database_error()
-        .and_then(|e| e.code())
-        .is_some_and(|code| code == "23505")
+/// A unique violation on the key that guards optimistic concurrency: the stream version of
+/// `triad_events` or the row of `triad_states`. Any other unique violation (an event id, an
+/// idempotency key) is not a version conflict and must not be reported as one.
+fn is_version_conflict(error: &sqlx::Error) -> bool {
+    error.as_database_error().is_some_and(|db| {
+        db.code().is_some_and(|code| code == "23505")
+            && db
+                .constraint()
+                .is_some_and(|name| name == "triad_events_pkey" || name == "triad_states_pkey")
+    })
 }
 
 fn to_i64(version: u64) -> Result<i64, StoreError> {
@@ -273,6 +291,29 @@ async fn apply_migrations(conn: &mut sqlx::PgConnection) -> Result<(), StoreErro
 }
 
 impl PostgresStore {
+    /// Deletes outbox rows that were published more than `older_than` ago, and returns how many.
+    ///
+    /// Published rows are never needed again by [`Store::pending_outbox`]; without pruning the
+    /// table grows forever. Run it from a periodic job (for example hourly with
+    /// `Duration::from_secs(24 * 3600)`). The global log (`triad_log`) is not touched: it is the
+    /// history that projections read.
+    ///
+    /// # Errors
+    /// Database failures.
+    pub async fn prune_published_outbox(&self, older_than: Duration) -> Result<u64, StoreError> {
+        let seconds = i64::try_from(older_than.as_secs()).map_err(backend)?;
+        sqlx::query(
+            "DELETE FROM triad_outbox \
+             WHERE published_at IS NOT NULL \
+               AND published_at < now() - $1 * interval '1 second'",
+        )
+        .bind(seconds)
+        .execute(&self.pool)
+        .await
+        .map(|done| done.rows_affected())
+        .map_err(backend)
+    }
+
     /// `SELECT 1`, for readiness checks.
     ///
     /// # Errors
@@ -321,55 +362,187 @@ impl PostgresStore {
     }
 }
 
-fn meta_of(event: &EventWrite) -> EventMeta {
-    event.meta.clone()
+/// Column arrays for one batch of events, so a write is one `INSERT … SELECT FROM UNNEST`
+/// per table instead of one statement per event.
+struct EventColumns {
+    versions: Vec<i64>,
+    types: Vec<String>,
+    payloads: Vec<Value>,
+    schema_versions: Vec<i32>,
+    ids: Vec<String>,
+    actors: Vec<Option<String>>,
+    tenants: Vec<Option<String>>,
+    correlations: Vec<Option<String>>,
+    causations: Vec<Option<String>>,
 }
 
-/// Adds one outbox row and one global-log row per event. `event_ids[i]` belongs to `events[i]`.
-async fn insert_delivery(
+impl EventColumns {
+    /// `versions[i]` and a fresh event id belong to `events[i]`.
+    fn new(events: &[EventWrite], versions: &[u64]) -> Result<Self, StoreError> {
+        let mut columns = Self {
+            versions: Vec::with_capacity(events.len()),
+            types: Vec::with_capacity(events.len()),
+            payloads: Vec::with_capacity(events.len()),
+            schema_versions: Vec::with_capacity(events.len()),
+            ids: Vec::with_capacity(events.len()),
+            actors: Vec::with_capacity(events.len()),
+            tenants: Vec::with_capacity(events.len()),
+            correlations: Vec::with_capacity(events.len()),
+            causations: Vec::with_capacity(events.len()),
+        };
+        for (event, &version) in events.iter().zip(versions) {
+            columns.versions.push(to_i64(version)?);
+            columns.types.push(event.event_type.clone());
+            columns.payloads.push(event.payload.clone());
+            columns
+                .schema_versions
+                .push(i32::try_from(event.schema_version).map_err(backend)?);
+            columns.ids.push(new_event_id());
+            columns.actors.push(event.meta.actor.clone());
+            columns.tenants.push(event.meta.tenant.clone());
+            columns.correlations.push(event.meta.correlation_id.clone());
+            columns.causations.push(event.meta.causation_id.clone());
+        }
+        Ok(columns)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.ids.is_empty()
+    }
+}
+
+/// Appends a batch to an event stream in one statement.
+///
+/// The primary key `(aggregate, stream_id, version)` rejects a writer that is behind, and the
+/// `EXISTS` guard rejects one that claims a version the stream never reached, so no separate
+/// `SELECT MAX(version)` round trip is needed. Either case is [`StoreError::Conflict`].
+async fn insert_stream_events(
     tx: &mut Transaction<'_, Postgres>,
     aggregate: &str,
     id: &str,
-    versions: &[u64],
-    events: &[EventWrite],
-    event_ids: &[String],
+    expected_version: u64,
+    columns: &EventColumns,
 ) -> Result<(), StoreError> {
-    for ((event, &version), event_id) in events.iter().zip(versions).zip(event_ids) {
-        sqlx::query(
-            "INSERT INTO triad_outbox (aggregate, stream_id, version, event_type, payload) \
-             VALUES ($1, $2, $3, $4, $5)",
+    let conflict = StoreError::Conflict {
+        expected: expected_version,
+    };
+    let inserted = sqlx::query(
+        "INSERT INTO triad_events \
+         (aggregate, stream_id, version, event_type, payload, schema_version, event_id, \
+          actor, tenant, correlation_id, causation_id) \
+         SELECT $1, $2, u.version, u.event_type, u.payload, u.schema_version, u.event_id, \
+                u.actor, u.tenant, u.correlation_id, u.causation_id \
+         FROM UNNEST($4::bigint[], $5::text[], $6::jsonb[], $7::int[], $8::text[], \
+                     $9::text[], $10::text[], $11::text[], $12::text[]) \
+              AS u(version, event_type, payload, schema_version, event_id, \
+                   actor, tenant, correlation_id, causation_id) \
+         WHERE $3 = 0 OR EXISTS ( \
+             SELECT 1 FROM triad_events \
+             WHERE aggregate = $1 AND stream_id = $2 AND version = $3)",
+    )
+    .bind(aggregate)
+    .bind(id)
+    .bind(to_i64(expected_version)?)
+    .bind(&columns.versions)
+    .bind(&columns.types)
+    .bind(&columns.payloads)
+    .bind(&columns.schema_versions)
+    .bind(&columns.ids)
+    .bind(&columns.actors)
+    .bind(&columns.tenants)
+    .bind(&columns.correlations)
+    .bind(&columns.causations)
+    .execute(&mut **tx)
+    .await;
+    match inserted {
+        Ok(done) if done.rows_affected() == columns.ids.len() as u64 => Ok(()),
+        Ok(_) => Err(conflict),
+        Err(error) if is_version_conflict(&error) => Err(conflict),
+        Err(error) => Err(backend(error)),
+    }
+}
+
+/// Writes the global-log rows and the outbox rows, then commits.
+///
+/// This is the last step of every write. It takes [`LOG_LOCK`] first, so log positions follow
+/// commit order. Outbox rows point at their log row (`log_position`) instead of storing the
+/// payload a third time.
+async fn deliver_and_commit(
+    mut tx: Transaction<'_, Postgres>,
+    aggregate: &str,
+    id: &str,
+    columns: &EventColumns,
+    expected_version: u64,
+) -> Result<(), StoreError> {
+    if !columns.is_empty() {
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
+            .bind(LOG_LOCK)
+            .execute(&mut *tx)
+            .await
+            .map_err(backend)?;
+        let rows = sqlx::query(
+            "INSERT INTO triad_log \
+             (event_id, aggregate, stream_id, stream_version, schema_version, event_type, \
+              payload, actor, tenant, correlation_id, causation_id) \
+             SELECT u.event_id, $1, $2, u.version, u.schema_version, u.event_type, u.payload, \
+                    u.actor, u.tenant, u.correlation_id, u.causation_id \
+             FROM UNNEST($3::bigint[], $4::text[], $5::jsonb[], $6::int[], $7::text[], \
+                         $8::text[], $9::text[], $10::text[], $11::text[]) \
+                  WITH ORDINALITY \
+                  AS u(version, event_type, payload, schema_version, event_id, \
+                       actor, tenant, correlation_id, causation_id, ord) \
+             ORDER BY u.ord \
+             RETURNING position, event_id",
         )
         .bind(aggregate)
         .bind(id)
-        .bind(to_i64(version)?)
-        .bind(&event.event_type)
-        .bind(&event.payload)
-        .execute(&mut **tx)
+        .bind(&columns.versions)
+        .bind(&columns.types)
+        .bind(&columns.payloads)
+        .bind(&columns.schema_versions)
+        .bind(&columns.ids)
+        .bind(&columns.actors)
+        .bind(&columns.tenants)
+        .bind(&columns.correlations)
+        .bind(&columns.causations)
+        .fetch_all(&mut *tx)
         .await
         .map_err(backend)?;
-        let meta = meta_of(event);
+        let mut positions = Vec::with_capacity(rows.len());
+        for event_id in &columns.ids {
+            let position: i64 = rows
+                .iter()
+                .find(|row| row.try_get::<&str, _>("event_id").ok() == Some(event_id.as_str()))
+                .ok_or_else(|| backend("triad_log insert did not return every event"))?
+                .try_get("position")
+                .map_err(backend)?;
+            positions.push(position);
+        }
         sqlx::query(
-            "INSERT INTO triad_log \
-             (event_id, aggregate, stream_id, stream_version, schema_version, event_type, payload, \
-              actor, tenant, correlation_id, causation_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+            "INSERT INTO triad_outbox (aggregate, stream_id, version, event_type, log_position) \
+             SELECT $1, $2, u.version, u.event_type, u.log_position \
+             FROM UNNEST($3::bigint[], $4::text[], $5::bigint[]) \
+                  WITH ORDINALITY AS u(version, event_type, log_position, ord) \
+             ORDER BY u.ord",
         )
-        .bind(event_id)
         .bind(aggregate)
         .bind(id)
-        .bind(to_i64(version)?)
-        .bind(i32::try_from(event.schema_version).map_err(backend)?)
-        .bind(&event.event_type)
-        .bind(&event.payload)
-        .bind(&meta.actor)
-        .bind(&meta.tenant)
-        .bind(&meta.correlation_id)
-        .bind(&meta.causation_id)
-        .execute(&mut **tx)
+        .bind(&columns.versions)
+        .bind(&columns.types)
+        .bind(&positions)
+        .execute(&mut *tx)
         .await
         .map_err(backend)?;
     }
-    Ok(())
+    tx.commit().await.map_err(|error| {
+        if is_version_conflict(&error) {
+            StoreError::Conflict {
+                expected: expected_version,
+            }
+        } else {
+            backend(error)
+        }
+    })
 }
 
 fn row_meta(row: &sqlx::postgres::PgRow) -> Result<EventMeta, StoreError> {
@@ -481,54 +654,15 @@ impl Store for PostgresStore {
         state: &Value,
         events: &[EventWrite],
     ) -> Result<u64, StoreError> {
-        let conflict = StoreError::Conflict {
-            expected: expected_version,
-        };
         let version = expected_version + 1;
         let mut tx = self.pool.begin().await.map_err(backend)?;
-        let affected = if expected_version == 0 {
-            match sqlx::query(
-                "INSERT INTO triad_states (aggregate, stream_id, version, state) VALUES ($1, $2, 1, $3)",
-            )
-            .bind(aggregate)
-            .bind(id)
-            .bind(state)
-            .execute(&mut *tx)
-            .await
-            {
-                Ok(done) => done.rows_affected(),
-                Err(e) if is_unique_violation(&e) => return Err(conflict),
-                Err(e) => return Err(backend(e)),
-            }
-        } else {
-            sqlx::query(
-                "UPDATE triad_states SET version = $4, state = $3, updated_at = now() \
-                 WHERE aggregate = $1 AND stream_id = $2 AND version = $5",
-            )
-            .bind(aggregate)
-            .bind(id)
-            .bind(state)
-            .bind(to_i64(version)?)
-            .bind(to_i64(expected_version)?)
-            .execute(&mut *tx)
-            .await
-            .map_err(backend)?
-            .rows_affected()
-        };
-        if affected != 1 {
-            return Err(conflict);
+        if write_state(&mut tx, aggregate, id, expected_version, version, state).await? != 1 {
+            return Err(StoreError::Conflict {
+                expected: expected_version,
+            });
         }
-        let event_ids: Vec<String> = events.iter().map(|_| new_event_id()).collect();
-        insert_delivery(
-            &mut tx,
-            aggregate,
-            id,
-            &vec![version; events.len()],
-            events,
-            &event_ids,
-        )
-        .await?;
-        tx.commit().await.map_err(backend)?;
+        let columns = EventColumns::new(events, &vec![version; events.len()])?;
+        deliver_and_commit(tx, aggregate, id, &columns, expected_version).await?;
         Ok(version)
     }
 
@@ -700,23 +834,14 @@ impl Store for PostgresStore {
                 expected: expected_version,
             });
         }
-        let event_ids: Vec<String> = events.iter().map(|_| new_event_id()).collect();
-        insert_delivery(
-            &mut tx,
-            aggregate,
-            id,
-            &vec![version; events.len()],
-            events,
-            &event_ids,
-        )
-        .await?;
         if let Err(error) = insert_idempotency(&mut tx, aggregate, id, idempotency, version).await {
             if is_race(&error) {
                 return finish_idempotency_race(&self.pool, aggregate, id, idempotency).await;
             }
             return Err(error);
         }
-        tx.commit().await.map_err(backend)?;
+        let columns = EventColumns::new(events, &vec![version; events.len()])?;
+        deliver_and_commit(tx, aggregate, id, &columns, expected_version).await?;
         Ok(triad_runtime::ApplyOutcome::Applied { version })
     }
 
@@ -783,13 +908,18 @@ impl Store for PostgresStore {
     /// Claims up to `limit` pending rows for a 30-second lease (`FOR UPDATE SKIP LOCKED`), so
     /// concurrent relays never receive the same row at the same time.
     async fn pending_outbox(&self, limit: u32) -> Result<Vec<OutboxMessage>, StoreError> {
+        // Rows written since migration 5 carry `log_position` instead of a payload copy.
         let rows = sqlx::query(
-            "UPDATE triad_outbox SET claimed_until = now() + interval '30 seconds' \
-             WHERE id IN ( \
-               SELECT id FROM triad_outbox \
-               WHERE published_at IS NULL AND (claimed_until IS NULL OR claimed_until < now()) \
-               ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED) \
-             RETURNING id, aggregate, stream_id, version, event_type, payload",
+            "WITH claimed AS ( \
+               UPDATE triad_outbox SET claimed_until = now() + interval '30 seconds' \
+               WHERE id IN ( \
+                 SELECT id FROM triad_outbox \
+                 WHERE published_at IS NULL AND (claimed_until IS NULL OR claimed_until < now()) \
+                 ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED) \
+               RETURNING id, aggregate, stream_id, version, event_type, payload, log_position) \
+             SELECT c.id, c.aggregate, c.stream_id, c.version, c.event_type, \
+                    COALESCE(c.payload, l.payload) AS payload \
+             FROM claimed c LEFT JOIN triad_log l ON l.position = c.log_position",
         )
         .bind(i64::from(limit))
         .fetch_all(&self.pool)
@@ -962,7 +1092,7 @@ async fn write_state(
         .await
         {
             Ok(done) => done.rows_affected(),
-            Err(error) if is_unique_violation(&error) => return Ok(0),
+            Err(error) if is_version_conflict(&error) => return Ok(0),
             Err(error) => return Err(backend(error)),
         }
     } else {
@@ -998,55 +1128,30 @@ async fn commit_appends(
     if let Some(cached) = read_idempotency(&mut tx, aggregate, id, idempotency).await? {
         return Ok(cached);
     }
-    let current: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(MAX(version), 0) FROM triad_events WHERE aggregate = $1 AND stream_id = $2",
+    let count = u64::try_from(events.len()).map_err(backend)?;
+    let version = expected_version + count;
+    if events.is_empty() {
+        // Nothing to write: still report a stale or impossible expected version.
+        let current: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(MAX(version), 0) FROM triad_events \
+             WHERE aggregate = $1 AND stream_id = $2",
         )
         .bind(aggregate)
         .bind(id)
         .fetch_one(&mut *tx)
         .await
         .map_err(backend)?;
-    if to_u64(current)? != expected_version {
-        return Err(StoreError::Conflict {
-            expected: expected_version,
-        });
-    }
-    let event_ids: Vec<String> = events.iter().map(|_| new_event_id()).collect();
-    let mut version = expected_version;
-    for (event, event_id) in events.iter().zip(&event_ids) {
-        version += 1;
-        let meta = meta_of(event);
-        let inserted = sqlx::query(
-            "INSERT INTO triad_events \
-                 (aggregate, stream_id, version, event_type, payload, schema_version, event_id, \
-                  actor, tenant, correlation_id, causation_id) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
-        )
-        .bind(aggregate)
-        .bind(id)
-        .bind(to_i64(version)?)
-        .bind(&event.event_type)
-        .bind(&event.payload)
-        .bind(i32::try_from(event.schema_version).map_err(backend)?)
-        .bind(event_id)
-        .bind(&meta.actor)
-        .bind(&meta.tenant)
-        .bind(&meta.correlation_id)
-        .bind(&meta.causation_id)
-        .execute(&mut *tx)
-        .await;
-        match inserted {
-            Ok(_) => {}
-            Err(e) if is_unique_violation(&e) => {
-                return Err(StoreError::Conflict {
-                    expected: expected_version,
-                });
-            }
-            Err(e) => return Err(backend(e)),
+        if to_u64(current)? != expected_version {
+            return Err(StoreError::Conflict {
+                expected: expected_version,
+            });
         }
     }
     let versions: Vec<u64> = (expected_version + 1..=version).collect();
-    insert_delivery(&mut tx, aggregate, id, &versions, events, &event_ids).await?;
+    let columns = EventColumns::new(events, &versions)?;
+    if !columns.is_empty() {
+        insert_stream_events(&mut tx, aggregate, id, expected_version, &columns).await?;
+    }
     if let Some(idem) = idempotency {
         if let Err(error) = insert_idempotency(&mut tx, aggregate, id, idem, version).await {
             if is_race(&error) {
@@ -1055,14 +1160,6 @@ async fn commit_appends(
             return Err(error);
         }
     }
-    tx.commit().await.map_err(|e| {
-        if is_unique_violation(&e) {
-            StoreError::Conflict {
-                expected: expected_version,
-            }
-        } else {
-            backend(e)
-        }
-    })?;
+    deliver_and_commit(tx, aggregate, id, &columns, expected_version).await?;
     Ok(triad_runtime::ApplyOutcome::Applied { version })
 }
