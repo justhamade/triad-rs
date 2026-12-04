@@ -52,4 +52,4 @@ Each page marks every feature as **works today**, **written, not yet run**, or *
 
 ## Design
 
-[DESIGN.md](../design/DESIGN.md) holds the full design, the milestones and the decisions. [REVIEW-LOG.md](../design/REVIEW-LOG.md) lists the review findings and how each was handled. Background research is in [research/](../design/research/).
+[DESIGN.md](../design/DESIGN.md) holds the full design, the milestones and the decisions. [REVIEW-LOG.md](../design/REVIEW-LOG.md) lists the review findings and how each was handled. Background research is in [research/](../design/research/). Architecture decision records are in [adr/](adr/): [0001](adr/0001-web-adapter-axum-maud-datastar.md) proposes building the UI on the server (Axum + Maud + Datastar).

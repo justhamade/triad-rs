@@ -54,6 +54,7 @@ The milestone names come from [DESIGN.md §13](../design/DESIGN.md):
 | Feature | Milestone |
 |---|---|
 | `#[derive(Model)]` generating the whole declaration (`Variants` / `DomainError` exist) | M1a |
+| Hypermedia web adapter `triad-rs-web` (Axum + Maud + Datastar), live views over SSE. Proposed in [ADR 0001](adr/0001-web-adapter-axum-maud-datastar.md) | In progress |
 | Property tests (`triad-test`, proptest state machines) | M1a |
 | `affected` / `path` / `explain_error` queries, generated `AGENTS.md`, `triad test --json`, Gherkin output | M1a |
 | Erased dispatch, store test kit | M1b–M1c |
