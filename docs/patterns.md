@@ -61,7 +61,7 @@ and reads no clock. Register it on the app and choose when the row is updated.
 
 | Mode | When the row is updated |
 |---|---|
-| `Lifecycle::Inline` | Before the command that wrote the event returns |
+| `Lifecycle::Inline` | Not in this release. Registering it is an error. See below |
 | `Lifecycle::Background` | Shortly after, by the projection runner |
 | `Lifecycle::OnRequest` | When a query runs, from the events; nothing is stored |
 
@@ -92,10 +92,18 @@ Events are upcast before `apply` sees them. A scenario is `given` events then `t
 `then_absent`, or `then_error`, and `cargo triad check` runs it with no database. A projection
 with no scenario fails the gate. An event in `reads` that no scenario gives is a warning.
 
-`examples/bank` declares `AccountBalance` this way. The older `project(store, name, batch, apply)`
-loop is still there for a fold that is not a declared row. It reads `read_all`, which is also
-what the runner reads, and it still checkpoints in `triad_checkpoints`. Payloads in the log are
-stored as written; `decode_record::<A>` runs the upcasters for that loop.
+`Lifecycle::Inline` is refused when you register the projection. A fold that shared the
+command's transaction would have to run inside the append the store already commits. This
+release does not change that append, so an inline fold that failed after the commit would
+report an error for a command that had already taken effect, and a retry without an
+idempotency key would apply it again. Use `Lifecycle::Background`. The variant stays in the
+enum so a later release can add the shared transaction without a breaking rename.
+
+`examples/bank` declares `AccountBalance` as a background projection. The older
+`project(store, name, batch, apply)` loop is still there for a fold that is not a declared
+row. It reads `read_all`, which is also what the runner reads, and it still checkpoints in
+`triad_checkpoints`. Payloads in the log are stored as written; `decode_record::<A>` runs the
+upcasters for that loop.
 
 ## The projection runner
 
@@ -104,46 +112,63 @@ stored as written; `decode_record::<A>` runs the upcasters for that loop.
 when a notification is missed.
 
 One process runs each projection. On Postgres that is a session advisory lock per projection,
-held on a connection taken out of the pool, so the pool needs a free connection for each
-background projection plus the ones that serve commands. When the holder stops, or the process
-dies, the lock is released and another server's runner takes it. `MemoryStore` uses the same
-rule with an in-process flag.
+taken before the runner creates or changes a table and before it replays, and released at the
+end of that pass. The lock is `pg_try_advisory_lock(int, int)` on a connection taken out of the
+pool for the pass, so a pass needs one free connection and does not keep it for the life of the
+process. The two integers are an FNV-1a hash of the projection name and version, in the two-int
+lock namespace, separate from the single-bigint locks used for `migrate` and the log. The first
+checkpoint row is inserted with `ON CONFLICT DO NOTHING`, so a replica that starts late cannot
+rewind a checkpoint another replica has already advanced. When the holder stops, or its backend
+dies, Postgres releases the lock and another server's runner takes it. PgBouncer in transaction
+mode cannot hold a session advisory lock: point the runner at a direct connection, or at
+PgBouncer in session mode. `MemoryStore` uses the same rule with an in-process flag.
 
-The rows and the checkpoint commit in one transaction. A crash rolls both back, so the event is
+The rows and the checkpoint commit in one transaction. A compare-and-set that loses rolls that
+transaction back, so a raced batch writes nothing. A crash rolls both back, so the event is
 applied once. An event whose `apply` returns `Err` (or panics) is set aside for that stream;
 later events of that stream wait behind it, and every other stream continues.
-`list_set_aside`, `retry_set_aside` and `drop_set_aside` are the operations. The dev dashboard
-at `/_triad` shows the position, the lag, the holder and the set-aside events.
+`list_set_aside`, `retry_set_aside` and `drop_set_aside` are the operations. Dropping the failed
+event does not delete the row already stored for that key. Set-aside is per stream, and a fold
+that is not commutative across streams is only correct when `key` is the stream id. The dev
+dashboard at `/_triad` shows the position, the lag, the holder and the set-aside events.
 
-`TRIAD_PROJECTION_AUTO_MIGRATE=0` (or `ProjectionRunner::auto_migrate(false)`) turns off the
-automatic table change described below. `bank-server` starts one runner per process and reads
-that variable.
-
-Inline projections are folded by `Runtime::execute` before the command returns, and again at
-the start of the next command, so a crash after the event commit is repaired by the following
-call. The row write and its checkpoint are one transaction. The event insert stays in the
-command transaction the store already commits; the runner does not reopen that transaction, so
-it keeps working whichever way `read_all` orders the log.
+In-place table changes are off unless you opt in. `TRIAD_PROJECTION_AUTO_MIGRATE=1` (or
+`ProjectionRunner::auto_migrate(true)`) allows new columns and casts Postgres accepts.
+`allow_drop_columns(true)` is also required before a column is dropped or recreated. Unset, the
+variable leaves the table alone and the runner refuses to start that projection.
+`bank-server` starts one runner per process and reads the variable. The runner reads the log
+through `read_all` and does not depend on how positions are assigned.
 
 ## Changing a projection
 
 Two ways, and `cargo triad check --against triad.model.json` says which one will run.
 
-**Way 1, same version.** You change the row type and leave `VERSION` at 1. For a projection
-with its own table, triad-rs compares the columns with `information_schema` and alters the
-table: a new field adds a column, a removed field drops one, a type change uses
-`ALTER COLUMN ... TYPE ... USING` when Postgres can cast and otherwise drops the column and
-adds it again. A rename looks like a drop plus an add; a diff cannot tell them apart. Then the
-log is replayed so every row is rewritten. The shared JSON table needs no `ALTER`, only the
-replay. While the replay runs, some rows have the new shape.
+**Way 1, same version.** You change the row type and leave `VERSION` at 1. This does not run
+unless automatic changes are on. For a projection with its own table, triad-rs compares the
+columns with `information_schema` and, when allowed, alters the table it created: a new field
+adds a column, a removed field drops one only when column drops are also on, and a type change
+uses `ALTER COLUMN ... TYPE ... USING` when Postgres can cast. A cast Postgres rejects
+(`22xxx` or `42846`) drops and recreates the column only when drops are on; any other SQL
+error stops the change. A rename looks like a drop plus an add; a diff cannot tell them apart.
+Then the log is replayed so every row is rewritten. The shared JSON table needs no `ALTER`,
+only the replay. While the replay runs, some rows have the new shape.
+
+triad-rs never alters a table it did not create. A table it creates is marked with the comment
+`triad-projection`. A name starting with `triad_` is refused at registration and again when
+the table is prepared, so a projection cannot collapse `triad_events`. Identifiers are quoted,
+so a column named `order` is legal.
 
 **Way 2, bump `const VERSION`.** triad-rs builds the new version beside the old one (a new
 table, or a new set of rows in the JSON table), replays from the start into that version, and
-switches reads only when it has caught up. Until then, reads use the old version. The old table
-is left for you to drop. `ProjectionRunner::stale_versions` lists the versions still stored.
+switches reads only when it has caught up. The raw rows of the active version stay readable.
+A declared query does not decode the old JSON as the new row type: `GET` returns
+`503 triad.projection_rebuilding` until the new version is the one reads use, then the new
+shape. The old table is left for you to drop. `ProjectionRunner::stale_versions` lists the
+versions still stored.
 
-With way 1 turned off, `check --against --no-auto-migrate` prints the SQL it would run, and the
-runner refuses to start that projection until the table matches or you bump `VERSION`.
+With way 1 left off (the default), `check --against --no-auto-migrate` prints the SQL it would
+run, and the runner refuses to start that projection until the table matches or you bump
+`VERSION`.
 
 ## Queries
 
@@ -155,16 +180,26 @@ Declaration::new().query(
     QueryDecl::new("Balance")
         .reads::<AccountBalance>()
         .param("id")
+        .by_key("id")
         .route("/accounts/{id}/balance")
         .select(|rows, params| { /* the row, or QueryError::NotFound */ })
         .scenario(/* given events, then the result */),
 );
 ```
 
-`triad-http` mounts the GET route, `describe --openapi` documents it, and the dev dashboard has
-a form for each query. The gate fails a query that has no scenario. The scenario folds the
-events through the projection and runs the function, with no database. There is no query bus:
-`Runtime::query` and the HTTP route call the function directly.
+The declaration is in the catalog and the gate whether or not HTTP serves it. `describe
+--openapi` documents every declared query. `Api::build` does not mount one until you call
+`Api::query("Balance")` or `Api::query_route`. `QueryRoute::authorize` rejects a request, and
+`QueryRoute::scope` rewrites parameters (a tenant-scoped id, the same job as
+`AggregateRoute::map_id` for commands). The server's `/openapi.json` lists only the queries
+that were mounted. The dev dashboard has a form for each declared query. The gate fails a
+query that has no scenario. The scenario folds the events through the projection and runs the
+function, with no database.
+
+`.by_key("id")` reads that one row with `projection_row` instead of loading the table. An
+on-request query that cannot fold an event returns the error. It does not drop the row and
+continue, and it stops after 10000 events. There is no query bus: `Runtime::query` and the
+HTTP route call the function directly.
 
 ## Commands that need data from elsewhere
 

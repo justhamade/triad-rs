@@ -260,12 +260,23 @@ impl App {
             ));
             return self;
         }
+        if lifecycle == Lifecycle::Inline {
+            self.registration_errors.push(format!(
+                "projection `{}` uses Lifecycle::Inline, which is not supported yet. \
+                 Projection rows cannot share the command's database transaction without changing append, \
+                 so a failed fold would report an error for a command that already committed. \
+                 Use Lifecycle::Background.",
+                P::NAME
+            ));
+            return self;
+        }
         if let Some(table) = P::storage().table_name() {
             if !crate::projection::is_safe_ident(table) || table.starts_with("triad_") {
                 self.registration_errors.push(format!(
-                    "projection `{}` table `{table}` must be a lowercase identifier that does not start with triad_",
+                    "projection `{}` table `{table}` is refused. Use a lowercase identifier that does not start with triad_; triad's own tables are never altered.",
                     P::NAME
                 ));
+                return self;
             }
         }
         self.projections

@@ -1117,10 +1117,9 @@ impl Store for PostgresStore {
         &self,
         table: &str,
         columns: &[triad_core::ColumnDef],
-        auto_migrate: bool,
+        mode: triad_runtime::TableMigrate,
     ) -> Result<triad_runtime::PrepareOutcome, StoreError> {
-        self.projection_prepare_table(table, columns, auto_migrate)
-            .await
+        self.projection_prepare_table(table, columns, mode).await
     }
 
     async fn projection_reset(

@@ -12,6 +12,11 @@ use triad_runtime::{
 use crate::{PostgresStore, backend, to_i64};
 
 fn ident(name: &str) -> Result<(), StoreError> {
+    if name.starts_with("triad_") {
+        return Err(StoreError::Backend(format!(
+            "refusing projection table or column `{name}`: names starting with triad_ belong to the event store"
+        )));
+    }
     if is_safe_ident(name) {
         Ok(())
     } else {
@@ -21,6 +26,17 @@ fn ident(name: &str) -> Result<(), StoreError> {
     }
 }
 
+/// Quotes an identifier. The charset has no quotes or spaces, so this only protects reserved words.
+fn q(name: &str) -> String {
+    format!("\"{name}\"")
+}
+
+const OWNED_COMMENT: &str = "triad-projection";
+
+/// Two-int advisory-lock keys. `pg_try_advisory_lock(int, int)` has its own namespace, separate
+/// from the single-bigint locks `migrate` and the log use. The pair is an FNV-1a hash of
+/// `triad-projection:{name}:{version}`, so two projections do not share a lock and a hash of
+/// zero is replaced (Postgres treats `(0, 0)` as a real key, and we keep it off the origin).
 fn lock_keys(name: &str, version: u32) -> (i32, i32) {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in format!("triad-projection:{name}:{version}").bytes() {
@@ -44,13 +60,33 @@ impl PostgresStore {
         holder: &str,
     ) -> Result<bool, StoreError> {
         let key = (name.to_owned(), version);
-        if let Some((current, _)) = self
-            .projection_locks
-            .lock()
-            .map_err(|err| backend(err.to_string()))?
-            .get(&key)
-        {
-            return Ok(current == holder);
+        let existing = {
+            let mut guard = self
+                .projection_locks
+                .lock()
+                .map_err(|err| backend(err.to_string()))?;
+            guard.remove(&key)
+        };
+        if let Some((current, mut connection)) = existing {
+            if current != holder {
+                self.projection_locks
+                    .lock()
+                    .map_err(|err| backend(err.to_string()))?
+                    .insert(key, (current, connection));
+                return Ok(false);
+            }
+            // The map can outlive the session. A dead connection means the advisory lock is gone.
+            let alive = sqlx::query("SELECT 1")
+                .execute(&mut *connection)
+                .await
+                .is_ok();
+            if alive {
+                self.projection_locks
+                    .lock()
+                    .map_err(|err| backend(err.to_string()))?
+                    .insert(key, (holder.to_owned(), connection));
+                return Ok(true);
+            }
         }
         let (first, second) = lock_keys(name, version);
         let mut connection = self.pool().acquire().await.map_err(backend)?;
@@ -90,12 +126,16 @@ impl PostgresStore {
             return Ok(());
         };
         let (first, second) = lock_keys(name, version);
-        sqlx::query("SELECT pg_advisory_unlock($1, $2)")
+        if let Err(error) = sqlx::query("SELECT pg_advisory_unlock($1, $2)")
             .bind(first)
             .bind(second)
             .execute(&mut *connection)
             .await
-            .map_err(backend)?;
+        {
+            // Do not return a connection that might still hold the session lock to the pool.
+            drop(connection);
+            return Err(backend(error));
+        }
         Ok(())
     }
 
@@ -133,10 +173,7 @@ impl PostgresStore {
             "INSERT INTO triad_projection_meta \
              (name, version, active, schema_hash, storage, holder, position) \
              VALUES ($1, $2, $3, $4, $5, $6, $7) \
-             ON CONFLICT (name, version) DO UPDATE SET \
-               active = EXCLUDED.active, schema_hash = EXCLUDED.schema_hash, \
-               storage = EXCLUDED.storage, holder = EXCLUDED.holder, \
-               position = EXCLUDED.position, updated_at = now()",
+             ON CONFLICT (name, version) DO NOTHING",
         )
         .bind(&meta.name)
         .bind(i32::try_from(meta.version).map_err(backend)?)
@@ -158,6 +195,7 @@ impl PostgresStore {
         let mut tx = self.pool().begin().await.map_err(backend)?;
         let wrote = write_commit(&mut tx, commit).await?;
         if !wrote {
+            tx.rollback().await.map_err(backend)?;
             return Ok(false);
         }
         tx.commit().await.map_err(backend)?;
@@ -241,26 +279,42 @@ impl PostgresStore {
         &self,
         table: &str,
         columns: &[ColumnDef],
-        auto_migrate: bool,
+        mode: triad_runtime::TableMigrate,
     ) -> Result<PrepareOutcome, StoreError> {
         ident(table)?;
         for column in columns {
             ident(&column.name)?;
         }
-        let have = live_columns(self.pool(), table).await?;
-        if have.is_empty() && !table_exists(self.pool(), table).await? {
+        if !table_exists(self.pool(), table).await? {
             create_table(self.pool(), table, columns).await?;
+            mark_owned(self.pool(), table).await?;
             return Ok(PrepareOutcome::Created);
         }
+        if !table_owned(self.pool(), table).await? {
+            return Ok(PrepareOutcome::Blocked {
+                sql: vec![format!(
+                    "-- refusing to alter {table}: triad did not create this table"
+                )],
+            });
+        }
+        let have = live_columns(self.pool(), table).await?;
         let changes = diff_columns(&have, columns);
         if changes.is_empty() {
             return Ok(PrepareOutcome::Unchanged);
         }
         let sql = triad_runtime::migration_sql(table, &have, columns);
-        if !auto_migrate {
+        let drops = changes
+            .iter()
+            .any(|change| matches!(change, ColumnChange::Drop { .. }));
+        let allowed = match mode {
+            triad_runtime::TableMigrate::Off => false,
+            triad_runtime::TableMigrate::Extend => !drops,
+            triad_runtime::TableMigrate::Destructive => true,
+        };
+        if !allowed {
             return Ok(PrepareOutcome::Blocked { sql });
         }
-        apply_changes(self.pool(), table, &changes).await?;
+        apply_changes(self.pool(), table, &changes, mode).await?;
         Ok(PrepareOutcome::Migrated { sql })
     }
 
@@ -275,7 +329,7 @@ impl PostgresStore {
         let version_i = i32::try_from(version).map_err(backend)?;
         if let Some(table) = table {
             ident(table)?;
-            sqlx::query(&format!("DELETE FROM {table}"))
+            sqlx::query(&format!("DELETE FROM {}", q(table)))
                 .execute(&mut *tx)
                 .await
                 .map_err(backend)?;
@@ -365,7 +419,7 @@ async fn write_commit(
             }
             (Some(table), None) => {
                 ident(table)?;
-                sqlx::query(&format!("DELETE FROM {table} WHERE triad_key = $1"))
+                sqlx::query(&format!("DELETE FROM {} WHERE triad_key = $1", q(table)))
                     .bind(key)
                     .execute(&mut **tx)
                     .await
@@ -527,13 +581,37 @@ async fn live_columns(pool: &sqlx::PgPool, table: &str) -> Result<Vec<ColumnDef>
                 "float8" => "double precision",
                 "bool" => "boolean",
                 "jsonb" => "jsonb",
-                _ => "text",
+                other => other,
             }
             .to_owned(),
             nullable: true,
         });
     }
     Ok(columns)
+}
+
+async fn mark_owned(pool: &sqlx::PgPool, table: &str) -> Result<(), StoreError> {
+    sqlx::query(&format!(
+        "COMMENT ON TABLE {} IS '{OWNED_COMMENT}'",
+        q(table)
+    ))
+    .execute(pool)
+    .await
+    .map(|_| ())
+    .map_err(backend)
+}
+
+async fn table_owned(pool: &sqlx::PgPool, table: &str) -> Result<bool, StoreError> {
+    let comment: Option<String> = sqlx::query_scalar(
+        "SELECT obj_description(c.oid, 'pg_class') FROM pg_class c \
+         JOIN pg_namespace n ON n.oid = c.relnamespace \
+         WHERE n.nspname = current_schema() AND c.relname = $1",
+    )
+    .bind(table)
+    .fetch_one(pool)
+    .await
+    .map_err(backend)?;
+    Ok(comment.as_deref() == Some(OWNED_COMMENT))
 }
 
 async fn create_table(
@@ -543,34 +621,50 @@ async fn create_table(
 ) -> Result<(), StoreError> {
     let mut body = "triad_key TEXT PRIMARY KEY, triad_position BIGINT NOT NULL".to_owned();
     for column in columns {
-        body.push_str(&format!(", {} {}", column.name, column.sql_type));
+        body.push_str(&format!(", {} {}", q(&column.name), column.sql_type));
     }
-    sqlx::query(&format!("CREATE TABLE {table} ({body})"))
+    sqlx::query(&format!("CREATE TABLE {} ({body})", q(table)))
         .execute(pool)
         .await
         .map(|_| ())
         .map_err(backend)
 }
 
+fn is_cast_error(error: &sqlx::Error) -> bool {
+    let Some(code) = error.as_database_error().and_then(|db| db.code()) else {
+        return false;
+    };
+    let code = code.as_ref();
+    code.starts_with("22") || code == "42846"
+}
+
 async fn apply_changes(
     pool: &sqlx::PgPool,
     table: &str,
     changes: &[ColumnChange],
+    mode: triad_runtime::TableMigrate,
 ) -> Result<(), StoreError> {
+    let table_sql = q(table);
     let mut tx = pool.begin().await.map_err(backend)?;
     for change in changes {
         match change {
             ColumnChange::Add(column) => {
                 sqlx::query(&format!(
-                    "ALTER TABLE {table} ADD COLUMN {} {}",
-                    column.name, column.sql_type
+                    "ALTER TABLE {table_sql} ADD COLUMN {} {}",
+                    q(&column.name),
+                    column.sql_type
                 ))
                 .execute(&mut *tx)
                 .await
                 .map_err(backend)?;
             }
             ColumnChange::Drop { name } => {
-                sqlx::query(&format!("ALTER TABLE {table} DROP COLUMN {name}"))
+                if mode != triad_runtime::TableMigrate::Destructive {
+                    return Err(StoreError::Backend(format!(
+                        "refusing to drop column {name}; column drops are opt-in"
+                    )));
+                }
+                sqlx::query(&format!("ALTER TABLE {table_sql} DROP COLUMN {}", q(name)))
                     .execute(&mut *tx)
                     .await
                     .map_err(backend)?;
@@ -580,26 +674,50 @@ async fn apply_changes(
                     .execute(&mut *tx)
                     .await
                     .map_err(backend)?;
-                let cast =
-                    format!("ALTER TABLE {table} ALTER COLUMN {name} TYPE {to} USING {name}::{to}");
-                if sqlx::query(&cast).execute(&mut *tx).await.is_err() {
-                    sqlx::query("ROLLBACK TO SAVEPOINT triad_retype")
+                let cast = format!(
+                    "ALTER TABLE {table_sql} ALTER COLUMN {} TYPE {to} USING {}::{to}",
+                    q(name),
+                    q(name)
+                );
+                match sqlx::query(&cast).execute(&mut *tx).await {
+                    Ok(_) => {
+                        sqlx::query("RELEASE SAVEPOINT triad_retype")
+                            .execute(&mut *tx)
+                            .await
+                            .map_err(backend)?;
+                    }
+                    Err(error) if is_cast_error(&error) => {
+                        if mode != triad_runtime::TableMigrate::Destructive {
+                            sqlx::query("ROLLBACK TO SAVEPOINT triad_retype")
+                                .execute(&mut *tx)
+                                .await
+                                .map_err(backend)?;
+                            return Err(StoreError::Backend(format!(
+                                "Postgres cannot convert column {name} to {to}, and dropping it is opt-in"
+                            )));
+                        }
+                        sqlx::query("ROLLBACK TO SAVEPOINT triad_retype")
+                            .execute(&mut *tx)
+                            .await
+                            .map_err(backend)?;
+                        sqlx::query(&format!("ALTER TABLE {table_sql} DROP COLUMN {}", q(name)))
+                            .execute(&mut *tx)
+                            .await
+                            .map_err(backend)?;
+                        sqlx::query(&format!(
+                            "ALTER TABLE {table_sql} ADD COLUMN {} {to}",
+                            q(name)
+                        ))
                         .execute(&mut *tx)
                         .await
                         .map_err(backend)?;
-                    sqlx::query(&format!("ALTER TABLE {table} DROP COLUMN {name}"))
-                        .execute(&mut *tx)
-                        .await
-                        .map_err(backend)?;
-                    sqlx::query(&format!("ALTER TABLE {table} ADD COLUMN {name} {to}"))
-                        .execute(&mut *tx)
-                        .await
-                        .map_err(backend)?;
+                        sqlx::query("RELEASE SAVEPOINT triad_retype")
+                            .execute(&mut *tx)
+                            .await
+                            .map_err(backend)?;
+                    }
+                    Err(error) => return Err(backend(error)),
                 }
-                sqlx::query("RELEASE SAVEPOINT triad_retype")
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(backend)?;
             }
         }
     }
@@ -620,13 +738,15 @@ async fn upsert_table(
     let mut updates = "triad_position = EXCLUDED.triad_position".to_owned();
     for (index, column) in columns.iter().enumerate() {
         let n = index + 3;
-        names.push_str(&format!(", {}", column.name));
+        let quoted = q(&column.name);
+        names.push_str(&format!(", {quoted}"));
         values.push_str(&format!(", ${n}::{}", column.sql_type));
-        updates.push_str(&format!(", {} = EXCLUDED.{}", column.name, column.name));
+        updates.push_str(&format!(", {quoted} = EXCLUDED.{quoted}"));
     }
     let sql = format!(
-        "INSERT INTO {table} ({names}) VALUES ({values}) \
-         ON CONFLICT (triad_key) DO UPDATE SET {updates}"
+        "INSERT INTO {} ({names}) VALUES ({values}) \
+         ON CONFLICT (triad_key) DO UPDATE SET {updates}",
+        q(table)
     );
     let mut query = sqlx::query(&sql).bind(key).bind(position);
     for column in columns {
@@ -654,12 +774,14 @@ async fn read_table(
     let mut select = "triad_key".to_owned();
     for column in columns {
         ident(&column.name)?;
-        select.push_str(&format!(", {}::text AS {}", column.name, column.name));
+        let quoted = q(&column.name);
+        select.push_str(&format!(", {quoted}::text AS {quoted}"));
     }
+    let table_sql = q(table);
     let sql = if only.is_some() {
-        format!("SELECT {select} FROM {table} WHERE triad_key = $1")
+        format!("SELECT {select} FROM {table_sql} WHERE triad_key = $1")
     } else {
-        format!("SELECT {select} FROM {table} ORDER BY triad_key")
+        format!("SELECT {select} FROM {table_sql} ORDER BY triad_key")
     };
     let mut query = sqlx::query(&sql);
     if let Some(key) = only {

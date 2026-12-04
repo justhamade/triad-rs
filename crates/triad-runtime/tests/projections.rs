@@ -171,13 +171,17 @@ async fn wait_for_row(store: &Arc<MemoryStore>) -> Vec<(String, serde_json::Valu
 }
 
 #[tokio::test]
-async fn an_inline_projection_is_visible_when_the_command_returns() {
+async fn inline_is_refused_and_a_command_still_commits_once() {
     let app = App::new("bank")
         .aggregate::<bank::Account>(triad_core::Persistence::EventSourced)
         .projection::<bank::AccountBalance>(Lifecycle::Inline);
+    let message = app.registration_errors().join(" ");
+    assert!(
+        message.contains("not supported yet"),
+        "inline must be rejected at registration, got {message}"
+    );
     let runtime = Runtime::new(&app, MemoryStore::new());
     let id = "acc-1".to_owned();
-    let ctx = triad_core::Ctx::new(1);
     runtime
         .execute::<bank::Account>(
             &id,
@@ -185,7 +189,7 @@ async fn an_inline_projection_is_visible_when_the_command_returns() {
                 owner: "ada".into(),
                 overdraft_limit_cents: 0,
             },
-            &ctx,
+            &triad_core::Ctx::new(1),
         )
         .await
         .unwrap();
@@ -194,11 +198,110 @@ async fn an_inline_projection_is_visible_when_the_command_returns() {
         .projection_rows("AccountBalance", 1, None)
         .await
         .unwrap();
-    assert_eq!(rows[0].0, "acc-1");
-    assert_eq!(rows[0].1["owner"], "ada");
-    let balance = runtime
-        .query("Balance", &json!({ "id": "acc-1" }))
+    assert!(
+        rows.is_empty(),
+        "a refused inline projection must not fold after the command commits"
+    );
+}
+
+#[tokio::test]
+async fn dropping_the_last_failed_event_keeps_the_existing_row() {
+    let store = Arc::new(MemoryStore::new());
+    store
+        .append_events("Item", "kept", 0, &[added("kept")])
         .await
         .unwrap();
-    assert_eq!(balance["owner"], "ada");
+    store
+        .append_events(
+            "Item",
+            "kept",
+            1,
+            &[triad_runtime::NewEvent {
+                event_type: "Boom".into(),
+                payload: json!({ "Boom": {} }),
+            }],
+        )
+        .await
+        .unwrap();
+    let runner = ProjectionRunner::new(&app(), Arc::clone(&store));
+    runner.catch_up().await.unwrap();
+    let aside = runner.list_set_aside("Count").await.unwrap();
+    let boom = aside
+        .iter()
+        .find(|event| event.event_type == "Boom")
+        .unwrap();
+    runner.drop_set_aside("Count", boom.position).await.unwrap();
+    let rows = runner.rows("Count").await.unwrap();
+    let kept = rows.iter().find(|(key, _)| key == "kept").unwrap();
+    assert_eq!(
+        kept.1["n"], 1,
+        "dropping the last event must not delete the row"
+    );
+}
+
+fn count_query() -> triad_core::QueryDecl {
+    triad_core::QueryDecl::new("CountOf")
+        .param("id")
+        .by_key("id")
+        .select::<Count, serde_json::Value, _>(|rows, params| {
+            let id = params
+                .get("id")
+                .and_then(|value| value.as_str())
+                .unwrap_or("");
+            let seen = rows.len();
+            rows.get(id)
+                .map(|row| json!({ "n": row.n, "seen": seen }))
+                .ok_or(triad_core::QueryError::NotFound)
+        })
+}
+
+#[tokio::test]
+async fn a_keyed_query_does_not_load_every_row() {
+    let app = App::new("counts")
+        .projection::<Count>(Lifecycle::Background)
+        .query(count_query());
+    let store = Arc::new(MemoryStore::new());
+    store
+        .append_events("Item", "a", 0, &[added("a")])
+        .await
+        .unwrap();
+    store
+        .append_events("Item", "b", 0, &[added("b")])
+        .await
+        .unwrap();
+    let runner = ProjectionRunner::new(&app, store);
+    runner.catch_up().await.unwrap();
+    let row = runner
+        .query("CountOf", &json!({ "id": "a" }))
+        .await
+        .unwrap();
+    assert_eq!(row["n"], 1);
+    assert_eq!(row["seen"], 1, "the select was handed every row");
+}
+
+#[tokio::test]
+async fn an_on_request_fold_failure_is_returned() {
+    let app = App::new("counts")
+        .projection::<Count>(Lifecycle::OnRequest)
+        .query(count_query());
+    let store = Arc::new(MemoryStore::new());
+    store
+        .append_events(
+            "Item",
+            "a",
+            0,
+            &[triad_runtime::NewEvent {
+                event_type: "Boom".into(),
+                payload: json!({ "Boom": {} }),
+            }],
+        )
+        .await
+        .unwrap();
+    let runner = ProjectionRunner::new(&app, store);
+    let error = runner
+        .query("CountOf", &json!({ "id": "a" }))
+        .await
+        .unwrap_err();
+    let text = error.to_string();
+    assert!(text.contains("boom"), "{text}");
 }

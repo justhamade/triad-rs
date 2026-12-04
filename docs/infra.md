@@ -28,15 +28,21 @@ This page explains how a triad-rs service runs in each environment. One binary, 
 
 ## The projection runner
 
-`bank-server` starts one `ProjectionRunner` in the process. It holds a Postgres session advisory
-lock per background projection, on a connection taken out of the pool, and releases it on
-shutdown. Another task takes the lock when this process dies. Size the pool for the commands
-plus one connection per background projection (`PoolConfig::max_connections`, default 5).
+`bank-server` starts one `ProjectionRunner` in the process. Each pass takes a Postgres session
+advisory lock for that projection, on a connection checked out of the pool, and releases the
+lock and the connection when the pass finishes. It does not hold the connection for the life
+of the process. Another server takes the lock when this process dies. A pass needs one free
+pool connection while it runs (`PoolConfig::max_connections`, default 5, is enough for a
+single runner plus commands). PgBouncer in transaction mode drops session advisory locks at
+the end of each transaction, so the runner needs a direct connection or PgBouncer in session
+mode. `migrate()` has the same constraint.
 
-`TRIAD_PROJECTION_AUTO_MIGRATE=0` refuses to alter a projection table whose row type changed.
-Bump the projection `VERSION` instead, and drop the old table after `stale_versions` shows it
-is no longer the one reads use. Leave the variable unset in development so a changed row is
-altered and replayed.
+`TRIAD_PROJECTION_AUTO_MIGRATE` is off when unset. Set it to `1` to add columns and apply casts
+Postgres accepts. Dropping a column is a separate opt-in,
+`ProjectionRunner::allow_drop_columns(true)`, and a table triad did not create is never
+altered. Prefer bumping `VERSION`. Drop the old table after `stale_versions` shows it is no
+longer the one reads use. A query whose projection is still rebuilding returns
+`503 triad.projection_rebuilding`.
 
 ## PostgreSQL
 

@@ -112,6 +112,7 @@ pub fn balance_query() -> QueryDecl {
         .doc("The projected balance of one account.")
         .reads::<AccountBalance>()
         .param("id")
+        .by_key("id")
         .route("/accounts/{id}/balance")
         .select(
             |rows: &BTreeMap<String, AccountBalance>,

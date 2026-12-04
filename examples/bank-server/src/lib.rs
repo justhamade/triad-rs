@@ -222,17 +222,11 @@ impl Store for AnyStore {
         &self,
         table: &str,
         columns: &[triad_core::ColumnDef],
-        auto_migrate: bool,
+        mode: triad_runtime::TableMigrate,
     ) -> Result<triad_runtime::PrepareOutcome, StoreError> {
         match self {
-            Self::Memory(s) => {
-                s.projection_prepare_table(table, columns, auto_migrate)
-                    .await
-            }
-            Self::Postgres(s) => {
-                s.projection_prepare_table(table, columns, auto_migrate)
-                    .await
-            }
+            Self::Memory(s) => s.projection_prepare_table(table, columns, mode).await,
+            Self::Postgres(s) => s.projection_prepare_table(table, columns, mode).await,
         }
     }
     async fn projection_reset(
@@ -400,7 +394,9 @@ async fn export(
 pub fn router(state: AppState) -> Router {
     // `/accounts/{id}/commands`, `/accounts/{id}`, `/model` and `/openapi.json`. The dev
     // dashboard is only mounted when `TRIAD_DEV_DASHBOARD=1`, which no deployment sets.
-    let api = Api::new(state.runtime.clone()).aggregate::<Account>();
+    let api = Api::new(state.runtime.clone())
+        .aggregate::<Account>()
+        .query("Balance");
     let api = if std::env::var("TRIAD_DEV_DASHBOARD").is_ok_and(|v| v == "1") {
         api.dev_dashboard()
     } else {

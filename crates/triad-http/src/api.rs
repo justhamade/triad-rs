@@ -6,7 +6,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::Router;
 use axum::extract::{Path, Query, RawPathParams, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{Html, IntoResponse};
 use axum::routing::get;
 use serde::Deserialize;
@@ -45,6 +45,7 @@ pub struct Api<S> {
     version: Option<String>,
     servers: Vec<String>,
     dashboard: bool,
+    queries: Vec<MountedQuery>,
 }
 
 impl<S: Store + 'static> Api<S> {
@@ -58,7 +59,27 @@ impl<S: Store + 'static> Api<S> {
             version: None,
             servers: Vec::new(),
             dashboard: false,
+            queries: Vec::new(),
         }
+    }
+
+    /// Mounts a declared query. Nothing is mounted until this is called, even when the catalog
+    /// lists the query. The default authorize accepts the request; use
+    /// [`QueryRoute::authorize`](QueryRoute::authorize) for a real check.
+    #[must_use]
+    pub fn query(self, name: impl Into<String>) -> Self {
+        self.query_route(QueryRoute::new(name))
+    }
+
+    /// Mounts a query with its own authorize and parameter scope.
+    #[must_use]
+    pub fn query_route(mut self, route: QueryRoute<S>) -> Self {
+        self.queries.push(MountedQuery {
+            name: route.name,
+            authorize: route.authorize,
+            scope: route.scope,
+        });
+        self
     }
 
     /// Mounts `A` at its default base path, with unauthenticated headers and `FromStr` ids.
@@ -134,8 +155,13 @@ impl<S: Store + 'static> Api<S> {
             base_paths: self.mounted.clone(),
             servers: self.servers,
         };
+        let query_names: Vec<String> = self
+            .queries
+            .iter()
+            .map(|query| query.name.clone())
+            .collect();
         let document = Arc::new(openapi::document(
-            &mounted_only(catalog, &self.mounted),
+            &mounted_only(catalog, &self.mounted, &query_names),
             &options,
         ));
         let mut router = self.router.merge(model_routes()).route(
@@ -145,7 +171,7 @@ impl<S: Store + 'static> Api<S> {
                 async move { Json(document.as_ref().clone()) }
             }),
         );
-        router = router.merge(query_routes::<S>(self.runtime.catalog()));
+        router = router.merge(query_routes::<S>(self.runtime.catalog(), self.queries));
         if self.dashboard {
             tracing::warn!(
                 "triad dev dashboard is mounted at /_triad; it is unauthenticated, do not deploy it"
@@ -156,21 +182,92 @@ impl<S: Store + 'static> Api<S> {
     }
 }
 
-fn query_routes<S: Store + 'static>(catalog: &Catalog) -> Router<Shared<S>> {
+/// One mounted query. The declaration stays in the catalog whether or not this is built.
+pub struct QueryRoute<S> {
+    name: String,
+    authorize: QueryAuthorize,
+    scope: QueryScope,
+    _store: std::marker::PhantomData<S>,
+}
+
+type QueryAuthorize = Arc<dyn Fn(&HeaderMap) -> Result<(), Problem> + Send + Sync>;
+type QueryScope =
+    Arc<dyn Fn(&HeaderMap, &mut Map<String, Value>) -> Result<(), Problem> + Send + Sync>;
+
+struct MountedQuery {
+    name: String,
+    authorize: QueryAuthorize,
+    scope: QueryScope,
+}
+
+impl<S> QueryRoute<S> {
+    /// Mounts the query named `name` from the catalog. The request is accepted as-is.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            authorize: Arc::new(|_| Ok(())),
+            scope: Arc::new(|_, _| Ok(())),
+            _store: std::marker::PhantomData,
+        }
+    }
+
+    /// Rejects the request before the query runs. Use this for authentication.
+    #[must_use]
+    pub fn authorize<F>(mut self, authorize: F) -> Self
+    where
+        F: Fn(&HeaderMap) -> Result<(), Problem> + Send + Sync + 'static,
+    {
+        self.authorize = Arc::new(authorize);
+        self
+    }
+
+    /// Rewrites query parameters after authorize. A tenant-scoped id is built here, the way
+    /// [`AggregateRoute::map_id`](crate::AggregateRoute::map_id) scopes a command id.
+    #[must_use]
+    pub fn scope<F>(mut self, scope: F) -> Self
+    where
+        F: Fn(&HeaderMap, &mut Map<String, Value>) -> Result<(), Problem> + Send + Sync + 'static,
+    {
+        self.scope = Arc::new(scope);
+        self
+    }
+}
+
+fn query_routes<S: Store + 'static>(
+    catalog: &Catalog,
+    mounted: Vec<MountedQuery>,
+) -> Router<Shared<S>> {
     let mut router = Router::new();
-    for query in &catalog.queries {
+    for query in mounted {
+        let Some(model) = catalog
+            .queries
+            .iter()
+            .find(|model| model.name == query.name)
+        else {
+            tracing::warn!(query = %query.name, "query is not in the catalog; it was not mounted");
+            continue;
+        };
+        let path = model.route.clone();
         let name = query.name.clone();
-        router = router.route(
-            &query.route,
-            get(
-                move |State(rt): State<Shared<S>>,
-                      path: RawPathParams,
-                      Query(fields): Query<HashMap<String, String>>| {
-                    let name = name.clone();
-                    async move { run_query(rt, &name, path, fields).await }
-                },
-            ),
-        );
+        let authorize = Arc::clone(&query.authorize);
+        let scope = Arc::clone(&query.scope);
+        router =
+            router.route(
+                &path,
+                get(
+                    move |State(rt): State<Shared<S>>,
+                          headers: HeaderMap,
+                          path: RawPathParams,
+                          Query(fields): Query<HashMap<String, String>>| {
+                        let name = name.clone();
+                        let authorize = Arc::clone(&authorize);
+                        let scope = Arc::clone(&scope);
+                        async move {
+                            run_query(rt, &name, &headers, path, fields, &authorize, &scope).await
+                        }
+                    },
+                ),
+            );
     }
     router
 }
@@ -178,9 +275,13 @@ fn query_routes<S: Store + 'static>(catalog: &Catalog) -> Router<Shared<S>> {
 async fn run_query<S: Store>(
     rt: Shared<S>,
     name: &str,
+    headers: &HeaderMap,
     path: RawPathParams,
     fields: HashMap<String, String>,
+    authorize: &QueryAuthorize,
+    scope: &QueryScope,
 ) -> Result<Json<Value>, Problem> {
+    authorize(headers)?;
     let mut params = Map::new();
     for (key, value) in &path {
         params.insert((*key).to_owned(), Value::String((*value).to_owned()));
@@ -188,6 +289,7 @@ async fn run_query<S: Store>(
     for (key, value) in fields {
         params.entry(key).or_insert(Value::String(value));
     }
+    scope(headers, &mut params)?;
     match rt.query(name, &Value::Object(params)).await {
         Ok(body) => Ok(Json(body)),
         Err(QueryExecError::NotFound) => Err(problem(
@@ -200,6 +302,16 @@ async fn run_query<S: Store>(
             "triad.not_found",
             format!("no query named `{missing}`"),
         )),
+        Err(QueryExecError::Rebuilding {
+            projection,
+            active_version,
+        }) => Err(problem(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "triad.projection_rebuilding",
+            format!(
+                "projection `{projection}` is rebuilding; reads still use version {active_version}"
+            ),
+        )),
         Err(QueryExecError::Message(message)) => {
             Err(problem(StatusCode::BAD_REQUEST, "triad.query", message))
         }
@@ -211,11 +323,14 @@ async fn run_query<S: Store>(
     }
 }
 
-fn mounted_only(catalog: &Catalog, mounted: &[(String, String)]) -> Catalog {
+fn mounted_only(catalog: &Catalog, mounted: &[(String, String)], queries: &[String]) -> Catalog {
     let mut catalog = catalog.without_locations();
     catalog
         .aggregates
         .retain(|model| mounted.iter().any(|(name, _)| *name == model.name));
+    catalog
+        .queries
+        .retain(|query| queries.iter().any(|name| name == &query.name));
     catalog
 }
 

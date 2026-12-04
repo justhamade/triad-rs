@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::future::Future;
 use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use triad_core::projection::{
     change_sql, diff_columns, looks_like_rename, schema_columns, versioned_table,
 };
@@ -150,6 +150,20 @@ pub struct ProjectionCommit {
     pub clear_aside: Vec<u64>,
 }
 
+/// How far `projection_prepare_table` may change a table the runner created.
+///
+/// Creating a missing table is always allowed. A table triad did not create is never altered.
+/// Names starting with `triad_` are refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TableMigrate {
+    /// Leave an existing table as it is.
+    Off,
+    /// Add columns and apply casts Postgres accepts. Do not drop columns.
+    Extend,
+    /// Also drop columns, and recreate a column when Postgres cannot cast it.
+    Destructive,
+}
+
 /// What preparing a SQL table did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PrepareOutcome {
@@ -200,12 +214,60 @@ pub enum QueryExecError {
     /// The query returned not found.
     #[error("not found")]
     NotFound,
-    /// The query rejected the call.
+    /// The query rejected the call, or a fold failed.
     #[error("{0}")]
     Message(String),
+    /// Reads still use an older row shape. The new code does not decode it.
+    #[error("projection `{projection}` is rebuilding; reads still use version {active_version}")]
+    Rebuilding {
+        /// Projection name.
+        projection: String,
+        /// Version currently serving reads.
+        active_version: u32,
+    },
     /// The store failed, or way 1 refused to start.
     #[error("{0}")]
     Projection(#[from] ProjectionError),
+}
+
+/// Releases a projection lock when dropped, including when the driving future is cancelled.
+struct Hold<S: Store + Clone + Send + Sync + 'static> {
+    store: S,
+    name: String,
+    version: u32,
+    holder: String,
+    released: bool,
+}
+
+impl<S: Store + Clone + Send + Sync + 'static> Hold<S> {
+    async fn release(mut self) {
+        if self.released {
+            return;
+        }
+        let _ = self
+            .store
+            .projection_unlock(&self.name, self.version, &self.holder)
+            .await;
+        self.released = true;
+    }
+}
+
+impl<S: Store + Clone + Send + Sync + 'static> Drop for Hold<S> {
+    fn drop(&mut self) {
+        if self.released {
+            return;
+        }
+        self.released = true;
+        let store = self.store.clone();
+        let name = self.name.clone();
+        let version = self.version;
+        let holder = self.holder.clone();
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                let _ = store.projection_unlock(&name, version, &holder).await;
+            });
+        }
+    }
 }
 
 /// One projection version, as the dev dashboard shows it.
@@ -231,6 +293,7 @@ pub struct ProjectionView {
     pub storage: String,
 }
 
+#[derive(Clone)]
 struct Plan {
     version: u32,
     building: bool,
@@ -245,13 +308,15 @@ pub struct ProjectionRunner<S> {
     queries: Vec<QueryDecl>,
     declarations: HashMap<String, Declaration>,
     auto_migrate: bool,
+    allow_drop: bool,
     holder: String,
     batch: u32,
     poll: Duration,
+    prepared: std::sync::Mutex<HashMap<String, Plan>>,
 }
 
-impl<S: Store> ProjectionRunner<S> {
-    /// A runner for `app`. Way 1 (change a table in place, then replay) is on.
+impl<S: Store + Clone + Send + Sync + 'static> ProjectionRunner<S> {
+    /// A runner for `app`. In-place table changes are off until [`auto_migrate`](Self::auto_migrate).
     pub fn new(app: &triad_core::App, store: S) -> Self {
         Self {
             store,
@@ -262,26 +327,41 @@ impl<S: Store> ProjectionRunner<S> {
                 .into_iter()
                 .map(|(name, declaration)| (name.to_owned(), declaration))
                 .collect(),
-            auto_migrate: true,
+            auto_migrate: false,
+            allow_drop: false,
             holder: default_holder(),
             batch: 200,
             poll: Duration::from_secs(2),
+            prepared: std::sync::Mutex::new(HashMap::new()),
         }
     }
 
-    /// Turns way 1 off when `enabled` is false.
+    /// Turns in-place table changes on or off. The default is off: a changed row type does not
+    /// start until you bump `VERSION` or call this with `true`. `true` adds columns and applies
+    /// casts Postgres accepts. Dropping a column also needs [`allow_drop_columns`](Self::allow_drop_columns).
     #[must_use]
     pub fn auto_migrate(mut self, enabled: bool) -> Self {
         self.auto_migrate = enabled;
         self
     }
 
-    /// Reads `TRIAD_PROJECTION_AUTO_MIGRATE`. Unset means on. `0`, `false`, `off`, and `no` mean off.
+    /// Allows way 1 to drop a column, including a retype Postgres cannot cast.
+    ///
+    /// Has no effect unless [`auto_migrate`](Self::auto_migrate) is also on. The default is off,
+    /// so a projection cannot drop columns of a table by surprise.
+    #[must_use]
+    pub fn allow_drop_columns(mut self, enabled: bool) -> Self {
+        self.allow_drop = enabled;
+        self
+    }
+
+    /// Reads `TRIAD_PROJECTION_AUTO_MIGRATE`. Unset means off. `1`, `true`, `on`, and `yes` turn
+    /// safe column adds on. They do not turn column drops on; that is [`allow_drop_columns`](Self::allow_drop_columns).
     #[must_use]
     pub fn auto_migrate_from_env(self) -> Self {
         let enabled = match std::env::var("TRIAD_PROJECTION_AUTO_MIGRATE") {
-            Ok(value) => !matches!(value.as_str(), "0" | "false" | "off" | "no"),
-            Err(_) => true,
+            Ok(value) => matches!(value.as_str(), "1" | "true" | "on" | "yes"),
+            Err(_) => false,
         };
         self.auto_migrate(enabled)
     }
@@ -401,7 +481,18 @@ impl<S: Store> ProjectionRunner<S> {
     /// Store failures, or the projection is not registered.
     pub async fn rows(&self, name: &str) -> Result<Vec<(String, Value)>, ProjectionError> {
         let projection = self.find(name)?;
-        rows_of(&self.store, projection, &self.declarations).await
+        rows_of(
+            &self.store,
+            projection,
+            &self.declarations,
+            None,
+            &Map::new(),
+        )
+        .await
+        .map_err(|error| match error {
+            QueryExecError::Projection(error) => error,
+            other => ProjectionError::Message(other.to_string()),
+        })
     }
 
     /// Failed and queued events for the version this code writes.
@@ -508,25 +599,66 @@ impl<S: Store> ProjectionRunner<S> {
         projection: &ErasedProjection,
         one_batch: bool,
     ) -> Result<StepReport, ProjectionError> {
-        let plan = self.prepare(projection).await?;
-        let lock = projection.lifecycle == Lifecycle::Background;
-        if lock {
-            let held = self
-                .store
-                .projection_try_lock(projection.name, plan.version, &self.holder)
-                .await?;
-            if !held {
-                return self.report(projection, &plan, 0, false).await;
+        let guard = if projection.lifecycle == Lifecycle::Background {
+            match self.hold(projection).await? {
+                Some(guard) => guard,
+                None => return self.not_leader(projection).await,
             }
-        }
-        let result = self.batches(projection, &plan, one_batch).await;
-        if lock {
-            let _ = self
-                .store
-                .projection_unlock(projection.name, plan.version, &self.holder)
-                .await;
-        }
+        } else {
+            // On-request projections are not driven. Inline is rejected at registration.
+            return self.not_leader(projection).await;
+        };
+        let result = self.work(projection, one_batch).await;
+        guard.release().await;
         result
+    }
+
+    async fn hold(
+        &self,
+        projection: &ErasedProjection,
+    ) -> Result<Option<Hold<S>>, ProjectionError> {
+        let held = self
+            .store
+            .projection_try_lock(projection.name, projection.version, &self.holder)
+            .await?;
+        if !held {
+            return Ok(None);
+        }
+        Ok(Some(Hold {
+            store: self.store.clone(),
+            name: projection.name.to_owned(),
+            version: projection.version,
+            holder: self.holder.clone(),
+            released: false,
+        }))
+    }
+
+    async fn not_leader(
+        &self,
+        projection: &ErasedProjection,
+    ) -> Result<StepReport, ProjectionError> {
+        let metas = self.store.projection_metas(projection.name).await?;
+        let meta = metas.iter().find(|meta| meta.version == projection.version);
+        let head = self.store.log_head().await.unwrap_or(0);
+        let position = meta.map(|meta| meta.position).unwrap_or(0);
+        Ok(StepReport {
+            name: projection.name.to_owned(),
+            version: projection.version,
+            position,
+            applied: 0,
+            leader: false,
+            active: meta.is_some_and(|meta| meta.active),
+            lag: head.saturating_sub(position),
+        })
+    }
+
+    async fn work(
+        &self,
+        projection: &ErasedProjection,
+        one_batch: bool,
+    ) -> Result<StepReport, ProjectionError> {
+        let plan = self.prepare(projection).await?;
+        self.batches(projection, &plan, one_batch).await
     }
 
     async fn report(
@@ -557,6 +689,19 @@ impl<S: Store> ProjectionRunner<S> {
                 "this store cannot persist projections".into(),
             )));
         }
+        let cache_key = format!(
+            "{}:{}:{}",
+            projection.name, projection.version, projection.schema_hash
+        );
+        if let Some(plan) = self
+            .prepared
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .get(&cache_key)
+            .cloned()
+        {
+            return Ok(plan);
+        }
         let columns = if projection.storage.table_name().is_some() {
             schema_columns(&projection.row_schema).map_err(ProjectionError::Message)?
         } else {
@@ -578,10 +723,15 @@ impl<S: Store> ProjectionRunner<S> {
             .table_name()
             .map(|base| versioned_table(base, code));
         let mut migrated = false;
+        let mode = match (self.auto_migrate, self.allow_drop) {
+            (false, _) => TableMigrate::Off,
+            (true, false) => TableMigrate::Extend,
+            (true, true) => TableMigrate::Destructive,
+        };
         if let Some(table) = &table {
             match self
                 .store
-                .projection_prepare_table(table, &columns, self.auto_migrate)
+                .projection_prepare_table(table, &columns, mode)
                 .await?
             {
                 PrepareOutcome::Blocked { sql } => {
@@ -615,6 +765,7 @@ impl<S: Store> ProjectionRunner<S> {
         }
         let building = active.as_ref().is_some_and(|meta| meta.version < code);
         if !metas.iter().any(|meta| meta.version == code) {
+            // Insert only. A second replica that loses the race must not rewind `position`.
             self.store
                 .projection_upsert_meta(&ProjectionMeta {
                     name: projection.name.to_owned(),
@@ -627,12 +778,17 @@ impl<S: Store> ProjectionRunner<S> {
                 })
                 .await?;
         }
-        Ok(Plan {
+        let plan = Plan {
             version: code,
             building,
             table,
             columns,
-        })
+        };
+        self.prepared
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .insert(cache_key, plan.clone());
+        Ok(plan)
     }
 
     async fn batches(
@@ -713,6 +869,7 @@ impl<S: Store> ProjectionRunner<S> {
         aside.sort_by_key(|event| event.position);
         let mut clear = Vec::new();
         let mut replacement = Vec::new();
+        let mut changed = false;
         let mut row: Option<Value> = None;
         let mut row_key: Option<String> = None;
         let mut started = false;
@@ -754,6 +911,7 @@ impl<S: Store> ProjectionRunner<S> {
             match projection.apply(row.clone(), &recorded) {
                 Ok(next) => {
                     row = next;
+                    changed = true;
                     clear.push(event.position);
                 }
                 Err(message) => {
@@ -791,7 +949,12 @@ impl<S: Store> ProjectionRunner<S> {
             storage: projection.storage.label(),
             schema_hash: projection.schema_hash.clone(),
             make_active: false,
-            rows: vec![(key, row)],
+            // A drop that replays nothing must not delete the row that was already stored.
+            rows: if changed {
+                vec![(key, row)]
+            } else {
+                Vec::new()
+            },
             table: plan.table.clone(),
             columns: plan.columns.clone(),
             aside: replacement,
@@ -976,7 +1139,30 @@ pub async fn execute_query<S: Store>(
             )));
         }
     }
-    let rows = rows_of(store, projection, declarations).await?;
+    // The active rows are still the previous version's JSON. Decoding them as this code's row
+    // type is what turns a renamed field into HTTP 400, so the query waits until cutover.
+    if projection.lifecycle != Lifecycle::OnRequest {
+        let metas = store
+            .projection_metas(projection.name)
+            .await
+            .map_err(ProjectionError::from)?;
+        if let Some(active) = metas.iter().find(|meta| meta.active) {
+            if active.schema_hash != projection.schema_hash {
+                return Err(QueryExecError::Rebuilding {
+                    projection: projection.name.to_owned(),
+                    active_version: active.version,
+                });
+            }
+        }
+    }
+    let rows = rows_of(
+        store,
+        projection,
+        declarations,
+        query.by_key_name(),
+        &object,
+    )
+    .await?;
     let map: BTreeMap<String, Value> = rows.into_iter().collect();
     match query.select_rows(&map, &object) {
         Ok(value) => Ok(value),
@@ -989,13 +1175,18 @@ async fn rows_of<S: Store>(
     store: &S,
     projection: &ErasedProjection,
     declarations: &HashMap<String, Declaration>,
-) -> Result<Vec<(String, Value)>, ProjectionError> {
+    key_param: Option<&str>,
+    params: &Map<String, Value>,
+) -> Result<Vec<(String, Value)>, QueryExecError> {
     if projection.lifecycle == Lifecycle::OnRequest {
-        let events = read_log(store).await?;
+        let events = read_log(store).await.map_err(ProjectionError::from)?;
         let recorded = record_log(&events, declarations);
-        return Ok(fold_values(projection, &recorded));
+        return fold_values(projection, &recorded).map_err(QueryExecError::Message);
     }
-    let metas = store.projection_metas(projection.name).await?;
+    let metas = store
+        .projection_metas(projection.name)
+        .await
+        .map_err(ProjectionError::from)?;
     let Some(active) = metas.iter().find(|meta| meta.active) else {
         return Ok(Vec::new());
     };
@@ -1003,23 +1194,43 @@ async fn rows_of<S: Store>(
         .storage
         .table_name()
         .map(|base| versioned_table(base, active.version));
+    if let Some(param) = key_param {
+        let Some(key) = params.get(param).and_then(Value::as_str) else {
+            return Err(QueryExecError::Message(format!(
+                "missing key parameter `{param}`"
+            )));
+        };
+        let row = store
+            .projection_row(projection.name, active.version, key, table.as_deref())
+            .await
+            .map_err(ProjectionError::from)?;
+        return Ok(row.into_iter().map(|doc| (key.to_owned(), doc)).collect());
+    }
     Ok(store
         .projection_rows(projection.name, active.version, table.as_deref())
-        .await?)
+        .await
+        .map_err(ProjectionError::from)?)
 }
 
 async fn read_log<S: Store>(store: &S) -> Result<Vec<LogRecord>, StoreError> {
     let mut after = 0u64;
     let mut all = Vec::new();
-    loop {
+    // A hard cap so an on-request query cannot load an unbounded log.
+    for _ in 0..20 {
         let page = store.read_all(after, 500).await?;
         if page.is_empty() {
-            break;
+            return Ok(all);
         }
+        let full = page.len() == 500;
         after = page.last().map(|record| record.position).unwrap_or(after);
         all.extend(page);
+        if !full {
+            return Ok(all);
+        }
     }
-    Ok(all)
+    Err(StoreError::Backend(
+        "on-request query stopped after 10000 events; store the projection instead".into(),
+    ))
 }
 
 fn record_log(
@@ -1028,11 +1239,25 @@ fn record_log(
 ) -> Vec<RecordedEvent> {
     records
         .iter()
-        .map(|record| record_of(record, declarations).unwrap_or_else(|_| raw_record(record)))
+        .map(|record| match record_of(record, declarations) {
+            Ok(recorded) => recorded,
+            Err(error) => {
+                tracing::warn!(
+                    aggregate = %record.aggregate,
+                    event = %record.event_type,
+                    %error,
+                    "projection saw an event it could not upcast; folding the stored payload"
+                );
+                raw_record(record)
+            }
+        })
         .collect()
 }
 
-fn fold_values(projection: &ErasedProjection, events: &[RecordedEvent]) -> Vec<(String, Value)> {
+fn fold_values(
+    projection: &ErasedProjection,
+    events: &[RecordedEvent],
+) -> Result<Vec<(String, Value)>, String> {
     let mut rows: BTreeMap<String, Value> = BTreeMap::new();
     for event in events {
         let qualified = format!("{}.{}", event.aggregate, event.event_type);
@@ -1043,11 +1268,20 @@ fn fold_values(projection: &ErasedProjection, events: &[RecordedEvent]) -> Vec<(
             continue;
         };
         let current = rows.remove(&key);
-        if let Ok(Some(next)) = projection.apply(current, event) {
-            rows.insert(key, next);
+        match projection.apply(current, event) {
+            Ok(Some(next)) => {
+                rows.insert(key, next);
+            }
+            Ok(None) => {}
+            Err(error) => {
+                return Err(format!(
+                    "projection `{}` failed on {} event {} at position {}: {error}",
+                    projection.name, event.aggregate, event.event_type, event.position
+                ));
+            }
         }
     }
-    rows.into_iter().collect()
+    Ok(rows.into_iter().collect())
 }
 
 fn record_of(
@@ -1155,184 +1389,6 @@ pub fn migration_sql(table: &str, have: &[ColumnDef], want: &[ColumnDef]) -> Vec
 }
 
 /// A borrowed store, so the runtime can fold inline projections without taking the store.
-struct RefStore<'a, S>(&'a S);
-
-impl<S: Store> Store for RefStore<'_, S> {
-    async fn load_events(
-        &self,
-        aggregate: &str,
-        id: &str,
-    ) -> Result<Vec<crate::StoredEvent>, StoreError> {
-        self.0.load_events(aggregate, id).await
-    }
-    async fn append_events(
-        &self,
-        aggregate: &str,
-        id: &str,
-        expected_version: u64,
-        events: &[crate::NewEvent],
-    ) -> Result<u64, StoreError> {
-        self.0
-            .append_events(aggregate, id, expected_version, events)
-            .await
-    }
-    async fn load_state(
-        &self,
-        aggregate: &str,
-        id: &str,
-    ) -> Result<Option<(u64, Value)>, StoreError> {
-        self.0.load_state(aggregate, id).await
-    }
-    async fn save_state(
-        &self,
-        aggregate: &str,
-        id: &str,
-        expected_version: u64,
-        state: &Value,
-        events: &[crate::NewEvent],
-    ) -> Result<u64, StoreError> {
-        self.0
-            .save_state(aggregate, id, expected_version, state, events)
-            .await
-    }
-    async fn pending_outbox(&self, limit: u32) -> Result<Vec<crate::OutboxMessage>, StoreError> {
-        self.0.pending_outbox(limit).await
-    }
-    async fn mark_published(&self, ids: &[i64]) -> Result<(), StoreError> {
-        self.0.mark_published(ids).await
-    }
-    fn changes(&self) -> Option<tokio::sync::watch::Receiver<u64>> {
-        self.0.changes()
-    }
-    fn projections_enabled(&self) -> bool {
-        self.0.projections_enabled()
-    }
-    async fn read_all(&self, after: u64, limit: u32) -> Result<Vec<LogRecord>, StoreError> {
-        self.0.read_all(after, limit).await
-    }
-    async fn log_head(&self) -> Result<u64, StoreError> {
-        self.0.log_head().await
-    }
-    async fn projection_try_lock(
-        &self,
-        name: &str,
-        version: u32,
-        holder: &str,
-    ) -> Result<bool, StoreError> {
-        self.0.projection_try_lock(name, version, holder).await
-    }
-    async fn projection_unlock(
-        &self,
-        name: &str,
-        version: u32,
-        holder: &str,
-    ) -> Result<(), StoreError> {
-        self.0.projection_unlock(name, version, holder).await
-    }
-    async fn projection_metas(&self, name: &str) -> Result<Vec<ProjectionMeta>, StoreError> {
-        self.0.projection_metas(name).await
-    }
-    async fn projection_statuses(&self) -> Result<Vec<ProjectionMeta>, StoreError> {
-        self.0.projection_statuses().await
-    }
-    async fn projection_upsert_meta(&self, meta: &ProjectionMeta) -> Result<(), StoreError> {
-        self.0.projection_upsert_meta(meta).await
-    }
-    async fn projection_commit(&self, commit: &ProjectionCommit) -> Result<bool, StoreError> {
-        self.0.projection_commit(commit).await
-    }
-    async fn projection_row(
-        &self,
-        name: &str,
-        version: u32,
-        key: &str,
-        table: Option<&str>,
-    ) -> Result<Option<Value>, StoreError> {
-        self.0.projection_row(name, version, key, table).await
-    }
-    async fn projection_rows(
-        &self,
-        name: &str,
-        version: u32,
-        table: Option<&str>,
-    ) -> Result<Vec<(String, Value)>, StoreError> {
-        self.0.projection_rows(name, version, table).await
-    }
-    async fn projection_aside(
-        &self,
-        name: &str,
-        version: u32,
-    ) -> Result<Vec<AsideEvent>, StoreError> {
-        self.0.projection_aside(name, version).await
-    }
-    async fn projection_prepare_table(
-        &self,
-        table: &str,
-        columns: &[ColumnDef],
-        auto_migrate: bool,
-    ) -> Result<PrepareOutcome, StoreError> {
-        self.0
-            .projection_prepare_table(table, columns, auto_migrate)
-            .await
-    }
-    async fn projection_reset(
-        &self,
-        name: &str,
-        version: u32,
-        table: Option<&str>,
-        schema_hash: &str,
-    ) -> Result<(), StoreError> {
-        self.0
-            .projection_reset(name, version, table, schema_hash)
-            .await
-    }
-}
-
-/// Folds every inline projection up to the log head.
-///
-/// The runtime calls this before a command returns, and at the start of the next command, so a
-/// crash after the events commit still repairs the row on the following call. The row write and
-/// the checkpoint are one transaction. The event insert stays in the command's own transaction:
-/// that transaction is sealed inside the store's append, which this crate does not reopen.
-///
-/// # Errors
-/// Store failures, or way 1 refused to change a table.
-pub async fn sync_inline<S: Store>(
-    store: &S,
-    projections: &[ErasedProjection],
-    declarations: &HashMap<String, Declaration>,
-) -> Result<(), ProjectionError> {
-    if !projections
-        .iter()
-        .any(|projection| projection.lifecycle == Lifecycle::Inline)
-    {
-        return Ok(());
-    }
-    let runner = ProjectionRunner {
-        store: RefStore(store),
-        projections: projections.to_vec(),
-        queries: Vec::new(),
-        declarations: declarations.clone(),
-        auto_migrate: auto_migrate_env(),
-        holder: default_holder(),
-        batch: 200,
-        poll: Duration::from_secs(2),
-    };
-    for projection in projections {
-        if projection.lifecycle == Lifecycle::Inline {
-            runner.drive(projection, false).await?;
-        }
-    }
-    Ok(())
-}
-
-fn auto_migrate_env() -> bool {
-    match std::env::var("TRIAD_PROJECTION_AUTO_MIGRATE") {
-        Ok(value) => !matches!(value.as_str(), "0" | "false" | "off" | "no"),
-        Err(_) => true,
-    }
-}
-
 fn default_holder() -> String {
     let host = std::env::var("HOSTNAME").unwrap_or_else(|_| "local".into());
     format!("{host}:{}", std::process::id())

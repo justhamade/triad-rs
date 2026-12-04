@@ -128,6 +128,10 @@ pub trait Projection:
     fn reads() -> &'static [&'static str];
 
     /// Which row an event updates. `None` leaves every row unchanged.
+    ///
+    /// Set-aside is per stream. A fold that is not commutative across streams is only correct
+    /// when this key is the stream id: the runner replays one stream's failed events without
+    /// the other streams' events in between.
     fn key(record: &RecordedEvent) -> Option<String>;
 
     /// Folds one event into the row. `Ok(None)` deletes it.

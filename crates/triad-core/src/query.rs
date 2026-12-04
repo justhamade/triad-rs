@@ -69,6 +69,8 @@ pub struct QueryDecl {
     fold: FoldFn,
     select: SelectFn,
     has_select: bool,
+    /// Parameter whose value is the row key. `None` reads every row.
+    by_key: Option<&'static str>,
 }
 
 impl Clone for QueryDecl {
@@ -84,6 +86,7 @@ impl Clone for QueryDecl {
             fold: Arc::clone(&self.fold),
             select: Arc::clone(&self.select),
             has_select: self.has_select,
+            by_key: self.by_key,
         }
     }
 }
@@ -116,7 +119,17 @@ impl QueryDecl {
                 ))
             }),
             has_select: false,
+            by_key: None,
         }
+    }
+
+    /// The parameter that is the projection row key.
+    ///
+    /// A stored projection is then read with one keyed lookup instead of loading every row.
+    #[must_use]
+    pub fn by_key(mut self, param: &'static str) -> Self {
+        self.by_key = Some(param);
+        self
     }
 
     /// Sets the explanation.
@@ -236,6 +249,11 @@ impl QueryDecl {
     /// `true` when [`select`](Self::select) was called.
     pub fn has_select(&self) -> bool {
         self.has_select
+    }
+
+    /// The row-key parameter, when [`by_key`](Self::by_key) was set.
+    pub fn by_key_name(&self) -> Option<&'static str> {
+        self.by_key
     }
 
     /// Folds events into rows with the projection this query reads.

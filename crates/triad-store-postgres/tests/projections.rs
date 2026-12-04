@@ -26,6 +26,25 @@ async fn store() -> Option<PostgresStore> {
     };
     let store = PostgresStore::connect(&url).await.expect("connect");
     store.migrate().await.expect("migrate");
+    // Tables created before the ownership comment still belong to these tests.
+    for table in ["pg_count_rows", "pg_shape", "pg_shape_v2"] {
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM information_schema.tables \
+             WHERE table_schema = current_schema() AND table_name = $1)",
+        )
+        .bind(table)
+        .fetch_one(store.pool())
+        .await
+        .expect("table lookup");
+        if exists {
+            sqlx::query(&format!(
+                "COMMENT ON TABLE \"{table}\" IS 'triad-projection'"
+            ))
+            .execute(store.pool())
+            .await
+            .expect("mark test table");
+        }
+    }
     Some(store)
 }
 
@@ -276,7 +295,7 @@ async fn way1_adds_drops_retypes_and_recreates_a_column_postgres_cannot_cast() {
         },
     ];
     let created = store
-        .projection_prepare_table(&table, &old, true)
+        .projection_prepare_table(&table, &old, triad_runtime::TableMigrate::Destructive)
         .await
         .unwrap();
     assert!(matches!(created, triad_runtime::PrepareOutcome::Created));
@@ -304,7 +323,7 @@ async fn way1_adds_drops_retypes_and_recreates_a_column_postgres_cannot_cast() {
         },
     ];
     let migrated = store
-        .projection_prepare_table(&table, &want, true)
+        .projection_prepare_table(&table, &want, triad_runtime::TableMigrate::Destructive)
         .await
         .unwrap();
     let triad_runtime::PrepareOutcome::Migrated { sql } = migrated else {
@@ -445,4 +464,198 @@ async fn way2_serves_the_old_version_until_the_new_one_catches_up() {
     assert!(after.iter().any(|(_, row)| row.get("title").is_some()));
     let stale = v2.stale_versions("PgShape").await.unwrap();
     assert!(stale.contains(&1), "{stale:?}");
+}
+
+#[tokio::test]
+async fn two_connections_and_a_late_start_do_not_rewind_the_checkpoint() {
+    let _gate = GATE.lock().await;
+    let Some(first) = store().await else { return };
+    let second = PostgresStore::connect(&std::env::var("TRIAD_TEST_DATABASE_URL").unwrap())
+        .await
+        .expect("second connect");
+    second.migrate().await.unwrap();
+    let stream = unique("lock");
+    first
+        .append_events("Item", &stream, 0, &[added()])
+        .await
+        .unwrap();
+    let leader = ProjectionRunner::new(&count_app(), first.clone()).holder("leader");
+    leader.catch_up().await.unwrap();
+    let before = first.projection_metas("PgCount").await.unwrap();
+    let position = before
+        .iter()
+        .find(|meta| meta.version == 1)
+        .unwrap()
+        .position;
+    assert!(position > 0);
+    let row = first
+        .projection_row("PgCount", 1, &stream, Some("pg_count_rows"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row["n"], 1);
+
+    assert!(leader.acquire("PgCount").await.unwrap());
+    let other = ProjectionRunner::new(&count_app(), second.clone()).holder("other");
+    assert!(
+        !other.acquire("PgCount").await.unwrap(),
+        "a second connection must not take a held advisory lock"
+    );
+    let skipped = other.catch_up().await.unwrap();
+    assert!(!skipped[0].leader);
+    leader.release("PgCount").await.unwrap();
+
+    other.catch_up().await.unwrap();
+    let after = second.projection_metas("PgCount").await.unwrap();
+    let after_position = after
+        .iter()
+        .find(|meta| meta.version == 1)
+        .unwrap()
+        .position;
+    assert_eq!(
+        after_position, position,
+        "the late replica rewound the checkpoint"
+    );
+    let still = second
+        .projection_row("PgCount", 1, &stream, Some("pg_count_rows"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        still["n"], 1,
+        "replaying from zero would fold the event again"
+    );
+}
+
+#[tokio::test]
+async fn a_dead_lock_session_can_be_taken_over() {
+    let _gate = GATE.lock().await;
+    let Some(holder) = store().await else { return };
+    let taker = PostgresStore::connect(&std::env::var("TRIAD_TEST_DATABASE_URL").unwrap())
+        .await
+        .expect("taker");
+    taker.migrate().await.unwrap();
+    let before = advisory_pids(&taker).await;
+    assert!(
+        holder
+            .projection_try_lock("PgCount", 1, "holder")
+            .await
+            .unwrap()
+    );
+    let after = advisory_pids(&taker).await;
+    let pid = after
+        .into_iter()
+        .find(|pid| !before.contains(pid))
+        .expect("the lock holder has a backend");
+    sqlx::query("SELECT pg_terminate_backend($1)")
+        .bind(pid)
+        .execute(taker.pool())
+        .await
+        .unwrap();
+    assert!(
+        taker
+            .projection_try_lock("PgCount", 1, "taker")
+            .await
+            .unwrap(),
+        "Postgres releases a session advisory lock when the backend dies"
+    );
+    taker
+        .projection_unlock("PgCount", 1, "taker")
+        .await
+        .unwrap();
+}
+
+async fn advisory_pids(store: &PostgresStore) -> Vec<i32> {
+    sqlx::query_scalar("SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted")
+        .fetch_all(store.pool())
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn prepare_refuses_triad_tables_and_tables_it_did_not_create() {
+    let _gate = GATE.lock().await;
+    let Some(store) = store().await else { return };
+    let before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM information_schema.columns \
+         WHERE table_schema = current_schema() AND table_name = 'triad_events'",
+    )
+    .fetch_one(store.pool())
+    .await
+    .unwrap();
+    let column = vec![triad_core::ColumnDef {
+        name: "n".into(),
+        sql_type: "bigint".into(),
+        nullable: true,
+    }];
+    let refused = store
+        .projection_prepare_table(
+            "triad_events",
+            &column,
+            triad_runtime::TableMigrate::Destructive,
+        )
+        .await;
+    assert!(refused.is_err(), "triad_events must not be altered");
+    let after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM information_schema.columns \
+         WHERE table_schema = current_schema() AND table_name = 'triad_events'",
+    )
+    .fetch_one(store.pool())
+    .await
+    .unwrap();
+    assert_eq!(before, after);
+    assert!(
+        before >= 12,
+        "triad_events should still have its columns, got {before}"
+    );
+
+    let foreign = unique("foreign");
+    sqlx::query(&format!("CREATE TABLE {foreign} (id int)"))
+        .execute(store.pool())
+        .await
+        .unwrap();
+    let outcome = store
+        .projection_prepare_table(&foreign, &column, triad_runtime::TableMigrate::Destructive)
+        .await
+        .unwrap();
+    assert!(
+        matches!(outcome, triad_runtime::PrepareOutcome::Blocked { .. }),
+        "{outcome:?}"
+    );
+    let columns: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM information_schema.columns WHERE table_name = $1")
+            .bind(&foreign)
+            .fetch_one(store.pool())
+            .await
+            .unwrap();
+    assert_eq!(columns, 1, "a table triad did not create keeps its columns");
+}
+
+#[tokio::test]
+async fn a_reserved_word_is_a_valid_column_name() {
+    let _gate = GATE.lock().await;
+    let Some(store) = store().await else { return };
+    let table = unique("words");
+    let columns = vec![triad_core::ColumnDef {
+        name: "order".into(),
+        sql_type: "text".into(),
+        nullable: true,
+    }];
+    let created = store
+        .projection_prepare_table(&table, &columns, triad_runtime::TableMigrate::Off)
+        .await
+        .unwrap();
+    assert!(matches!(created, triad_runtime::PrepareOutcome::Created));
+    sqlx::query(&format!(
+        "INSERT INTO \"{table}\" (triad_key, triad_position, \"order\") VALUES ('a', 1, 'first')"
+    ))
+    .execute(store.pool())
+    .await
+    .unwrap();
+    let row = store
+        .projection_row("unused", 1, "a", Some(&table))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row["order"], "first");
 }

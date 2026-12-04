@@ -8,8 +8,7 @@ use std::time::Duration;
 use triad_core::catalog::{AggregateModel, Catalog};
 use triad_core::naming::variant_name;
 use triad_core::{
-    Aggregate, App, Ctx, Declaration, DomainError, ErasedProjection, Lifecycle, Persistence,
-    QueryDecl,
+    Aggregate, App, Ctx, Declaration, DomainError, ErasedProjection, Persistence, QueryDecl,
 };
 
 use tracing::Instrument;
@@ -492,7 +491,6 @@ impl<S: Store> Runtime<S> {
             None => String::new(),
         };
         let stream_id = id.to_string();
-        self.sync_inline::<A>().await?;
         if let Some(key) = idempotency_key {
             if let Some(cached) = self
                 .store
@@ -631,7 +629,6 @@ impl<S: Store> Runtime<S> {
                     .store
                     .append_idempotent(A::NAME, &stream_id, loaded.version, &writes, &write)
                     .await?;
-                self.sync_inline::<A>().await?;
                 return applied_or_replayed(outcome, &fingerprint, events, state);
             }
             (Persistence::StateStored, true, None) => loaded.version,
@@ -654,37 +651,14 @@ impl<S: Store> Runtime<S> {
                         &write,
                     )
                     .await?;
-                self.sync_inline::<A>().await?;
                 return applied_or_replayed(outcome, &fingerprint, events, state);
             }
         };
-        self.sync_inline::<A>().await?;
         Ok(Executed {
             version,
             events,
             state,
         })
-    }
-
-    async fn sync_inline<A: Aggregate>(&self) -> Result<(), ExecError<A::Error>> {
-        if !self
-            .projections
-            .iter()
-            .any(|projection| projection.lifecycle == Lifecycle::Inline)
-        {
-            return Ok(());
-        }
-        let declarations = self
-            .declarations
-            .iter()
-            .map(|(name, declaration)| ((*name).to_owned(), declaration.clone()))
-            .collect();
-        crate::projection::sync_inline(&self.store, &self.projections, &declarations)
-            .await
-            .map_err(|error| match error {
-                crate::ProjectionError::Store(store) => ExecError::Store(store),
-                other => ExecError::Store(StoreError::Backend(other.to_string())),
-            })
     }
 }
 

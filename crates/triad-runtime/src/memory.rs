@@ -475,9 +475,11 @@ impl Store for MemoryStore {
     }
 
     async fn projection_upsert_meta(&self, meta: &ProjectionMeta) -> Result<(), StoreError> {
+        // First writer inserts. A later caller must not rewind `position`.
         self.lock()?
             .projection_meta
-            .insert((meta.name.clone(), meta.version), meta.clone());
+            .entry((meta.name.clone(), meta.version))
+            .or_insert_with(|| meta.clone());
         Ok(())
     }
 
@@ -584,8 +586,13 @@ impl Store for MemoryStore {
         &self,
         table: &str,
         columns: &[ColumnDef],
-        auto_migrate: bool,
+        mode: crate::projection::TableMigrate,
     ) -> Result<PrepareOutcome, StoreError> {
+        if table.starts_with("triad_") {
+            return Err(StoreError::Backend(format!(
+                "refusing projection table `{table}`: names starting with triad_ belong to the event store"
+            )));
+        }
         let mut inner = self.lock()?;
         match inner.projection_tables.get(table) {
             None => {
@@ -597,7 +604,13 @@ impl Store for MemoryStore {
             Some(have) if have == columns => Ok(PrepareOutcome::Unchanged),
             Some(have) => {
                 let sql = crate::projection::migration_sql(table, have, columns);
-                if !auto_migrate {
+                let drops = sql.iter().any(|line| line.contains("DROP COLUMN"));
+                let allowed = match mode {
+                    crate::projection::TableMigrate::Off => false,
+                    crate::projection::TableMigrate::Extend => !drops,
+                    crate::projection::TableMigrate::Destructive => true,
+                };
+                if !allowed {
                     return Ok(PrepareOutcome::Blocked { sql });
                 }
                 inner

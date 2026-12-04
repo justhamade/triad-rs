@@ -643,15 +643,18 @@ pub trait Store: Send + Sync {
         }
     }
 
-    /// Creates the table, or changes it to match `columns` when `auto_migrate` is set.
+    /// Creates the table, or changes it to match `columns` when `mode` allows.
+    ///
+    /// A name starting with `triad_` is refused. An existing table the store did not create
+    /// is not altered.
     fn projection_prepare_table(
         &self,
         table: &str,
         columns: &[triad_core::ColumnDef],
-        auto_migrate: bool,
+        mode: crate::projection::TableMigrate,
     ) -> impl Future<Output = Result<crate::projection::PrepareOutcome, StoreError>> + Send {
         async move {
-            let _ = (table, columns, auto_migrate);
+            let _ = (table, columns, mode);
             Err(not_projection())
         }
     }
@@ -948,10 +951,10 @@ impl<S: Store + ?Sized> Store for std::sync::Arc<S> {
         &self,
         table: &str,
         columns: &[triad_core::ColumnDef],
-        auto_migrate: bool,
+        mode: crate::projection::TableMigrate,
     ) -> Result<crate::projection::PrepareOutcome, StoreError> {
         self.as_ref()
-            .projection_prepare_table(table, columns, auto_migrate)
+            .projection_prepare_table(table, columns, mode)
             .await
     }
 
