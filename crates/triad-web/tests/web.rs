@@ -1,16 +1,18 @@
 //! The web adapter end to end over the bank example: pages, forms, live updates, security.
 
+use std::num::NonZeroU64;
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use bank::{Account, Status};
+use bank::{Account, AccountCommand, Status};
 use http_body_util::BodyExt as _;
 use sha2::{Digest as _, Sha256};
 use tower::ServiceExt as _;
-use triad_runtime::{MemoryStore, Runtime};
+use triad_core::Ctx;
+use triad_runtime::{MemoryStore, ProjectionRunner, Runtime};
 use triad_web::prelude::*;
 use triad_web::{WebApp, assets};
 
@@ -277,4 +279,121 @@ async fn live_streams_are_gzipped_and_each_event_decodes_on_arrival() {
         "{text}"
     );
     assert!(text.contains("data-version=\"0\""), "{text}");
+}
+
+fn live_app() -> (Router, Arc<MemoryStore>, ProjectionRunner<Arc<MemoryStore>>) {
+    let store = Arc::new(MemoryStore::new());
+    let runtime = Arc::new(Runtime::new(&bank::app(), Arc::clone(&store)));
+    let router = WebApp::new(runtime).build();
+    let runner = ProjectionRunner::new(&bank::app(), Arc::clone(&store));
+    (router, store, runner)
+}
+
+async fn sse(app: &Router, uri: &str) -> Body {
+    let response = app
+        .clone()
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE],
+        "text/event-stream"
+    );
+    response.into_body()
+}
+
+#[tokio::test]
+async fn two_clients_on_one_live_query_both_get_the_update() {
+    let (app, store, runner) = live_app();
+    let mut first = sse(&app, "/accounts/a1/balance/live").await;
+    let mut second = sse(&app, "/accounts/a1/balance/live").await;
+    let opening = next_text(&mut first).await;
+    let other = next_text(&mut second).await;
+    assert!(opening.contains("not found"), "{opening}");
+    assert!(other.contains("not found"), "{other}");
+
+    deposit(&store, 500).await;
+    runner.catch_up().await.unwrap();
+    let left = next_text(&mut first).await;
+    let right = next_text(&mut second).await;
+    assert!(left.contains("500"), "{left}");
+    assert!(right.contains("500"), "{right}");
+    assert!(runner.folded_to("AccountBalance").await.unwrap() > 0);
+}
+
+#[tokio::test]
+async fn a_reconnecting_client_gets_the_current_answer() {
+    let (app, store, runner) = live_app();
+    deposit(&store, 500).await;
+    runner.catch_up().await.unwrap();
+    let mut body = sse(&app, "/accounts/a1/balance/live").await;
+    let current = next_text(&mut body).await;
+    assert!(
+        current.contains("500"),
+        "the first frame is the current answer, not an empty one: {current}"
+    );
+    // Datastar appends ?datastar={} to the GET. That must not change the element id.
+    let mut with_datastar = sse(&app, "/accounts/a1/balance/live?datastar=%7B%7D").await;
+    let patched = next_text(&mut with_datastar).await;
+    assert!(patched.contains("id=\"query-balance-id-a1\""), "{patched}");
+}
+
+#[tokio::test]
+async fn a_missed_wakeup_still_ends_current() {
+    let (app, store, runner) = live_app();
+    let mut body = sse(&app, "/accounts/a1/balance/live").await;
+    let opening = next_text(&mut body).await;
+    assert!(opening.contains("not found"), "{opening}");
+
+    store.set_change_notifications(false);
+    deposit(&store, 100).await;
+    runner.catch_up().await.unwrap();
+    deposit(&store, 50).await;
+    runner.catch_up().await.unwrap();
+    let early = tokio::time::timeout(Duration::from_millis(200), body.frame()).await;
+    assert!(
+        early.is_err(),
+        "the two commits were silent; the page must not stick on the first one"
+    );
+
+    store.set_change_notifications(true);
+    store.wake();
+    let current = next_text(&mut body).await;
+    assert!(
+        current.contains("150"),
+        "one later wake re-runs the query and ends current: {current}"
+    );
+    assert!(
+        !current.contains("\"balance_cents\":100"),
+        "the missed middle answer is not what the page shows: {current}"
+    );
+}
+
+async fn deposit(store: &Arc<MemoryStore>, cents: u64) {
+    let runtime = Runtime::new(&bank::app(), Arc::clone(store));
+    let id = "a1".to_owned();
+    let version = runtime.load::<Account>(&id).await.unwrap().version;
+    if version == 0 {
+        runtime
+            .execute::<Account>(
+                &id,
+                &AccountCommand::Open {
+                    owner: "ada".into(),
+                    overdraft_limit_cents: 0,
+                },
+                &Ctx::default(),
+            )
+            .await
+            .unwrap();
+    }
+    runtime
+        .execute::<Account>(
+            &id,
+            &AccountCommand::Deposit {
+                amount_cents: NonZeroU64::new(cents).expect("cents"),
+            },
+            &Ctx::default(),
+        )
+        .await
+        .unwrap();
 }

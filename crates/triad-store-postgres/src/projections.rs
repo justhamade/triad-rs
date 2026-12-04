@@ -198,6 +198,12 @@ impl PostgresStore {
             tx.rollback().await.map_err(backend)?;
             return Ok(false);
         }
+        // Same channel as a log append. Delivered on commit, so a listener that wakes
+        // and re-reads sees the new rows. A missed NOTIFY is caught by the next wake.
+        sqlx::query("SELECT pg_notify('triad_log', '')")
+            .execute(&mut *tx)
+            .await
+            .map_err(backend)?;
         tx.commit().await.map_err(backend)?;
         Ok(true)
     }

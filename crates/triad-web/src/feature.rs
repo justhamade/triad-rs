@@ -1,25 +1,27 @@
 //! A feature is one aggregate's slice of the UI: its view, its page and its command forms.
 //! A [`WebApp`] mounts features and serves them with assets, security headers and live updates.
 
+use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use maud::{Markup, html};
+use serde_json::{Map, Value};
 use triad_core::catalog::Catalog;
 use triad_core::{Aggregate, Ctx};
 use triad_http::Shared;
-use triad_runtime::{ExecError, ExecuteOptions, RetryPolicy, Store};
+use triad_runtime::{ExecError, ExecuteOptions, QueryExecError, RetryPolicy, Store};
 
 use crate::forms::{
     FormProblem, IDEMPOTENCY_FIELD, check_forms, decode_command, dev_note, form_dom_id, key_input,
     path_segment,
 };
-use crate::live::{Hub, Render};
+use crate::live::{Hub, QueryHub, Render};
 use crate::sse::{Mode, PatchElements, patch_elements};
 
 /// What a view gets: the aggregate's id, its current state and version.
@@ -512,24 +514,47 @@ fn error_page(status: StatusCode, message: &str, dev: &str) -> Response {
 pub struct WebApp<S> {
     runtime: Shared<S>,
     hub: Arc<Hub<S>>,
+    query_hub: Arc<QueryHub<S>>,
+    query_views: HashMap<String, QueryView>,
     router: Router<Shared<S>>,
     extra: Router,
     checks: Vec<Check>,
     mounted: Vec<(String, String)>,
 }
 
+/// Renders one live query: the element id to patch, the parameters, and the JSON answer
+/// (`None` when the query returns not found).
+pub type QueryView = Arc<dyn Fn(String, Map<String, Value>, Option<Value>) -> Markup + Send + Sync>;
+
 impl<S: Store + 'static> WebApp<S> {
     /// An app over the shared runtime (the same `Arc` you pass to `triad-http`, if any).
     pub fn new(runtime: Shared<S>) -> Self {
         let hub = Hub::new(Arc::clone(&runtime));
+        let query_hub = QueryHub::new(Arc::clone(&runtime));
         Self {
             runtime,
             hub,
+            query_hub,
+            query_views: HashMap::new(),
             router: Router::new(),
             extra: Router::new(),
             checks: Vec::new(),
             mounted: Vec::new(),
         }
+    }
+
+    /// How a live query is drawn. The catalog query must be marked [`QueryDecl::live`](triad_core::QueryDecl::live).
+    ///
+    /// The closure receives the element id, the parameters, and the JSON answer (`None` when
+    /// the query returns not found). [`query_host`](crate::query_host) is the element the
+    /// page puts that id on.
+    #[must_use]
+    pub fn live_query<F>(mut self, name: &str, render: F) -> Self
+    where
+        F: Fn(String, Map<String, Value>, Option<Value>) -> Markup + Send + Sync + 'static,
+    {
+        self.query_views.insert(name.to_owned(), Arc::new(render));
+        self
     }
 
     /// Mounts a feature.
@@ -602,10 +627,159 @@ impl<S: Store + 'static> WebApp<S> {
     /// The router: features, `/_triad/web/*` assets, and (debug builds) auto-reload.
     pub fn build(self) -> Router {
         let assets = crate::assets::routes();
+        let queries = live_query_routes(&self.runtime, &self.query_hub, &self.query_views);
         self.router
+            .merge(queries)
             .with_state(self.runtime)
             .merge(self.extra)
             .merge(assets)
             .layer(axum::middleware::from_fn(crate::security::layer))
     }
+}
+
+fn live_query_routes<S: Store + 'static>(
+    runtime: &Shared<S>,
+    hub: &Arc<QueryHub<S>>,
+    views: &HashMap<String, QueryView>,
+) -> Router<Shared<S>> {
+    let mut router = Router::new();
+    for query in runtime.catalog().queries.iter().filter(|query| query.live) {
+        let name = query.name.clone();
+        let template = format!("{}/live", query.route.trim_end_matches('/'));
+        let view = views.get(&name).cloned();
+        let hub = Arc::clone(hub);
+        let route = template.clone();
+        router = router.route(
+            &template,
+            get(move |state, request: Request| {
+                serve_live_query(
+                    Arc::clone(&hub),
+                    name.clone(),
+                    route.clone(),
+                    view.clone(),
+                    state,
+                    request,
+                )
+            }),
+        );
+    }
+    router
+}
+
+async fn serve_live_query<S: Store + 'static>(
+    hub: Arc<QueryHub<S>>,
+    name: String,
+    template: String,
+    view: Option<QueryView>,
+    State(runtime): State<Shared<S>>,
+    request: Request,
+) -> Response {
+    let path = request.uri().path().to_owned();
+    let query = request.uri().query().map(str::to_owned);
+    let headers = request.headers().clone();
+    let params = query_params(&template, &path, query.as_deref());
+    let element_id = crate::query_element_id_map(&name, &params);
+    let render: Render = {
+        let runtime = Arc::clone(&runtime);
+        let name = name.clone();
+        let params = params.clone();
+        let element_id = element_id.clone();
+        let view = view.clone();
+        Arc::new(move || {
+            let runtime = Arc::clone(&runtime);
+            let name = name.clone();
+            let params = params.clone();
+            let element_id = element_id.clone();
+            let view = view.clone();
+            Box::pin(async move {
+                let markup = match runtime.query(&name, &Value::Object(params.clone())).await {
+                    Ok(value) => paint(&name, &element_id, &params, Some(value), &view),
+                    Err(QueryExecError::NotFound) => {
+                        paint(&name, &element_id, &params, None, &view)
+                    }
+                    Err(error) => html! {
+                        div id=(element_id) class="triad-query" data-query=(name) {
+                            p class="triad-error" { (error) }
+                        }
+                    },
+                };
+                Some(patch_elements(&markup.into_string()))
+            })
+        })
+    };
+    hub.start().await;
+    let (entry, is_new) = hub.watch(format!("{name}|{element_id}"), render);
+    if is_new && !entry.refresh().await {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+    crate::live::stream(entry, &headers)
+}
+
+fn paint(
+    name: &str,
+    element_id: &str,
+    params: &Map<String, Value>,
+    result: Option<Value>,
+    view: &Option<QueryView>,
+) -> Markup {
+    if let Some(view) = view {
+        return view(element_id.to_owned(), params.clone(), result);
+    }
+    html! {
+        div id=(element_id) class="triad-query" data-query=(name) {
+            @if let Some(value) = result {
+                pre { (value) }
+            } @else {
+                p { "not found" }
+            }
+        }
+    }
+}
+
+fn query_params(template: &str, path: &str, query: Option<&str>) -> Map<String, Value> {
+    let mut params = Map::new();
+    let template_parts: Vec<&str> = template.split('/').collect();
+    let path_parts: Vec<&str> = path.split('/').collect();
+    if template_parts.len() == path_parts.len() {
+        for (pattern, value) in template_parts.iter().zip(path_parts.iter()) {
+            if let Some(name) = pattern
+                .strip_prefix('{')
+                .and_then(|rest| rest.strip_suffix('}'))
+            {
+                params.insert(name.to_owned(), Value::String(percent_decode(value)));
+            }
+        }
+    }
+    if let Some(query) = query {
+        if let Ok(pairs) = serde_urlencoded::from_str::<Vec<(String, String)>>(query) {
+            for (key, value) in pairs {
+                // Datastar appends `?datastar={}` to the GET that opens the stream.
+                // It is not a query parameter.
+                if key == "datastar" {
+                    continue;
+                }
+                params.entry(key).or_insert(Value::String(value));
+            }
+        }
+    }
+    params
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).unwrap_or("");
+            if let Ok(byte) = u8::from_str_radix(hex, 16) {
+                out.push(byte);
+                index += 3;
+                continue;
+            }
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }

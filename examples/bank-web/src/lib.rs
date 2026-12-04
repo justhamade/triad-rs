@@ -22,6 +22,7 @@ use triad_web::WebApp;
 pub fn web<S: Store + 'static>(runtime: Shared<S>) -> WebApp<S> {
     WebApp::new(runtime)
         .stylesheet(include_str!("../assets/app.css"))
+        .live_query("Balance", features::accounts::balance)
         .feature(features::accounts::feature())
         .merge(layout::routes())
 }

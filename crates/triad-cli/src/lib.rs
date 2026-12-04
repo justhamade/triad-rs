@@ -32,7 +32,9 @@ triad <command>
                                    --against compares stored events to a committed catalog
                                    (triad.model.json) and fails on a breaking change;
                                    a changed projection row warns, and says way 1 or way 2;
-                                   --no-auto-migrate includes the SQL way 1 would run;
+                                   way 1 is off unless TRIAD_PROJECTION_AUTO_MIGRATE=1 (the
+                                   runner's default); --no-auto-migrate forces it off and
+                                   includes the SQL way 1 would run;
                                    --json lists only failing scenarios unless --all-results
   query list_aggregates            compact aggregate list (JSON)
   query list_projections           declared projections (JSON)
@@ -267,8 +269,9 @@ fn describe(app: &App, args: &[String]) -> Result<Output, String> {
     if !catalog.queries.is_empty() {
         out.push_str("queries:\n");
         for query in &catalog.queries {
+            let live = if query.live { " live" } else { "" };
             out.push_str(&format!(
-                "- {} {} reads {}\n",
+                "- {} {} reads {}{live}\n",
                 query.name, query.route, query.projection
             ));
         }
@@ -307,7 +310,7 @@ fn run_check(app: &App, args: &[String]) -> Result<Output, String> {
         report.violations.extend(triad_core::projection_changes(
             &previous,
             &app.catalog(),
-            !parsed.flag("--no-auto-migrate"),
+            !parsed.flag("--no-auto-migrate") && triad_core::projection_auto_migrate_from_env(),
         ));
         let strict = parsed.flag("--strict");
         let failed = report.violations.iter().any(|violation| {

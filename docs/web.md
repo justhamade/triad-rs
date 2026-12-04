@@ -205,6 +205,31 @@ Datastar reconnects after a drop, and the first event after a reconnect is the c
 A store with no global log (`read_all` not implemented) serves pages and forms, but they are
 not live. A warning is logged.
 
+## Live queries
+
+A declared query marked `.live()` can push its answer the same way. The page renders
+[`query_host`](../crates/triad-web/src/lib.rs) for the query's route plus `/live`. One task per
+app wakes on `Store::changes` — a log append, and again when a projection batch commits —
+re-runs `Runtime::query`, and sends the markup through the same SSE writer. The wake is not a
+row. If one is missed, or two arrive as one, the next run reads the rows as they are now, so
+the page ends current. A reconnect's first event is that current answer.
+
+`examples/bank-web` draws the account balance from the `Balance` query this way, and runs a
+`ProjectionRunner` so the row exists. The forms on the same page stay the aggregate's live view.
+
+```rust
+WebApp::new(runtime).live_query("Balance", |element_id, _params, result| {
+    let text = result
+        .as_ref()
+        .map(|row| row.to_string())
+        .unwrap_or_default();
+    html! { div id=(element_id) { (text) } }
+});
+```
+
+Register the query with `QueryDecl::live()` or the route is not mounted. The element id comes
+from `query_element_id`, and the path from `live_query_path`.
+
 ## Security
 
 - **Content-Security-Policy** on every response. Scripts come only from this origin. It allows

@@ -378,11 +378,26 @@ async fn projections<S: Store + 'static>(
         )
     })?;
     let mut body = Vec::new();
-    for meta in metas {
+    for meta in &metas {
         let aside = rt
             .store()
             .projection_aside(&meta.name, meta.version)
             .await
+            .unwrap_or_default();
+        let code = rt
+            .catalog()
+            .projections
+            .iter()
+            .find(|projection| projection.name == meta.name)
+            .map(|projection| projection.version);
+        let stale_versions: Vec<u32> = code
+            .map(|version| {
+                metas
+                    .iter()
+                    .filter(|other| other.name == meta.name && other.version != version)
+                    .map(|other| other.version)
+                    .collect()
+            })
             .unwrap_or_default();
         body.push(json!({
             "name": meta.name,
@@ -393,6 +408,7 @@ async fn projections<S: Store + 'static>(
             "lag": head.saturating_sub(meta.position),
             "holder": meta.holder,
             "storage": meta.storage,
+            "stale_versions": stale_versions,
             "set_aside": aside.iter().filter(|event| event.status != triad_runtime::AsideStatus::Dropped).map(|event| json!({
                 "position": event.position,
                 "stream_id": event.stream_id,

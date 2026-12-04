@@ -52,6 +52,21 @@ impl Watched {
             None => false,
         }
     }
+
+    /// Like [`refresh`](Self::refresh), but skips a render that matches what subscribers
+    /// already have. A wake-up is not a new answer.
+    pub(crate) async fn refresh_if_changed(&self) -> bool {
+        match (self.render)().await {
+            Some(event) => {
+                let same = self.latest.borrow().as_ref() == event.as_str();
+                if !same {
+                    self.latest.send_replace(Arc::from(event));
+                }
+                true
+            }
+            None => false,
+        }
+    }
 }
 
 /// Follows the store's global log for every live view in one [`WebApp`](crate::WebApp).
@@ -277,5 +292,94 @@ impl Conn {
         let _ = encoder.write_all(text);
         let _ = encoder.flush();
         Bytes::from(std::mem::take(encoder.get_mut()))
+    }
+}
+
+/// One task re-runs every watched live query when the store wakes.
+///
+/// The wake ([`Store::changes`](triad_runtime::Store::changes)) carries no row. Each query
+/// is run again, and a subscriber is told only when the rendered answer changed. A missed
+/// wake, or two wakes coalesced into one, still ends on the current answer: the next run
+/// reads the rows as they are.
+pub(crate) struct QueryHub<S> {
+    runtime: Shared<S>,
+    watched: Mutex<HashMap<String, Weak<Watched>>>,
+    started: tokio::sync::OnceCell<()>,
+}
+
+impl<S: Store + 'static> QueryHub<S> {
+    pub(crate) fn new(runtime: Shared<S>) -> Arc<Self> {
+        Arc::new(Self {
+            runtime,
+            watched: Mutex::new(HashMap::new()),
+            started: tokio::sync::OnceCell::new(),
+        })
+    }
+
+    /// Subscribes to the store before returning, so a commit during the first render is not lost.
+    pub(crate) async fn start(self: &Arc<Self>) {
+        let hub = Arc::clone(self);
+        self.started
+            .get_or_init(|| async move {
+                let changes = hub.runtime.store().changes();
+                tokio::spawn(follow_queries(Arc::downgrade(&hub), changes));
+            })
+            .await;
+    }
+
+    pub(crate) fn watch(&self, key: String, render: Render) -> (Arc<Watched>, bool) {
+        let mut watched = self
+            .watched
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(existing) = watched.get(&key).and_then(Weak::upgrade) {
+            return (existing, false);
+        }
+        let entry = Arc::new(Watched {
+            latest: watch::Sender::new(Arc::from("")),
+            render,
+        });
+        watched.insert(key, Arc::downgrade(&entry));
+        (entry, true)
+    }
+
+    fn entries(&self) -> Vec<Arc<Watched>> {
+        let mut watched = self
+            .watched
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        watched.retain(|_, entry| entry.strong_count() > 0);
+        watched.values().filter_map(Weak::upgrade).collect()
+    }
+}
+
+async fn follow_queries<S: Store + 'static>(
+    hub: Weak<QueryHub<S>>,
+    mut changes: Option<watch::Receiver<u64>>,
+) {
+    loop {
+        let waiting = hub
+            .upgrade()
+            .is_some_and(|hub| hub.runtime.store().waiting_position().is_some());
+        let budget = if waiting {
+            Duration::from_millis(200)
+        } else {
+            Duration::from_secs(30)
+        };
+        match changes.as_mut() {
+            Some(rx) => {
+                let woke = tokio::time::timeout(budget, rx.changed()).await;
+                if matches!(woke, Ok(Err(_))) {
+                    changes = None;
+                }
+            }
+            None => {
+                tokio::time::sleep(if waiting { budget } else { POLL_EVERY }).await;
+            }
+        }
+        let Some(hub) = hub.upgrade() else { return };
+        for entry in hub.entries() {
+            entry.refresh_if_changed().await;
+        }
     }
 }
