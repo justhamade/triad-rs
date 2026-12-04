@@ -31,8 +31,7 @@ fn form(uri: &str, body: &str) -> Request<Body> {
 /// field in `bank` and this fails, naming the form and suggesting the new name.
 #[test]
 fn every_form_matches_the_catalog() {
-    let problems = bank_web::web(runtime()).check_forms();
-    assert!(problems.is_empty(), "{problems:#?}");
+    bank_web::web(runtime()).assert_forms();
 }
 
 #[tokio::test]

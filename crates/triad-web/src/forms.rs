@@ -566,23 +566,38 @@ pub fn check_forms(catalog: &Catalog, source: &str, html: &str) -> Vec<FormProbl
             }
         };
         let fields = shape.fields.unwrap_or_default();
-        for name in &form.inputs {
-            if name.starts_with(UI_FIELD_PREFIX) || fields.contains_key(name) {
-                continue;
-            }
+        let unknown: Vec<&String> = form
+            .inputs
+            .iter()
+            .filter(|name| !name.starts_with(UI_FIELD_PREFIX) && !fields.contains_key(*name))
+            .collect();
+        let missing: Vec<&String> = shape
+            .required
+            .iter()
+            .filter(|name| {
+                let optional = fields
+                    .get(*name)
+                    .is_some_and(|f| f.nullable || f.kind == Kind::Boolean);
+                !optional && !form.inputs.iter().any(|i| i == *name)
+            })
+            .collect();
+        if let ([old], [new]) = (unknown.as_slice(), missing.as_slice()) {
+            problems.push(problem(format!(
+                "input `{old}` is not a field of {}, and required field `{new}` has no input; \
+                 was `{old}` renamed to `{new}`?",
+                form.command
+            )));
+            continue;
+        }
+        for name in unknown {
             problems.push(problem(format!(
                 "input `{name}` is not a field of {}{}",
                 form.command,
                 suggestion(name, fields.keys())
             )));
         }
-        for name in &shape.required {
-            let optional = fields
-                .get(name)
-                .is_some_and(|f| f.nullable || f.kind == Kind::Boolean);
-            if !optional && !form.inputs.iter().any(|i| i == name) {
-                problems.push(problem(format!("required field `{name}` has no input")));
-            }
+        for name in missing {
+            problems.push(problem(format!("required field `{name}` has no input")));
         }
     }
     problems
@@ -742,8 +757,8 @@ mod tests {
         assert_eq!(
             problems,
             [
-                "views: form for Account.Deposit: input `amount` is not a field of Account.Deposit; did you mean `amount_cents`?",
-                "views: form for Account.Deposit: required field `amount_cents` has no input",
+                "views: form for Account.Deposit: input `amount` is not a field of Account.Deposit, \
+                 and required field `amount_cents` has no input; was `amount` renamed to `amount_cents`?",
             ]
         );
 

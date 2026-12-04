@@ -577,6 +577,28 @@ impl<S: Store + 'static> WebApp<S> {
             .collect()
     }
 
+    /// [`check_forms`](Self::check_forms) as a test assertion: panics with one line per
+    /// problem.
+    ///
+    /// ```ignore
+    /// #[test]
+    /// fn every_form_matches_the_model() {
+    ///     my_app::web(runtime()).assert_forms();
+    /// }
+    /// ```
+    #[track_caller]
+    pub fn assert_forms(&self) {
+        let problems = self.check_forms();
+        if !problems.is_empty() {
+            let lines: Vec<String> = problems.iter().map(|p| format!("  - {p}")).collect();
+            panic!(
+                "{} form(s) do not match the model:\n{}",
+                problems.len(),
+                lines.join("\n")
+            );
+        }
+    }
+
     /// The router: features, `/_triad/web/*` assets, and (debug builds) auto-reload.
     pub fn build(self) -> Router {
         let assets = crate::assets::routes();
