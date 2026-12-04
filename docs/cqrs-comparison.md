@@ -60,6 +60,8 @@ Each proposal keeps the triad-rs rules: declared up front, visible in the catalo
 
 ### 3.1 Projections as declared, pure folds (inline, async, live)
 
+This sketch is the earlier design. What is in the repository is [patterns.md](patterns.md): `Lifecycle::Background` and `Lifecycle::OnRequest`. `Lifecycle::Inline` is refused at registration. Do not copy the sample below.
+
 ```rust
 /// One row per key, folded from events. Pure, like `evolve`.
 impl Projection for AccountBalance {

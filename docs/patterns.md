@@ -1,8 +1,10 @@
 # Patterns the framework supports
 
 These are the ways to build the pieces a service needs beyond one command on one aggregate.
-Each one is either a small API that exists today or an explicit pattern you write yourself.
+Each one is either a small API that exists today or a pattern you write yourself.
 Anything not listed here is still planned; see [status.md](status.md).
+
+Choosing the model (event storming, the glossary, which aggregate) is [discovery.md](discovery.md). This page starts after that choice. Declared projections and queries are in this repository and are unreleased (0.2.0): not on crates.io. `Lifecycle::Inline` is refused. The older `project()` loop is still here for a fold that is not a declared row.
 
 ## Several apps, one database
 
@@ -18,12 +20,14 @@ let billing = Runtime::new(&billing::app(), Arc::clone(&store));
 
 `Arc<S>` implements `Store` when `S` does. Both runtimes write the same `triad_events`,
 `triad_states`, `triad_outbox` and `triad_log` tables. `cargo triad check` in a workspace with
-more than one model binary needs `-p <package>` or `--workspace`.
+more than one model binary needs `-p <package>`. `--workspace` is unreleased (0.2.0). Without
+`cargo-triad` installed, `cargo run -q -p <package> -- check` is the same command.
 
 ## Event evolution
 
 Stored events are immutable. `cargo triad check --against triad.model.json` compares the code's
-catalog with that file and fails when:
+catalog with that file. The flag is unreleased (0.2.0); it is not on the crates.io 0.1.0 CLI.
+In this repository the snapshot test runs the same comparison. The check fails when:
 
 - an event variant that was in the file is gone, or
 - an event gains a required field or changes a field's JSON type,
