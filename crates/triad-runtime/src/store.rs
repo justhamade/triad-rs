@@ -376,7 +376,11 @@ pub trait Store: Send + Sync {
     ///
     /// `PostgresStore` stops before the first missing position. It skips that hole only once no
     /// transaction that could still fill it is running, and until then the page ends early (it
-    /// may be empty). [`MemoryStore`](crate::MemoryStore) has no holes.
+    /// may be empty). An empty or short page is not "caught up" while
+    /// [`waiting_position`](Self::waiting_position) is `Some`: rows that have already committed
+    /// can sit past the hole. A reader that stops on an empty page (a projection runner, an
+    /// inline fold, a query that reads the whole log) must retry until that returns `None`.
+    /// [`MemoryStore`](crate::MemoryStore) has no holes.
     fn read_all(
         &self,
         after_position: u64,
@@ -398,6 +402,15 @@ pub trait Store: Send + Sync {
     /// returns the position it is stopped at. The list is kept in memory and found again from
     /// the caller's checkpoint after a restart.
     fn waiting_position(&self) -> Option<u64> {
+        None
+    }
+
+    /// The position from [`waiting_position`](Self::waiting_position) and how long this process
+    /// has been stopped on it.
+    ///
+    /// `None` when nothing is waiting. The duration is how long ago the hole was first noticed,
+    /// not how long the blocking transaction has been open.
+    fn gap_wait(&self) -> Option<(u64, std::time::Duration)> {
         None
     }
 
@@ -647,6 +660,10 @@ impl<S: Store + ?Sized> Store for std::sync::Arc<S> {
 
     fn waiting_position(&self) -> Option<u64> {
         self.as_ref().waiting_position()
+    }
+
+    fn gap_wait(&self) -> Option<(u64, std::time::Duration)> {
+        self.as_ref().gap_wait()
     }
 
     async fn read_checkpoint(&self, name: &str) -> Result<u64, StoreError> {

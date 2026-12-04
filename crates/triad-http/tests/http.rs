@@ -472,6 +472,7 @@ async fn dev_dashboard_shows_streams_and_the_log() {
     assert_eq!(log["position"], 2);
     assert_eq!(log["lag"], 0);
     assert!(log["waiting_at"].is_null());
+    assert!(log["waiting_ms"].is_null());
 
     let (status, ct, _) = send(&app, "GET", "/_triad/streams/Nope/a1", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);

@@ -271,13 +271,22 @@ async fn log<S: Store + 'static>(
             };
             // `lag` is how far this reader is behind the log, the same number a projection
             // reports. `waiting_at` is set when the next position is missing and an open
-            // transaction might still fill it.
+            // transaction might still fill it. `waiting_ms` is how long this process has
+            // been stopped on that hole.
+            let (waiting_at, waiting_ms) = match rt.store().gap_wait() {
+                Some((waiting_at, waited)) => (
+                    Some(waiting_at),
+                    Some(u64::try_from(waited.as_millis()).unwrap_or(u64::MAX)),
+                ),
+                None => (None, None),
+            };
             Ok(Json(json!({
                 "records": records.iter().map(log_record).collect::<Vec<_>>(),
                 "head": head,
                 "position": position,
                 "lag": head.saturating_sub(position),
-                "waiting_at": rt.store().waiting_position(),
+                "waiting_at": waiting_at,
+                "waiting_ms": waiting_ms,
             })))
         }
         Err(e) => Err(problem(

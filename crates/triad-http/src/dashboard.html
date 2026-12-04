@@ -75,7 +75,7 @@
     </div>
     <div id="tab-log" class="hidden">
       <h2>Global log</h2>
-      <p class="doc">Every event in commit order, the feed projections and policies read.</p>
+      <p class="doc">Every stored event, in position order. A missing position is a gap: readers wait there until it is filled or provably empty.</p>
       <div class="row">
         <label>after position <input id="log-after" value="0" size="8"></label>
         <button class="go" id="log-load">Read</button>
@@ -236,9 +236,12 @@ const compact = (meta) => Object.fromEntries(Object.entries(meta).filter(([, v])
 function renderLag(body) {
   const lag = body.lag ?? 0;
   const waiting = body.waiting_at;
-  $("log-lag").textContent = waiting == null
-    ? `projection lag ${lag}`
-    : `projection lag ${lag} · waiting at position ${waiting}`;
+  if (waiting == null) {
+    $("log-lag").textContent = `projection lag ${lag}`;
+    return;
+  }
+  const seconds = Math.max(0, Math.round((body.waiting_ms || 0) / 1000));
+  $("log-lag").textContent = `projection lag ${lag} · waiting at position ${waiting} for ${seconds}s`;
 }
 
 async function loadLog() {

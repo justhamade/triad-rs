@@ -752,13 +752,15 @@ async fn read_all_never_skips_events_committed_out_of_order() {
     let expected = u64::from(writers) * per_writer;
     let mut cursor = start;
     let mut seen = std::collections::HashSet::new();
-    // Read while the writers run. An empty page can mean "waiting at a gap", not "caught up",
-    // so keep going until every event has been seen or the deadline passes.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    // An empty page can mean "waiting at a gap". Once the writers have finished and nothing
+    // is waiting, a second empty page means the cursor has moved on: assert immediately
+    // instead of burning the deadline when events were skipped.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    let mut idle_passes = 0u32;
     loop {
         if std::time::Instant::now() > deadline {
             panic!(
-                "timed out with {} of {expected} events; waiting at {:?}",
+                "timed out with {} of {expected} events; cursor {cursor}; waiting at {:?}",
                 seen.len(),
                 store.waiting_position()
             );
@@ -771,9 +773,19 @@ async fn read_all_never_skips_events_committed_out_of_order() {
                 assert!(seen.insert(record.event_id.clone()), "event seen twice");
             }
         }
-        if seen.len() as u64 == expected && handles.iter().all(tokio::task::JoinHandle::is_finished)
-        {
+        let writers_done = handles.iter().all(tokio::task::JoinHandle::is_finished);
+        if seen.len() as u64 == expected && writers_done {
             break;
+        }
+        if writers_done && page.is_empty() && store.waiting_position().is_none() {
+            idle_passes += 1;
+            assert!(
+                idle_passes < 2,
+                "cursor {cursor} moved past events that committed later: saw {} of {expected}",
+                seen.len()
+            );
+        } else {
+            idle_passes = 0;
         }
         if page.is_empty() {
             tokio::time::sleep(std::time::Duration::from_millis(2)).await;
@@ -996,5 +1008,119 @@ async fn read_all_waits_on_a_gap_held_by_an_open_transaction() {
         page.iter().any(|record| record.stream_id == later),
         "reader did not continue after the gap was filled"
     );
+    mark_stream_published(&store, &later).await;
+}
+
+/// A rollback does not `NOTIFY`. Readers stopped on that hole must still be woken, and an
+/// empty page while the hole is open is not the end of the log (the read #30's runner and
+/// inline fold do when they stop on an empty `read_all`).
+#[tokio::test]
+async fn a_rollback_wakes_readers_and_an_empty_page_is_not_caught_up() {
+    let Ok(url) = std::env::var("TRIAD_TEST_DATABASE_URL") else {
+        eprintln!("skipped: set TRIAD_TEST_DATABASE_URL to run Postgres integration tests");
+        return;
+    };
+    let name = unique("wake").replace('-', "_");
+    let (base, _) = url.rsplit_once('/').expect("database url");
+    let admin = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&format!("{base}/postgres"))
+        .await
+        .expect("admin connection");
+    sqlx::query(&format!("CREATE DATABASE {name}"))
+        .execute(&admin)
+        .await
+        .unwrap();
+    let store = PostgresStore::connect(&format!("{base}/{name}"))
+        .await
+        .unwrap();
+    store.migrate().await.unwrap();
+
+    let mut changes = store.changes().expect("signals changes");
+    tokio::time::timeout(std::time::Duration::from_secs(5), changes.changed())
+        .await
+        .expect("listener connects")
+        .unwrap();
+    changes.borrow_and_update();
+
+    let held = unique("wake-gap");
+    let mut tx = store.pool().begin().await.unwrap();
+    let gap = u64::try_from(insert_held_log_row(&mut tx, &held).await).unwrap();
+    let checkpoint = gap - 1;
+    let later = unique("wake-later");
+    store
+        .append_events("Account", &later, 0, &[event(1)])
+        .await
+        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), changes.changed())
+        .await
+        .expect("the committed event notifies")
+        .unwrap();
+    changes.borrow_and_update();
+
+    // The runner in #30 stops when `read_all` returns an empty page. That page is not the
+    // end of the log while the hole is open: the later event is already committed.
+    let first = store.read_all(checkpoint, 50).await.unwrap();
+    assert!(
+        first.iter().all(|record| record.position < gap),
+        "first read moved past the open hole: {first:?}"
+    );
+    assert!(
+        store.waiting_position().is_some(),
+        "an empty page with a hole open must say it is waiting"
+    );
+
+    tx.rollback().await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(1), changes.changed())
+        .await
+        .expect("a rollback wakes readers within a second; it does not wait out the listen timeout")
+        .unwrap();
+    let page = store.read_all(checkpoint, 50).await.unwrap();
+    assert!(page.iter().all(|record| record.position != gap));
+    assert!(
+        page.iter().any(|record| record.stream_id == later),
+        "after the wake, the read continues past the rolled-back hole"
+    );
+    assert!(store.waiting_position().is_none());
+
+    sqlx::query(&format!("DROP DATABASE {name} WITH (FORCE)"))
+        .execute(&admin)
+        .await
+        .unwrap();
+}
+
+/// One reader moving past a hole must not throw away the snapshot another reader noted.
+#[tokio::test]
+async fn an_ahead_reader_does_not_forget_a_gap_another_reader_is_waiting_on() {
+    let Some(store) = store().await else { return };
+    let _log = LOG_HEAD.lock().await;
+    let held = unique("shared-gap");
+    let mut tx = store.pool().begin().await.unwrap();
+    let gap = u64::try_from(insert_held_log_row(&mut tx, &held).await).unwrap();
+    let checkpoint = gap - 1;
+    let later = unique("shared-later");
+    store
+        .append_events("Account", &later, 0, &[event(1)])
+        .await
+        .unwrap();
+
+    let behind = store.read_all(checkpoint, 20).await.unwrap();
+    assert!(behind.iter().all(|record| record.position < gap));
+    assert_eq!(store.waiting_position(), Some(gap));
+
+    // This cursor is already past the hole. It must not clear the note.
+    let _ahead = store.read_all(gap, 20).await.unwrap();
+    assert_eq!(
+        store.waiting_position(),
+        Some(gap),
+        "the reader that started past the hole dropped the other reader's note"
+    );
+    let again = store.read_all(checkpoint, 20).await.unwrap();
+    assert!(
+        again.iter().all(|record| record.position < gap),
+        "forgetting the note let the behind reader skip an open hole"
+    );
+
+    tx.rollback().await.unwrap();
     mark_stream_published(&store, &later).await;
 }

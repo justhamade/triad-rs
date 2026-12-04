@@ -9,6 +9,9 @@
 //!
 //! That command refuses to rewrite a checksum that is already listed, and it refuses to run
 //! when `CI` is set. `scripts/check.sh` unsets `TRIAD_UPDATE`.
+//!
+//! The digest is SHA-256 of the raw file bytes. A checkout that rewrites line endings
+//! (`core.autocrlf`) will not match. The list is sorted by file name.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -113,11 +116,12 @@ fn released_migrations_match_their_checksums() {
         if new_files.is_empty() && path.exists() {
             return;
         }
-        let mut lines: Vec<_> = current
+        let mut ordered = current.clone();
+        ordered.sort_by(|left, right| left.1.cmp(&right.1));
+        let lines: Vec<_> = ordered
             .iter()
             .map(|(hash, name)| format!("{hash}  {name}"))
             .collect();
-        lines.sort();
         let mut body = lines.join("\n");
         body.push('\n');
         fs::write(&path, body).unwrap_or_else(|err| panic!("write {}: {err}", path.display()));

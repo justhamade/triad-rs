@@ -43,7 +43,7 @@ triad-rs's own schema changes are SQL files in `crates/triad-store-postgres/migr
 - It **never changes an event's payload**. It may change what is stored around an event (as 0.2.0 did with event ids).
 - Each migration gets a line in `CHANGELOG.md`. If it does more than add, also add a note in [docs/upgrading.md](docs/upgrading.md).
 
-`scripts/check.sh` fails if a new migration contains `DROP`, `RENAME`, `ALTER COLUMN ... TYPE` or `UPDATE ... payload`. The second release of a two-release removal is the exception. Put this comment in that file so a reviewer can see the break was deliberate:
+`scripts/check.sh` fails if a new migration contains `DROP`, `RENAME`, `ALTER ... TYPE` (`COLUMN` is optional), `SET NOT NULL`, `ADD COLUMN ... NOT NULL` without a `DEFAULT`, `DELETE`, `TRUNCATE`, `UPDATE ... payload`, `CREATE UNIQUE INDEX` or `ADD CONSTRAINT`. The second release of a two-release removal is the exception. Put this comment in that file so a reviewer can see the break was deliberate:
 
 ```sql
 -- triad-migration: reviewed
