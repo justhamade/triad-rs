@@ -1,6 +1,7 @@
 # ADR 0001: Build the UI on the server (Axum + Maud + Datastar)
 
-- **Status:** Proposed. Nothing here is built yet; [status.md](../status.md) lists it as planned.
+- **Status:** Accepted. Built in `crates/triad-web` and `examples/bank-web`; the guide is
+  [web.md](../web.md), and [status.md](../status.md) lists what works today.
 - **Date:** 2026-12-04
 
 ## Why
@@ -55,7 +56,8 @@ these is a boundary between teams.
 3. `triad-rs-web` turns the form fields into `AccountCommand::Deposit` and runs it through the
    existing `Runtime`.
 4. On success, the page's Maud view is rendered again and sent back. On a business error, the
-   error's hint (already declared in the catalog) appears next to the form.
+   error's message appears next to the form. Debug builds also show its code and the hint
+   declared in the catalog.
 5. Every other browser watching that account gets the new HTML over its live connection.
 
 ### Where the code lives
@@ -63,13 +65,16 @@ these is a boundary between teams.
 ```text
 examples/bank-web/src/
   main.rs              starts the server
+  lib.rs               mounts the features
   layout.rs            the page shell
   features/
     accounts/
-      mod.rs           routes
+      mod.rs           the Feature: routes, auth, example states for the form check
       views.rs         Maud templates using bank types
-      live.rs          what this page watches for live updates
 ```
+
+Live updates need no code per feature. One task per app follows the store's log and renders
+each changed view again, once, for everyone watching it.
 
 A feature is the aggregate in the domain crate plus one folder under `features/`, owned by the
 same person.
@@ -78,7 +83,7 @@ same person.
 
 | Piece | Decision | Why |
 |---|---|---|
-| **Maud** (`maud` 0.27, MIT OR Apache-2.0) | **Depend on it**, re-exported as `triad_web::maud` | It's a template compiler (a procedural macro). Copying it means maintaining an HTML parser. Apps write `html!` themselves, so a copy would give them a `Markup` type that doesn't work with other crates using Maud. The re-export makes every app use the version we tested |
+| **Maud** (`maud` 0.27, MIT OR Apache-2.0) | **Depend on it**, re-exported as `triad_web::maud` | It's a template compiler (a procedural macro). Copying it means maintaining an HTML parser. Apps write `html!` themselves, so a copy would give them a `Markup` type that doesn't work with other crates using Maud. Because `html!` expands to `extern crate maud`, an app lists `maud = "0.27"` too; Cargo resolves it to the version we tested, and `cargo triad doctor` checks it |
 | **Datastar JS** (MIT) | **Include the file** in the repo, pinned, with its licence header, version and checksum | Served from inside the binary: no CDN, no third-party fetch at runtime, works offline |
 | **Datastar Rust crate** (`datastar` 0.4.3) | **Don't use it; write our own** small module in `triad-rs-web` (roughly 150–250 lines) | It's pre-1.0 and still changing. Most of its ~3,000 lines are adapters for other frameworks and code for reading JSON signals, which we don't use. We only send one or two event types, tested against the pinned JS version |
 
@@ -127,15 +132,15 @@ milliseconds anyway. What matters:
 
 ## Plan
 
-**Before we start**, the core needs a state cache and a way to tell the web layer that a stream
-changed. Both touch code another branch is changing (issues #6 and #7), so this starts after that
-branch merges.
+The state cache came with the core work in issues #6 and #7. `Store::changes` (issue #8) tells the
+web layer that the log moved: a watch channel in `MemoryStore`, `LISTEN`/`NOTIFY` in Postgres.
 
-1. Build `triad-rs-web`: forms to commands, live updates, embedded assets, compression.
-2. Build `examples/bank-web` with one feature: an account page with a live balance.
-3. Measure round trips and live updates under load (issue #3).
-4. Add `cargo triad new --with web`, and mark each piece "works today" in
-   [status.md](../status.md) only once it's built and tested.
+1. Done: build `triad-rs-web`, with forms to commands, live updates, embedded assets and
+   compression.
+2. Done: build `examples/bank-web` with one feature, an account page with a live balance.
+3. Still to do: measure round trips and live updates under load (issue #3).
+4. Done: add `cargo triad new --with web`. Each piece is marked "works today" in
+   [status.md](../status.md).
 
 ## Later, if needed
 

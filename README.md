@@ -161,7 +161,7 @@ cargo triad add aggregate Invoice         # a second aggregate that already pass
 cargo triad dev                           # rerun the gate on every save
 ```
 
-`cargo triad new my-api --with http` also writes a server: run `cargo run --bin server`, then open <http://127.0.0.1:3000/_triad>. (`--with`, `add` and `dev` are 0.2.0 features: until 0.2.0 is published, install `cargo-triad` from a clone; [quickstart](docs/quickstart.md) has the details.)
+`cargo triad new my-api --with http` also writes a server: run `cargo run --bin server`, then open <http://127.0.0.1:3000/_triad>. `--with web` writes a server-rendered UI where every form is a command and pages update live ([web.md](docs/web.md)). (`--with`, `add` and `dev` are 0.2.0 features: until 0.2.0 is published, install `cargo-triad` from a clone; [quickstart](docs/quickstart.md) has the details.)
 
 The [quickstart](docs/quickstart.md) continues with adding a command and watching the gate catch what you forgot (10 minutes). The [tutorial](docs/tutorial.md) builds a service from an empty crate to HTTP and Postgres (45 minutes).
 
