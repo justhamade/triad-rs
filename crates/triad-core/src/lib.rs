@@ -14,7 +14,9 @@ pub mod app;
 pub mod catalog;
 pub mod check;
 pub mod evolution;
+pub mod mermaid;
 pub mod naming;
+pub mod openapi;
 pub mod scenario;
 pub mod schema;
 
