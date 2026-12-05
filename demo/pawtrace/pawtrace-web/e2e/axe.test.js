@@ -9,8 +9,8 @@ const GALLERY = `${BASE}/_triad/components`;
 // Shop pages a guest can open. Seeded orders belong to other customers, so `/orders/ord_…`
 // is a 404 for this browser; the checkout flow covers that page while signed in as its owner.
 const SHOP = [
-  '/', '/c/dog', '/search?q=kibble', '/search?q=zzzz', '/products/SKU-1042', '/products/SKU-3002',
-  '/cart', '/checkout', '/login', '/signup', '/account', '/account/orders',
+  '/', '/products', '/products/dog', '/search?q=kibble', '/search?q=zzzz', '/products/SKU-1042', '/products/SKU-3002',
+  '/cart', '/checkout', '/login', '/signup', '/login/forgot', '/account', '/account/orders', '/account/addresses',
 ];
 const TOUR = [
   '/_triad/tour', '/_triad/tour/add-to-cart', '/_triad/tour/checkout', '/_triad/tour/declined',
@@ -21,7 +21,7 @@ const ADMIN = [
   '/admin', '/admin/orders', '/admin/orders/ord_1001', '/admin/orders/ord_1064', '/admin/payments',
   '/admin/customers', '/admin/customers/cus_maya', '/admin/inventory', '/admin/inventory?low=true',
   '/admin/inventory/SKU-3002', '/admin/purchase-orders', '/admin/purchase-orders/PO-2303',
-  '/admin/suppliers', '/admin/analytics',
+  '/admin/suppliers', '/admin/analytics', '/admin/audit',
 ];
 
 async function asAdmin(page) {

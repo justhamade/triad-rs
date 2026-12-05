@@ -20,14 +20,14 @@ async fn home_lists_categories_best_sellers_and_the_catalog() {
     assert!(html.contains("Shop by pet"));
     assert!(html.contains("Best sellers"));
     assert!(html.contains("Trailhead Salmon Kibble"));
-    assert!(html.contains(r#"href="/c/dog""#));
+    assert!(html.contains(r#"href="/products/dog""#));
     assert_light("/", &html);
 }
 
 #[tokio::test]
 async fn a_category_lists_only_its_products_and_sorts() {
     let app = router(&seeded().await);
-    let (status, html) = get(&app, "/c/dog?sort=price_asc").await;
+    let (status, html) = get(&app, "/products/dog?sort=price_asc").await;
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains("Trailhead Salmon Kibble"));
     assert!(
@@ -35,9 +35,13 @@ async fn a_category_lists_only_its_products_and_sorts() {
         "a cat toy is not in Dog"
     );
     assert!(html.contains(r#"value="price_asc" selected"#));
-    assert_light("/c/dog", &html);
+    assert_light("/products/dog", &html);
+    assert!(
+        html.contains(r#"href="/products/dog" aria-current="page""#),
+        "the category nav item follows the path"
+    );
 
-    let (status, _) = get(&app, "/c/dragons").await;
+    let (status, _) = get(&app, "/products/dragons").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
@@ -128,11 +132,11 @@ async fn checkout_rejects_a_bad_postal_code_then_places_and_pays_the_order() {
     assert_eq!(status, StatusCode::OK, "{sse}");
     settle(&runtime).await;
 
-    let (status, html) = get(&app, "/orders/ord_test0001").await;
+    let (status, html) = get(&app, "/account/orders/ord_test0001").await;
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains("Your order is paid"), "{html}");
     assert!(html.contains("Card ending 4242"));
-    assert_light("/orders/ord_test0001", &html);
+    assert_light("/account/orders/ord_test0001", &html);
 
     let (_, html) = get(&app, "/account/orders").await;
     assert!(html.contains("ord_test0001"));

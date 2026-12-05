@@ -18,6 +18,19 @@ pub struct ShopNav {
     pub category: Option<String>,
     /// Search text to keep in the box.
     pub search: String,
+    /// This request's path, so the header marks the item that matches it.
+    pub path: String,
+}
+
+impl ShopNav {
+    /// A page at `path`.
+    #[must_use]
+    pub fn at(path: impl Into<String>) -> Self {
+        Self {
+            path: path.into(),
+            ..Self::default()
+        }
+    }
 }
 
 /// A shop page: header (with the live cart badge), `body` in `<main>`, footer.
@@ -34,15 +47,28 @@ pub fn shop_page(
         search: nav.search.clone(),
         theme: session.theme,
         cart_count: 0,
+        path: nav.path.clone(),
     };
     triad_web::page(
         &format!("{title} · Pawtrace"),
         html! {
-            div.app.brand-shop data-theme=(session.theme.as_str()) {
+            div.app.brand-shop data-theme=(session.theme.as_str()) data-on:popstate__window="@get(location.pathname + location.search)" {
                 (shop_header_with(&header, cart))
                 main.shop-main id="main" tabindex="-1" { (body) }
                 (shop_footer())
             }
+        },
+    )
+}
+
+/// A sign-in page: the auth card only, no shop or admin navigation.
+#[must_use]
+pub fn auth_document(title: &str, theme: ThemeChoice, admin: bool, body: Markup) -> Markup {
+    let brand = if admin { "brand-admin" } else { "brand-shop" };
+    triad_web::page(
+        &format!("{title} · Pawtrace"),
+        html! {
+            div class=(format!("app {brand}")) data-theme=(theme.as_str()) { (body) }
         },
     )
 }
@@ -65,7 +91,7 @@ pub fn admin_page(
     triad_web::page(
         &format!("{title} · Pawtrace admin"),
         html! {
-            div.app.brand-admin data-theme=(theme.as_str()) { (admin_shell_with(&props, body)) }
+            div.app.brand-admin data-theme=(theme.as_str()) data-on:popstate__window="@get(location.pathname + location.search)" { (admin_shell_with(&props, body)) }
         },
     )
 }
@@ -82,6 +108,18 @@ pub fn respond(session: &Session, status: StatusCode, page: Markup) -> Response 
 #[must_use]
 pub fn is_datastar(headers: &HeaderMap) -> bool {
     headers.contains_key("datastar-request")
+}
+
+/// An SSE patch that replaces `#auth-go` with an element whose `data-init` navigates.
+/// Datastar expressions are allowed by the page policy; an inline script is not.
+#[must_use]
+pub fn auth_redirect(location: &str) -> String {
+    let location = location.replace('\\', "\\\\").replace('\'', "\\'");
+    let markup =
+        format!("<div id=\"auth-go\" data-init=\"window.location.assign('{location}')\"></div>");
+    triad_web::sse::PatchElements::new(&markup)
+        .mode(triad_web::sse::Mode::Replace)
+        .to_event()
 }
 
 /// An SSE response that patches `markup` into the page by its id.

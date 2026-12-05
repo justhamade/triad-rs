@@ -19,7 +19,7 @@ use serde::Deserialize;
 use triad_http::Shared;
 use triad_runtime::Store;
 use triad_web::WebApp;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::Markup;
 
 use crate::components::data_table::SortDir;
 use crate::components::empty_state::{EmptyStateProps, empty_state};
@@ -44,6 +44,7 @@ fn routes<S: Store + 'static>(runtime: Shared<S>) -> Router {
         .route("/admin/orders", get(sales::orders::<S>))
         .route("/admin/orders/{id}", get(sales::order::<S>))
         .route("/admin/payments", get(payments::<S>))
+        .route("/admin/audit", get(audit_page::<S>))
         .route("/admin/customers", get(sales::customers::<S>))
         .route("/admin/customers/{id}", get(sales::customer::<S>))
         .route("/admin/inventory", get(erp::inventory::<S>))
@@ -223,11 +224,133 @@ fn short_day(text: &str) -> String {
         .map_or_else(|| text.to_owned(), |d| crate::format::day(d * 86_400_000))
 }
 
-/// A section that loads when it scrolls into view.
-fn lazy(id: &str, url: &str, label: &str) -> Markup {
-    html! {
-        div id=(id) class="lazy-panel" data-on-intersect__once=(format!("@get('{url}')")) aria-busy="true" {
-            p.muted.small { "Loading " (label) "…" }
+/// `GET /admin/audit?q&page`. Recent events from the orders and customers on the first page,
+/// so a direct load of a filter or a page is the whole table.
+async fn audit_page<S: Store + 'static>(
+    State(runtime): State<Shared<S>>,
+    axum::extract::Query(params): axum::extract::Query<TableParams>,
+    headers: HeaderMap,
+) -> Response {
+    use crate::components::data_table::{Column, DataTableProps, data_table_with};
+    use pawtrace::queries::{Keyed, OrderSummary, Page};
+    use pawtrace::views::{CatalogRow, CustomerRow};
+    use triad_web::maud::html;
+
+    let mut hits: Vec<(String, String, String, String)> = Vec::new();
+    let mut push = |actor: String, event: String, label: String, href: String| {
+        hits.push((actor, event, label, href));
+    };
+    let orders: Page<OrderSummary> = crate::read::query(&runtime, "Orders", serde_json::json!({}))
+        .await
+        .unwrap_or(Page {
+            items: Vec::new(),
+            page: 1,
+            pages: 1,
+            total: 0,
+        });
+    for order in orders.items.iter().take(12) {
+        if let Ok(events) = runtime.store().load_enriched("Order", &order.id).await {
+            for event in events.iter().rev().take(4) {
+                push(
+                    event.meta.actor.clone().unwrap_or_else(|| "system".into()),
+                    event.event_type.clone(),
+                    format!("Order {}", order.id),
+                    format!("/admin/orders/{}", order.id),
+                );
+            }
         }
     }
+    let customers: Page<Keyed<CustomerRow>> =
+        crate::read::query(&runtime, "Customers", serde_json::json!({}))
+            .await
+            .unwrap_or(Page {
+                items: Vec::new(),
+                page: 1,
+                pages: 1,
+                total: 0,
+            });
+    for customer in customers.items.iter().take(8) {
+        if let Ok(events) = runtime
+            .store()
+            .load_enriched("Customer", &customer.id)
+            .await
+        {
+            for event in events.iter().rev().take(3) {
+                push(
+                    event.meta.actor.clone().unwrap_or_else(|| "system".into()),
+                    event.event_type.clone(),
+                    customer.row.name.clone(),
+                    format!("/admin/customers/{}", customer.id),
+                );
+            }
+        }
+    }
+    let catalog: Vec<Keyed<CatalogRow>> =
+        crate::read::query(&runtime, "Catalog", serde_json::json!({}))
+            .await
+            .unwrap_or_default();
+    for product in catalog.iter().take(6) {
+        if let Ok(events) = runtime.store().load_enriched("Product", &product.id).await {
+            for event in events.iter().rev().take(2) {
+                push(
+                    event.meta.actor.clone().unwrap_or_else(|| "system".into()),
+                    event.event_type.clone(),
+                    product.row.name.clone(),
+                    format!("/admin/inventory/{}", product.id),
+                );
+            }
+        }
+    }
+    let q = params.q().to_lowercase();
+    if !q.is_empty() {
+        hits.retain(|(actor, event, label, _)| {
+            actor.to_lowercase().contains(&q)
+                || event.to_lowercase().contains(&q)
+                || label.to_lowercase().contains(&q)
+        });
+    }
+    let page_size = 15usize;
+    let pages = hits.len().div_ceil(page_size).max(1);
+    let page = params
+        .page
+        .as_deref()
+        .and_then(|raw| raw.parse::<usize>().ok())
+        .filter(|n| *n >= 1)
+        .unwrap_or(1)
+        .min(pages);
+    let slice = hits.iter().skip((page - 1) * page_size).take(page_size);
+    let rows = slice
+        .map(|(actor, event, label, href)| {
+            vec![
+                html! { (actor) },
+                html! { span.mono { (event) } },
+                html! { a.link href=(href) { (label) } },
+            ]
+        })
+        .collect();
+    let table = data_table_with(
+        &DataTableProps {
+            id: "audit".into(),
+            caption: format!("{} events", hits.len()),
+            columns: vec![
+                Column::text("actor", "Actor").fixed(),
+                Column::text("event", "Event").fixed(),
+                Column::text("record", "Record").fixed(),
+            ],
+            href: "/admin/audit".into(),
+            filter: Some(params.q()),
+            page: u32::try_from(page).unwrap_or(1),
+            pages: u32::try_from(pages).unwrap_or(1),
+            empty: "No events match.".into(),
+            ..DataTableProps::default()
+        },
+        rows,
+    );
+    page_or_table(&headers, "Audit", "/admin/audit", table, |table| {
+        html! {
+            h1.page-title { "Audit" }
+            p.muted { "Who did what, from the event log. Filter and page are part of the URL." }
+            (table)
+        }
+    })
 }

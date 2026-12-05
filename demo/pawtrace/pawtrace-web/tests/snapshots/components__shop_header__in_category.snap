@@ -21,20 +21,23 @@ expression: example.pretty()
         Pawtrace
       </span>
     </a>
-    <nav class="shop-nav" aria-label="Categories">
-      <a class="nav-link" href="/c/dog">
+    <nav class="shop-nav" aria-label="Shop">
+      <a class="nav-link" href="/products">
+        Products
+      </a>
+      <a class="nav-link" href="/products/dog">
         Dog
       </a>
-      <a class="nav-link" href="/c/cat" aria-current="page">
+      <a class="nav-link" href="/products/cat" aria-current="page">
         Cat
       </a>
-      <a class="nav-link" href="/c/fish">
+      <a class="nav-link" href="/products/fish">
         Fish
       </a>
-      <a class="nav-link" href="/c/bird">
+      <a class="nav-link" href="/products/bird">
         Bird
       </a>
-      <a class="nav-link" href="/c/small-pets">
+      <a class="nav-link" href="/products/small-pets">
         Small pets
       </a>
     </nav>

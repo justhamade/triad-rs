@@ -193,7 +193,8 @@ fn header_view(headers: &HeaderMap) -> triad_core::query::HeaderView {
     }))
 }
 
-/// Redirects an unsigned staff request to the login page. Datastar gets 401.
+/// Redirects an unsigned staff request to the login page, remembering the URL that was
+/// requested. Datastar gets 401.
 pub async fn require_staff(request: Request<Body>, next: Next) -> Response {
     if accounts::admin_cookie(request.headers())
         .is_some_and(|token| Accounts::shared().admin(token).is_some())
@@ -204,11 +205,85 @@ pub async fn require_staff(request: Request<Body>, next: Next) -> Response {
     if request.headers().contains_key("datastar-request") {
         return StatusCode::UNAUTHORIZED.into_response();
     }
+    let requested = request
+        .uri()
+        .path_and_query()
+        .map(|p| p.as_str())
+        .unwrap_or("/admin");
     Response::builder()
         .status(StatusCode::SEE_OTHER)
-        .header("location", "/admin/login")
+        .header("location", login_location("/admin/login", requested))
         .body(Body::empty())
         .unwrap_or_else(|_| StatusCode::UNAUTHORIZED.into_response())
+}
+
+/// `/login?next=…` (or the staff login) with `next` percent-encoded.
+#[must_use]
+pub fn login_location(login: &str, next: &str) -> String {
+    format!("{login}?next={}", encode_query(next))
+}
+
+/// A same-origin path to send someone after login.
+///
+/// Accepts only a single-slash path, optionally with a query. Absolute URLs, protocol-relative
+/// URLs (`//host`), backslashes and control characters fall back to `fallback`, so `next`
+/// cannot be an open redirect.
+#[must_use]
+pub fn safe_next(raw: &str, fallback: &str) -> String {
+    let raw = raw.trim();
+    if raw.is_empty()
+        || raw
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+    {
+        return fallback.to_owned();
+    }
+    let decoded = percent_decode(raw);
+    if is_local_path(&decoded) {
+        decoded
+    } else {
+        fallback.to_owned()
+    }
+}
+
+fn is_local_path(value: &str) -> bool {
+    value.starts_with('/')
+        && !value.starts_with("//")
+        && !value.contains('\\')
+        && !value.contains("://")
+        && !value.chars().any(|c| c.is_control() || c.is_whitespace())
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+            if let Ok(byte) = u8::from_str_radix(hex, 16) {
+                out.push(byte);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn encode_query(value: &str) -> String {
+    let mut out = String::new();
+    for b in value.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char);
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
 }
 
 /// Shop cookie currently on the request, if any.
@@ -224,4 +299,40 @@ pub fn admin_token(headers: &HeaderMap) -> Option<String> {
     session::cookie(headers, ADMIN_COOKIE)
         .filter(|token| session::valid_token(token))
         .map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::safe_next;
+
+    #[test]
+    fn next_stays_on_this_site() {
+        assert_eq!(
+            safe_next("/admin/orders/ord_1?status=Placed&page=2", "/admin"),
+            "/admin/orders/ord_1?status=Placed&page=2"
+        );
+        assert_eq!(
+            safe_next("%2Faccount%2Forders%3Fpage%3D2", "/account"),
+            "/account/orders?page=2"
+        );
+        for off_site in [
+            "https://evil.example/admin",
+            "http://evil.example",
+            "//evil.example",
+            "//evil.example/admin",
+            "///evil.example",
+            "/\\evil.example",
+            "\\\\evil.example",
+            "%2F%2Fevil.example",
+            "%5C%5Cevil.example",
+            "https:evil.example",
+            "/admin\r\nLocation: https://evil.example",
+            "javascript:alert(1)",
+            "/admin/login?next=https://evil.example",
+        ] {
+            assert_eq!(safe_next(off_site, "/admin"), "/admin", "{off_site}");
+        }
+        assert_eq!(safe_next("", "/account"), "/account");
+        assert_eq!(safe_next("   ", "/account"), "/account");
+    }
 }

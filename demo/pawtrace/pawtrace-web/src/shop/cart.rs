@@ -174,7 +174,7 @@ pub fn cart_view(view: View<'_, Cart>) -> Markup {
 
 fn placing(cart: &Cart) -> Markup {
     let order = cart.order_id.clone().unwrap_or_default();
-    let href = format!("/orders/{order}");
+    let href = format!("/account/orders/{order}");
     html! {
         div.placing role="status" data-init=(format!("window.location.assign('{href}')")) {
             span.btn-spinner aria-hidden="true" {}

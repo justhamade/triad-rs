@@ -10,12 +10,14 @@ use super::icon::{Icon, svg};
 use super::theme_toggle::{ThemeChoice, ThemeToggleProps, theme_toggle};
 
 /// The back office sections: path, label, icon.
-pub const SECTIONS: [(&str, &str, Icon); 5] = [
+pub const SECTIONS: [(&str, &str, Icon); 7] = [
     ("/admin", "Overview", Icon::Overview),
     ("/admin/orders", "Orders", Icon::Bag),
     ("/admin/customers", "Customers", Icon::Crm),
+    ("/admin/payments", "Payments", Icon::Card),
     ("/admin/inventory", "Inventory", Icon::Erp),
     ("/admin/analytics", "Analytics", Icon::Analytics),
+    ("/admin/audit", "Audit", Icon::Clipboard),
 ];
 
 /// More ERP links, under Inventory: path, label, icon.
@@ -54,9 +56,11 @@ fn initials(name: &str) -> String {
 
 fn nav_link(path: &str, label: &str, icon: Icon, current: &str) -> Markup {
     let here = if path == "/admin" {
-        current == path
+        current == "/admin" || current == "/admin/"
     } else {
-        current.starts_with(path)
+        current == path
+            || current.starts_with(&format!("{path}/"))
+            || current.starts_with(&format!("{path}?"))
     };
     html! {
         a.side-link href=(path) aria-current=[here.then_some("page")] {
