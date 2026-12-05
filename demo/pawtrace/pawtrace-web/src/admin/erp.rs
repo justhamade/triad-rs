@@ -38,10 +38,12 @@ pub fn live<S: Store + 'static>(web: WebApp<S>, runtime: &Shared<S>) -> WebApp<S
     web.live_query_rendered(crate::identity::guarded_query(runtime, "PurchaseOrders"), |id, _params, value| {
         html! { div id=(id) class="triad-query" { (po_table(&parse::<Vec<_>>(value).unwrap_or_default())) } }
     })
+    // region: tour-movements-live
     .live_query_rendered(crate::identity::guarded_query(runtime, "ProductMovements"), |id, _params, value| {
         let row: Option<CatalogRow> = parse(value);
         html! { div id=(id) class="triad-query" { @if let Some(row) = row { (movements(&row)) } } }
     })
+    // endregion
 }
 
 fn crumbs(section: (&str, &str), here: &str) -> Option<BreadcrumbProps> {

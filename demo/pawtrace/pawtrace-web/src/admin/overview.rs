@@ -34,9 +34,11 @@ use crate::shop::pages::status_badge;
 
 /// The overview's and analytics' live queries.
 pub fn live<S: Store + 'static>(web: WebApp<S>, runtime: &Shared<S>) -> WebApp<S> {
+    // region: tour-dashboard-live
     web.live_query_rendered(crate::identity::guarded_query(runtime, "Dashboard"), |id, _params, value| {
         html! { div id=(id) class="triad-query" { (kpis(parse(value).as_ref())) } }
     })
+    // endregion
     .live_query_rendered(crate::identity::guarded_query(runtime, "ReorderQueue"), |id, _params, value| {
         html! { div id=(id) class="triad-query" { (reorder_list(&parse::<Vec<_>>(value).unwrap_or_default())) } }
     })

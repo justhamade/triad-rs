@@ -70,6 +70,18 @@ pub async fn get(app: &Router, uri: &str) -> (StatusCode, String) {
     send(app, request).await
 }
 
+/// A response header, as the test visitor sees it.
+pub async fn header_of(app: &Router, uri: &str, name: header::HeaderName) -> Option<String> {
+    use tower::ServiceExt as _;
+    let request = Request::get(uri).body(Body::empty()).unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    response
+        .headers()
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned)
+}
+
 /// A Datastar `@get` (a table's sort, a lazy panel): answered with a patch.
 pub async fn datastar_get(app: &Router, uri: &str) -> (StatusCode, String) {
     let request = Request::get(uri)

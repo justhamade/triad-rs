@@ -59,6 +59,7 @@ from triad_log order by position desc limit 20;
 | `/` | The shop: categories, search, product pages, the cart, checkout and order history (`/account/orders`) |
 | `/admin` | The back office: overview, orders, customers (CRM), inventory, purchase orders and suppliers (ERP), and analytics |
 | `/_triad` | The dev dashboard (debug builds only). Its **Components** tab is the gallery at `/_triad/components` |
+| `/_triad/tour` | The guided tour (debug builds only): five journeys, such as add to cart or a declined card, told step by step beside the code that runs them, with a link to each journey's trace. It is also the dashboard's **Tour** tab |
 
 Sign in at `/login` (shop) or `/admin/login` (staff). The seeded passwords are fake and are
 listed in the [Pawtrace README](../README.md). At checkout, card `4242 4242 4242 4242` is
@@ -76,8 +77,11 @@ cancels the order, releases the reserved stock and clears the cart.
   in `decide`. A rejection comes back as a Datastar patch with the message beside the field.
 - **Reads:** pages read declared queries over projections (`src/read.rs`). The parts that change
   on their own are live queries or live views, and they close on `WebApp::shutdown_handle`.
-- **Processes:** checkout, stock and restock are `Process` blocks in the domain.
+- **Processes:** checkout, stock, restock and merge are `Process` blocks in the domain.
   `src/driver.rs` runs their command intents in the web process.
+- **Tour:** `src/tour.rs`. The code it shows is marked in its own file with `// region: tour-…`
+  and `// endregion` and read with `include_str!` and `triad_web::teach`, never copied. Its tests
+  fail if a named region is missing or empty, or if a marked region is not shown.
 - **Styles:** design tokens and the stylesheet are `assets/tokens.css` and `assets/app.css`.
   Fonts are self-hosted (`assets/fonts`), icons are inline SVG, and charts are SVG rendered on
   the server. The shop and the back office both have light and dark themes. Motion follows the

@@ -310,6 +310,7 @@ fn settle() -> Command<Payment, Settle> {
         .emits::<TimedOut>()
         .rejects(PaymentError::AlreadyProcessed, 409, "This payment is already settled.")
         .rejects(PaymentError::NotReady, 409, "Wait for the delay, or the timeout.")
+        // region: tour-authorize
         .decide_with_ctx(|payment, input, ctx| {
             if payment.status != PaymentStatus::Requested {
                 return Err(PaymentError::AlreadyProcessed);
@@ -322,6 +323,7 @@ fn settle() -> Command<Payment, Settle> {
                 Settlement::TimedOut => TimedOut { amount_cents: payment.amount_cents, card_last4: payment.card_last4.clone(), at_ms: ctx.now_ms }.into(),
             }])
         })
+        // endregion
         .behaviors(|scenario| {
             vec![
                 scenario("A good card is approved after the delay")

@@ -586,6 +586,7 @@ fn add_item() -> Command<Cart, AddItem> {
             422,
             "Send 1 to 20 units in total per product.",
         )
+        // region: tour-add-item
         .decide(|cart, input| {
             open_only(cart)?;
             let already = cart.line(&input.sku).map_or(0, |l| l.line.qty);
@@ -597,6 +598,7 @@ fn add_item() -> Command<Cart, AddItem> {
                 qty: input.qty,
             })
         })
+        // endregion
         .behaviors(|scenario| {
             vec![
                 scenario("Add an item")
@@ -805,6 +807,7 @@ fn check_out() -> Command<Cart, CheckOut> {
             422,
             "Send a card number that passes the Luhn check.",
         )
+        // region: tour-check-out
         .decide_with_ctx(|cart, input, ctx| {
             open_only(cart)?;
             if cart.lines.is_empty() {
@@ -841,6 +844,7 @@ fn check_out() -> Command<Cart, CheckOut> {
                 at_ms: ctx.now_ms,
             })
         })
+        // endregion
         .behaviors(|scenario| {
             let ok = sample_checkout();
             vec![
@@ -941,12 +945,14 @@ fn reopen() -> Command<Cart, Reopen> {
         .input::<Reopen>()
         .emits::<Reopened>()
         .rejects(CartError::NotCheckedOut, 409, "Only a checked-out cart reopens.")
+        // region: tour-reopen
         .decide(|cart, input| {
             if cart.status != CartStatus::CheckedOut {
                 return Err(CartError::NotCheckedOut);
             }
             Ok(Reopened { reason: input.reason.clone() })
         })
+        // endregion
         .behaviors(|scenario| {
             vec![
                 scenario("Reopen after a declined card")

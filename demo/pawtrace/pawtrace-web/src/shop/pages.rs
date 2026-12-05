@@ -305,9 +305,11 @@ async fn product<S: Store + 'static>(
         return not_found(&session, cart, "Product");
     };
     let cart_id = session.cart_id();
+    // region: tour-add-form
     let add = CommandForm::new::<Cart>(&cart_id, "AddItem")
         .at(CART_BASE)
         .view("badge");
+    // endregion
     let available = row.available();
     let params = [("sku", sku.as_str())];
     let live_url = live_query_path("/q/products/{sku}", &params);
@@ -348,7 +350,10 @@ async fn product<S: Store + 'static>(
             ol.log {
                 @for m in row.movements.iter().rev() { (log_line("event", &format!("Product.{} {} × {} ({})", m.kind, sku, m.qty, m.reference))) }
             }
-            p { a href="/_triad" { "Open the dev dashboard" } }
+            p {
+                a href="/_triad" { "Open the dev dashboard" }
+                @if cfg!(debug_assertions) { " or " a href="/_triad/tour/add-to-cart" { "follow this button through the code" } }
+            }
         }))
     };
     let nav = ShopNav {

@@ -604,3 +604,40 @@ button.side-link { width: 100%; border: 0; background: none; font: inherit; font
 
   .toast { animation: m-toast .3s var(--ease-out); }
 }
+
+/* Guided tour (/_triad/tour, debug builds). Code is dark in both themes, like the drawer. */
+.tour { display: grid; gap: var(--space-24); }
+.tour-intro { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-24); align-items: start; }
+.tour-journeys { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-16); }
+.tour-journeys .card-body { display: grid; gap: var(--space-12); }
+.tour-flow { margin: 0; --flow-box: var(--surface-2); --flow-line: var(--line-hover); --flow-ink: var(--ink); --flow-muted: var(--ink-3); --flow-accent: var(--accent); --flow-on: var(--accent-soft); }
+.tour-flow .flow { display: block; width: 100%; max-width: 780px; margin: 0 auto; }
+.tour-glossary { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-4) var(--space-16); margin-top: var(--space-16); font-size: var(--text-13); }
+.tour-glossary dt { font-weight: 600; }
+.tour-glossary dd { margin: 0; color: var(--ink-3); }
+.tour-stages { display: flex; flex-wrap: wrap; gap: var(--space-6); margin: 0; padding: 0; list-style: none; }
+.tour-stage { padding: 0 var(--space-8); border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--accent-strong); font-size: var(--text-11); font-weight: 600; line-height: 22px; }
+.tour-try, .tour-links { display: grid; gap: var(--space-6); margin: 0 0 var(--space-12); padding-left: 1.25em; }
+.tour-step { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-24); align-items: start; padding-top: var(--space-24); border-top: 1px solid var(--line); }
+.tour-step-text { display: grid; gap: var(--space-12); align-content: start; }
+.tour-step-text p { margin: 0; line-height: 1.6; }
+.tour-step-number { font-size: var(--text-12); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-strong); }
+.tour-step-title { margin: 0; font-family: var(--font-display); font-size: var(--text-20); letter-spacing: var(--tracking-display); }
+.tour-step-code { display: grid; gap: var(--space-16); min-width: 0; }
+@media (max-width: 900px) { .tour-intro, .tour-step { grid-template-columns: minmax(0, 1fr); } }
+.code-block { margin: 0; overflow: hidden; border: 1px solid var(--insp-line); border-radius: var(--radius-10); background: var(--insp-bg); color: var(--insp-ink); }
+.code-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4) var(--space-12); padding: var(--space-8) var(--space-12); border-bottom: 1px solid var(--insp-line); font-size: var(--text-12); }
+.code-title { font-weight: 600; }
+.code-file { color: var(--insp-muted); font-family: var(--font-mono); overflow-wrap: anywhere; }
+.code { margin: 0; padding: var(--space-12); overflow: auto; font-family: var(--font-mono); font-size: var(--text-12); line-height: 1.6; tab-size: 4; }
+.code:focus-visible { outline: 2px solid var(--insp-accent); outline-offset: -2px; }
+.code .hl-k { color: var(--insp-violet); }
+.code .hl-s { color: var(--insp-ok); }
+.code .hl-c { color: var(--insp-muted); font-style: italic; }
+.code .hl-n { color: var(--insp-warn); }
+.code .hl-t { color: var(--insp-info); }
+.code .hl-f { color: var(--insp-link); }
+.code .hl-m, .code .hl-l { color: var(--insp-pink); }
+.code .hl-a { color: var(--insp-muted); }
+/* The flow diagram: triad_web::teach::FLOW_CSS, verbatim (a test checks it). */
+.flow{max-width:100%;height:auto;font-family:inherit}.flow-box{fill:var(--flow-box,#f4f4f5);stroke:var(--flow-line,#a1a1aa);stroke-width:1.5}.flow-title{fill:var(--flow-ink,#18181b);font-size:15px;font-weight:600}.flow-caption{fill:var(--flow-muted,#52525b);font-size:12px}.flow-arrow{fill:none;stroke:var(--flow-line,#a1a1aa);stroke-width:1.5}.flow-head{fill:var(--flow-line,#a1a1aa)}.flow-head-on{fill:var(--flow-accent,#2563eb)}.flow-dim{opacity:.45}.flow-on .flow-box{fill:var(--flow-on,#dbeafe);stroke:var(--flow-accent,#2563eb);stroke-width:2.5}.flow-arrow.flow-on{stroke:var(--flow-accent,#2563eb);stroke-width:2.5;opacity:1}

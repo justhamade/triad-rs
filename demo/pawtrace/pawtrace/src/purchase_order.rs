@@ -339,6 +339,7 @@ fn receive() -> Command<PurchaseOrder, Receive> {
             403,
             "Only admin or ops can purchase.",
         )
+        // region: tour-receive
         .decide_with_ctx(|po, _input, ctx| {
             purchasing(ctx)?;
             if po.status != PoStatus::Submitted {
@@ -350,6 +351,7 @@ fn receive() -> Command<PurchaseOrder, Receive> {
                 at_ms: ctx.now_ms,
             })
         })
+        // endregion
         .behaviors(|scenario| {
             vec![
                 scenario("Receive a submitted order")

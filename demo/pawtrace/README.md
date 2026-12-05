@@ -24,7 +24,8 @@ the shop, the admin and the inspector at `/_triad` all run on one event log.
 | [AWS with Terraform](#aws-with-terraform) | | Not built yet |
 
 Wherever it runs, open the shop at `/`, the back office at `/admin` and the inspector at
-`/_triad`. A guest can browse and check out. An account is optional: sign up at `/signup` or
+`/_triad`. Debug builds also serve a guided tour at `/_triad/tour` that follows five journeys
+through the code. A guest can browse and check out. An account is optional: sign up at `/signup` or
 log in at `/login`. Logging in merges the guest cart into the account cart (same SKU quantities
 are summed, capped at 20, and only the units stock can spare are kept). The session cookie is
 rotated. A decline reopens that cart so the shopper can retry; a timeout releases the stock

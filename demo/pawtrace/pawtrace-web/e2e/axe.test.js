@@ -12,6 +12,10 @@ const SHOP = [
   '/', '/c/dog', '/search?q=kibble', '/search?q=zzzz', '/products/SKU-1042', '/products/SKU-3002',
   '/cart', '/checkout', '/login', '/signup', '/account', '/account/orders',
 ];
+const TOUR = [
+  '/_triad/tour', '/_triad/tour/add-to-cart', '/_triad/tour/checkout', '/_triad/tour/declined',
+  '/_triad/tour/restock', '/_triad/tour/live-dashboard',
+];
 const ADMIN = [
   '/admin/login',
   '/admin', '/admin/orders', '/admin/orders/ord_1001', '/admin/orders/ord_1064', '/admin/payments',
@@ -72,6 +76,11 @@ for (const theme of ['light', 'dark']) {
       // Panels below the fold load as they scroll in: check them too.
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await page.waitForFunction(() => !document.querySelector('.lazy-panel[aria-busy=true]'), null, { timeout: 5000 });
+      for (const line of await violations(page)) problems.push(`${path}: ${line}`);
+    }
+    for (const path of TOUR) {
+      const response = await page.goto(BASE + path);
+      assert.ok(response.ok(), `${path}: ${response.status()}`);
       for (const line of await violations(page)) problems.push(`${path}: ${line}`);
     }
     assert.deepStrictEqual(problems, []);

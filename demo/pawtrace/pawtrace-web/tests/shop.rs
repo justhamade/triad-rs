@@ -198,3 +198,52 @@ async fn order_history_is_empty_for_a_new_visitor() {
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains("No orders yet"), "{html}");
 }
+
+#[tokio::test]
+async fn the_guided_tour_follows_each_journey_through_real_code() {
+    let app = router(&seeded().await);
+    let (status, html) = get(&app, "/_triad/tour").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains("How Pawtrace works"));
+    assert_light("/_triad/tour", &html);
+
+    for path in pawtrace_web::tour::journey_paths() {
+        let (status, html) = get(&app, &path).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert!(html.contains(r#"class="code-block""#), "{path} shows code");
+        assert!(html.contains(r#"class="flow""#), "{path} draws the flow");
+        assert_light(&path, &html);
+    }
+
+    // The seed has a declined order, so its journey links straight to a trace.
+    let (_, html) = get(&app, "/_triad/tour/declined").await;
+    assert!(html.contains("/_triad#trace="), "{html}");
+    assert!(
+        html.contains(r#"target="_top""#),
+        "links leave the dashboard's frame"
+    );
+
+    // The dev dashboard frames the tour; the shop itself stays unframeable.
+    let policy = |uri| support::header_of(&app, uri, axum::http::header::CONTENT_SECURITY_POLICY);
+    assert!(
+        policy("/_triad/tour/declined")
+            .await
+            .unwrap()
+            .contains("frame-ancestors 'self'")
+    );
+    assert!(
+        policy("/")
+            .await
+            .unwrap()
+            .contains("frame-ancestors 'none'")
+    );
+
+    let (status, _) = get(&app, "/_triad/tour/teleport").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (_, html) = get(&app, "/products/SKU-1042").await;
+    assert!(
+        html.contains(r#"href="/_triad/tour/add-to-cart""#),
+        "the drawer links the tour"
+    );
+}

@@ -354,6 +354,39 @@ Fonts and images go through `WebApp::asset(path, bytes, content_type)`, which ca
 year. Put a version in the path. Pages, JSON and problem+json are gzipped when the browser accepts
 it.
 
+## Teaching pages
+
+A page that explains how the app works should show the app's own code, so it cannot drift
+from what runs. `triad_web::teach` does that in three parts:
+
+- `region(src, name)` takes the code between `// region: name` and `// endregion`, the markers
+  rust-analyzer folds on, and removes the indentation they share;
+- `rust(code)` highlights it as `Markup` with `<span class="hl-…">` (keywords `hl-k`, strings
+  `hl-s`, comments `hl-c`, numbers `hl-n`, types `hl-t`, functions `hl-f`, macros `hl-m`,
+  attributes `hl-a`, lifetimes `hl-l`); you style the classes;
+- `flow(id, stages)` draws the request → command → decide → log → processes and projections →
+  queries → live pages diagram with some stages highlighted. Copy `FLOW_CSS` into your stylesheet
+  and set the `--flow-*` colors.
+
+```rust
+use triad_web::teach;
+
+const CART: &str = include_str!("../../domain/src/cart.rs");
+
+let code = teach::region(CART, "add-item").expect("cart.rs marks `add-item`");
+html! {
+    pre { code { (teach::rust(&code)) } }
+    (teach::flow("add-item", &[teach::Stage::Decide, teach::Stage::Log]))
+}
+```
+
+Add a test that every region the page names is found, so moving or renaming the code fails the
+build instead of leaving the page wrong. The dev dashboard shows a **Tour** tab when the app
+serves `/_triad/tour`, in a frame: send `FRAMEABLE_CONTENT_SECURITY_POLICY` on those pages,
+because the default policy forbids framing. Mount them in debug builds only.
+
+Pawtrace's guided tour is the worked example: `demo/pawtrace/pawtrace-web/src/tour.rs`.
+
 ## Writing your own events
 
 `triad_web::sse` writes Datastar's `datastar-patch-elements` and `datastar-patch-signals`
