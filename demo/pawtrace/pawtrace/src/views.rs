@@ -115,6 +115,7 @@ pub fn catalog_view() -> Projection<CatalogRow> {
             row.supplier_id.clone_from(&e.supplier_id);
         })
         .on::<PriceChanged, _>(|row, e| row.price_cents = e.price_cents)
+        // region: tour-catalog-fold
         .on::<Restocked, _>(|row, e| {
             row.on_hand = row.on_hand.saturating_add(e.qty);
             row.moved("Restocked", e.qty, &e.reference);
@@ -136,6 +137,7 @@ pub fn catalog_view() -> Projection<CatalogRow> {
                 .saturating_add(e.unit_cents * u64::from(e.qty));
             row.moved("Sold", e.qty, &e.order_id);
         })
+        // endregion
         .behaviors(|scenario| {
             let restocked: ProductEvent = Restocked {
                 reference: "opening stock".into(),
@@ -309,6 +311,7 @@ pub fn order_view() -> Projection<OrderRow> {
             row.placed_at = e.at_ms;
             step(row, "Order placed", "Order.Placed", e.at_ms);
         })
+        // region: tour-order-fold
         .on::<Authorized, _>(|row, e| {
             row.payment = PaymentStatus::Authorized;
             step(row, "Card authorized", "Payment.Authorized", e.at_ms);
@@ -328,6 +331,7 @@ pub fn order_view() -> Projection<OrderRow> {
             row.problem.get_or_insert_with(|| e.reason.clone());
             step(row, "Cancelled, cart reopened", "Order.Cancelled", e.at_ms);
         })
+        // endregion
         .on::<Shipped, _>(|row, e| {
             row.status = OrderStatus::Shipped;
             row.carrier = Some(e.carrier.clone());

@@ -473,6 +473,7 @@ fn reserve() -> Command<Product, Reserve> {
         .emits::<ReservationFailed>()
         .rejects(ProductError::NotListed, 404, "List the product first.")
         .rejects(ProductError::InvalidQuantity, 422, "Send 1 to 10000 units.")
+        // region: tour-reserve
         .decide(|product, input| {
             if !product.listed {
                 return Err(ProductError::NotListed);
@@ -485,6 +486,7 @@ fn reserve() -> Command<Product, Reserve> {
                 ReservationFailed { cart_id: input.cart_id.clone(), qty: input.qty, available, held: product.reservations.get(&input.cart_id).copied().unwrap_or(0) }.into()
             }])
         })
+        // endregion
         .behaviors(|scenario| {
             vec![
                 scenario("Reserve available units at the current price")

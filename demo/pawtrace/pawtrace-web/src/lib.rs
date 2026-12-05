@@ -7,6 +7,7 @@
 //!   components/      every component, with its gallery examples
 //!   shop/            the storefront: pages and the cart feature
 //!   admin/           the back office: pages and one feature per aggregate
+//!   tour.rs          the guided tour (debug builds), quoting the code it explains
 //! ```
 
 pub mod admin;
@@ -18,6 +19,7 @@ pub mod seed;
 pub mod session;
 pub mod shell;
 pub mod shop;
+pub mod tour;
 
 use axum::Router;
 use triad_http::{Api, Shared};
@@ -73,14 +75,15 @@ pub fn web<S: Store + 'static>(runtime: Shared<S>) -> WebApp<S> {
 }
 
 /// The UI plus the JSON API under `/api`, a liveness check at `/healthz` and, in debug builds,
-/// the dev dashboard at `/_triad`.
+/// the dev dashboard at `/_triad` and the guided tour at `/_triad/tour`.
 pub fn app<S: Store + 'static>(runtime: Shared<S>) -> WebApp<S> {
     let mut api = Api::new(runtime.clone());
+    let mut web = web(runtime.clone());
     if cfg!(debug_assertions) {
         api = api.dev_dashboard();
+        web = web.merge(tour::routes(runtime));
     }
-    web(runtime)
-        .merge(api.build())
+    web.merge(api.build())
         .merge(Router::new().route("/healthz", axum::routing::get(|| async { "ok" })))
 }
 

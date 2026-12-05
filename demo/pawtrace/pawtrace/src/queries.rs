@@ -210,11 +210,13 @@ pub fn product_detail() -> QueryDecl {
 /// One product's stock movements, for the back office. Live: a delivery received from a
 /// supplier shows up as it lands. The same row as `ProductDetail`, on its own live route.
 pub fn product_movements() -> QueryDecl {
+    // region: tour-movements-query
     query::<CatalogRow>("ProductMovements")
         .get("/q/products/{sku}/movements")
         .summary("One product's recent stock movements: sales, restocks and receipts.")
         .by_key("sku")
         .live()
+        // endregion
         .behaviors(|scenario| {
             vec![
                 scenario("a restocked product")
@@ -792,12 +794,14 @@ pub const STATUSES: [OrderStatus; 5] = [
 /// Revenue and orders for the `days` (30) days up to `now_ms` (the latest order), with the
 /// period before for comparison.
 pub fn dashboard() -> QueryDecl {
+    // region: tour-dashboard-query
     QueryDecl::new("Dashboard")
         .route("/q/dashboard")
         .doc("Revenue, orders and paid orders for the `days` days (30 by default) ending on the day of `now_ms` (by default the latest order), the period before for comparison, a daily series and status counts.")
         .optional_param("now_ms")
         .optional_param("days")
         .live()
+    // endregion
         .select(|rows: &BTreeMap<String, OrderRow>, params| {
             let days = number(params, "days").filter(|d| (1..=365).contains(d)).unwrap_or(30);
             let latest = rows.values().map(|r| r.placed_at).max().unwrap_or(0);
