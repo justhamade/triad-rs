@@ -29,6 +29,7 @@ use crate::components::category_tile::{CategoryTileProps, category_tile};
 use crate::components::data_table::{Column, DataTableProps, data_table_with};
 use crate::components::drawer::{DrawerProps, drawer_with, log_line};
 use crate::components::empty_state::{EmptyStateProps, empty_state};
+use crate::components::hero::{HeroProps, hero};
 use crate::components::icon::{Icon, svg};
 use crate::components::link::{BreadcrumbProps, Crumb};
 use crate::components::order_steps::{OrderStepsProps, order_steps};
@@ -127,18 +128,10 @@ async fn home<S: Store + 'static>(
         .await
         .unwrap_or_default();
     let body = html! {
-        section.hero aria-labelledby="hero-title" {
-            div.hero-text {
-                p.eyebrow { "Pet supplies, tracked to the last kibble" }
-                h1.hero-title id="hero-title" { "Everything your pet needs, in stock when we say it is." }
-                p.hero-lede { "Stock is held for you the moment it lands in your cart. Free standard shipping over " (money(pawtrace::shared::FREE_SHIPPING_CENTS)) "." }
-                div.hero-actions {
-                    (button(&ButtonProps::new("Shop best sellers").size(Size::Lg).icon(Icon::ArrowRight).href("#best-sellers")))
-                    (button(&ButtonProps::new("See how it's built").variant(ButtonVariant::Secondary).size(Size::Lg).href("/_triad")))
-                }
-            }
-            div.hero-art aria-hidden="true" { (svg(Icon::Paw, 120)) }
-        }
+        (hero(&HeroProps {
+            promise: format!("Free delivery over {}", money(pawtrace::shared::FREE_SHIPPING_CENTS)),
+            ..HeroProps::default()
+        }))
         section.section aria-labelledby="categories-title" {
             h2.section-title id="categories-title" { "Shop by pet" }
             div.category-grid {

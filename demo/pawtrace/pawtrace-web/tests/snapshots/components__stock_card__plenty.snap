@@ -7,7 +7,7 @@ expression: example.pretty()
     In stock
   </span>
   <p class="stock-figures">
-    <strong>
+    <strong class="tick-a">
       14 available
     </strong>
     · 8 in other carts · 22 in the warehouse

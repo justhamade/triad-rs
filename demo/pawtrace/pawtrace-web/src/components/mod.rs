@@ -19,6 +19,7 @@ pub mod drawer;
 pub mod dropdown_menu;
 pub mod empty_state;
 pub mod form_field;
+pub mod hero;
 pub mod icon;
 pub mod input;
 pub mod link;
@@ -127,6 +128,7 @@ pub fn gallery() -> Gallery {
         .component(admin_shell::component())
         .component(drawer::component())
         // Shop
+        .component(hero::component())
         .component(category_tile::component())
         .component(product_card::component())
         .component(stock_card::component())

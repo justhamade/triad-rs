@@ -300,7 +300,7 @@ th.num .sort-link { flex-direction: row-reverse; }
 .side-link { display: flex; align-items: center; gap: var(--space-10); height: 36px; padding: 0 var(--space-10); border-radius: var(--radius-control); color: var(--ink-2); text-decoration: none; font-weight: 500; font-size: var(--text-14); }
 .side-link:hover { background: var(--neutral-soft); color: var(--ink); }
 .side-link[aria-current="page"] { background: var(--accent-soft); color: var(--accent-strong); }
-.side-sub { display: grid; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4) var(--space-28); }
+.side-sub { display: grid; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4) var(--space-16); }
 .side-sub .side-link { height: 30px; font-size: var(--text-13); }
 .side-foot { margin-top: auto; }
 .admin-main { min-width: 0; display: flex; flex-direction: column; }
@@ -395,13 +395,29 @@ th.num .sort-link { flex-direction: row-reverse; }
 .shop-main { display: grid; gap: var(--space-24); align-content: start; width: 100%; max-width: var(--page-max); margin: 0 auto; padding: var(--space-24); }
 .shop-main:focus { outline: none; }
 .small { font-size: var(--text-13); }
-.hero { display: grid; grid-template-columns: 1.4fr 1fr; align-items: center; gap: var(--space-24); padding: var(--space-48) var(--space-32); border-radius: var(--radius-24); background: var(--accent-soft); }
-.hero-text { display: grid; gap: var(--space-16); justify-items: start; }
-.hero-title { font-family: var(--font-display); font-size: var(--text-44); line-height: 1.05; letter-spacing: var(--tracking-display); max-width: 18ch; }
-.hero-lede { font-size: var(--text-17); color: var(--ink-2); max-width: 48ch; }
+.hero { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-48); padding: var(--space-48) 0 var(--space-32); }
+.hero-text { flex: 999 1 520px; display: grid; gap: var(--space-28); justify-items: start; min-width: 0; }
+.hero-title { font-family: var(--font-display); font-size: var(--text-68); font-weight: 600; line-height: 1.02; letter-spacing: var(--tracking-hero); margin: 0; }
+.hero-line { display: block; }
+.hero-accent { color: var(--accent-strong); }
+.hero-lede { font-size: 19px; line-height: 1.6; color: var(--ink-2); max-width: 34em; margin: 0; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: var(--space-12); }
-.hero-art { display: grid; place-items: center; color: var(--accent); opacity: .9; }
-@media (max-width: 760px) { .hero { grid-template-columns: 1fr; padding: var(--space-28) var(--space-20); } .hero-title { font-size: var(--text-30); } .hero-art { display: none; } }
+.hero-actions .btn { height: 52px; padding: 0 var(--space-24); }
+.hero-tiles { flex: 1 1 380px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: var(--space-12); min-height: 440px; }
+.hero-tile { display: grid; place-items: center; border-radius: var(--radius-24); overflow: hidden; }
+.hero-tile-art { grid-row: span 2; background: var(--accent-soft); color: var(--accent-strong); }
+.hero-tile-small { background: var(--info-soft); color: var(--info); }
+.hero-tile-promise { place-items: end start; align-content: end; gap: var(--space-6); padding: 22px; background: var(--surface-inverse); color: var(--ink-inverse); }
+.hero-promise { font-family: var(--font-display); font-size: 23px; font-weight: 600; line-height: 1.15; margin: 0; }
+.hero-promise-detail { font-size: var(--text-14); line-height: 1.5; color: color-mix(in srgb, var(--ink-inverse) 80%, var(--surface-inverse)); margin: 0; }
+.drift { display: inline-grid; }
+@media (max-width: 760px) {
+  .hero { gap: var(--space-28); padding-top: var(--space-28); }
+  .hero-title { font-size: var(--text-38); }
+  .hero-lede { font-size: var(--text-17); }
+  .hero-tiles { min-height: 300px; }
+  .hero-tile-art svg { width: 88px; height: 88px; }
+}
 .section { display: grid; gap: var(--space-14); }
 .section-title { font-family: var(--font-display); font-size: var(--text-24); letter-spacing: var(--tracking-display); }
 .sort-form .select-wrap { display: flex; align-items: center; gap: var(--space-8); }
@@ -471,3 +487,116 @@ th.num .sort-link { flex-direction: row-reverse; }
 .admin-content .triad-form .inline-form > .btn { margin-bottom: 1px; }
 .admin-content .triad-view > p { margin: 0 0 var(--space-12); }
 .po-actions .triad-form { display: flex; }
+
+/* ---------------------------------------------------------------- motion
+   The design's motion. All of it sits behind `prefers-reduced-motion: no-preference`, so
+   with motion reduced nothing here applies and every element is drawn where it rests.
+   An animation replays on a live update only when its class changes, so the parts that
+   change in place (cart count, stock number) alternate an `-a` / `-b` class. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes m-line { from { opacity: 0; transform: translateY(60%); clip-path: inset(0 0 100% 0); } to { opacity: 1; transform: none; clip-path: inset(-20% -5% -20% -5%); } }
+  @keyframes m-rise { from { opacity: 0; transform: translateY(22px); } }
+  @keyframes m-rise-sm { from { opacity: 0; transform: translateY(16px); } }
+  @keyframes m-fade { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes m-tile { from { opacity: 0; transform: scale(.92) translateY(16px); } }
+  @keyframes m-drift { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-8px) rotate(-3deg); } }
+  @keyframes m-pop { from { opacity: 0; transform: scale(.8) rotate(-8deg); } }
+  @keyframes m-bump-a { 0% { transform: scale(0); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+  @keyframes m-bump-b { 0% { transform: scale(0); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+  @keyframes m-tick-a { from { opacity: 0; transform: translateY(-40%); color: var(--accent-strong); } }
+  @keyframes m-tick-b { from { opacity: 0; transform: translateY(-40%); color: var(--accent-strong); } }
+  @keyframes m-slide { from { opacity: 0; transform: translateX(-12px); } }
+  @keyframes m-check { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+  @keyframes m-grow-x { from { transform: scaleX(0); } }
+  @keyframes m-grow-y { from { transform: scaleY(0); } }
+  @keyframes m-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes m-delta { from { opacity: 0; transform: translateY(4px); } }
+  @keyframes m-toast { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+
+  /* Buttons press in. */
+  .btn:active:not(:disabled) { transform: scale(.97); }
+
+  /* Hero: the headline's lines rise in, then the lede and actions, the tiles scale in and the icons drift. */
+  .hero-line { animation: m-line .9s var(--ease-out) both; }
+  .hero-line + .hero-line { animation-delay: .12s; }
+  .motion-rise { animation: m-rise .8s var(--ease-out) both; }
+  .motion-d1 { animation-delay: .28s; }
+  .motion-d2 { animation-delay: .4s; }
+  .hero-tile { animation: m-tile .9s var(--ease-out) both; }
+  .hero-tile-art { animation-delay: .2s; }
+  .hero-tile-small { animation-delay: .34s; }
+  .hero-tile-promise { animation-delay: .46s; }
+  .drift { animation: m-drift 6s var(--ease-in-out) infinite; }
+  .drift-late { animation-delay: -2s; }
+
+  /* Shop navigation: an underline sweeps in under the hovered link. */
+  .shop-nav .nav-link { background-image: linear-gradient(currentColor, currentColor); background-repeat: no-repeat; background-position: 12px calc(100% - 4px); background-size: 0 2px; transition: background-size .35s var(--ease-out), color .2s, background-color .2s; }
+  .shop-nav .nav-link:hover { background-size: calc(100% - 24px) 2px; }
+
+  /* Cards lift and their icon tilts. */
+  /* `translate`, not `transform`: the scroll-in animation below holds `transform`. */
+  .category-tile, .product-card { transition: translate .35s var(--ease-out), box-shadow .35s var(--ease-out), border-color .2s; }
+  .category-tile:hover, .product-card:hover { transform: none; translate: 0 -4px; box-shadow: 0 22px 40px -22px rgb(20 22 26 / .4); }
+  .category-icon, .product-tile svg { transition: transform .5s var(--ease-out); }
+  .category-tile:hover .category-icon, .product-card:hover .product-tile svg { transform: scale(1.1) rotate(-6deg); }
+
+  /* Cards rise as they scroll into view, where the browser can tie an animation to scrolling. */
+  @supports (animation-timeline: view()) {
+    .category-tile, .product-card { animation: m-rise linear both; animation-timeline: view(); animation-range: entry 5% cover 28%; }
+  }
+
+  /* The cart count bumps in, and again on every change. */
+  .cart-count.bump-a { animation: m-bump-a .5s var(--ease-out); }
+  .cart-count.bump-b { animation: m-bump-b .5s var(--ease-out); }
+
+  /* Product page: the art pops in, the details follow, and the stock number ticks on change. */
+  .product-hero svg { animation: m-pop .6s var(--ease-out) both; }
+  .product-info > * { animation: m-rise-sm .7s var(--ease-out) both; }
+  .product-info > :nth-child(2) { animation-delay: .05s; }
+  .product-info > :nth-child(3) { animation-delay: .1s; }
+  .product-info > :nth-child(n+4) { animation-delay: .2s; }
+  .stock-figures strong { display: inline-block; }
+  .stock-figures .tick-a { animation: m-tick-a .7s var(--ease-out); }
+  .stock-figures .tick-b { animation: m-tick-b .7s var(--ease-out); }
+
+  /* Checkout: the sections rise one after another. */
+  .checkout-layout .form-section, .checkout-layout > :last-child { animation: m-rise-sm .7s var(--ease-out) both; }
+  .checkout-layout .form-section:nth-of-type(1) { animation-delay: .06s; }
+  .checkout-layout .form-section:nth-of-type(2) { animation-delay: .12s; }
+  .checkout-layout .form-section:nth-of-type(3) { animation-delay: .18s; }
+
+  /* Order page: the head comes in, finished steps draw their check, the timeline follows. */
+  .order-head, .order-page > .alert { animation: m-rise-sm .8s var(--ease-out) both; }
+  .step-done .step-dot svg path { stroke-dasharray: 24; animation: m-check .6s var(--ease-out) .5s both; }
+  .timeline-item { animation: m-slide .5s var(--ease-out) both; }
+  .timeline-item:nth-child(2) { animation-delay: .05s; }
+  .timeline-item:nth-child(3) { animation-delay: .1s; }
+  .timeline-item:nth-child(n+4) { animation-delay: .15s; }
+
+  /* The event drawer: new lines slide in. */
+  .log-line { animation: m-slide .4s var(--ease-out) both; }
+
+  /* Back office: panels fade up in turn, KPI deltas arrive last, panels that load on scroll fade in. */
+  .admin-content > * { animation: m-fade .35s var(--ease-out) both; }
+  .admin-content > :nth-child(2) { animation-delay: .04s; }
+  .admin-content > :nth-child(3) { animation-delay: .08s; }
+  .admin-content > :nth-child(n+4) { animation-delay: .12s; }
+  .kpi-grid > :nth-child(2) { animation-delay: .05s; }
+  .kpi-grid > :nth-child(3) { animation-delay: .1s; }
+  .kpi-grid > :nth-child(4) { animation-delay: .15s; }
+  .stat-delta { animation: m-delta .4s var(--ease-out) .9s both; }
+  .lazy-panel > * { animation: m-fade .35s var(--ease-out) both; }
+  .side-link svg { transition: transform .3s var(--ease-out); }
+  .side-link:hover svg { transform: translateX(2px); }
+  .side-link:active { transform: scale(.98); }
+
+  /* Charts: bars grow from their baseline, lines draw from left to right. */
+  .chart-bars .chart-mark, .chart-share .chart-mark { transform-box: fill-box; transform-origin: left center; animation: m-grow-x .7s var(--ease-out) both; }
+  .chart-bars .chart-bar:nth-child(2) .chart-mark { animation-delay: .05s; }
+  .chart-bars .chart-bar:nth-child(3) .chart-mark { animation-delay: .1s; }
+  .chart-bars .chart-bar:nth-child(n+4) .chart-mark { animation-delay: .15s; }
+  .chart-line { stroke-dasharray: 1; animation: m-draw 1s var(--ease-out) both; }
+  .chart-area, .chart-dot, .chart-end { animation: m-fade .4s var(--ease-out) .6s both; }
+
+  .toast { animation: m-toast .3s var(--ease-out); }
+}

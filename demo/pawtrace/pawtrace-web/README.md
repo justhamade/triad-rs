@@ -36,7 +36,9 @@ declined card cancels the order, releases the stock and puts the items back in t
   `src/driver.rs` runs their command intents in the web process.
 - **Styles:** design tokens and the stylesheet are `assets/tokens.css` and `assets/app.css`.
   Fonts are self-hosted (`assets/fonts`), icons are inline SVG, and charts are SVG rendered on
-  the server. The shop and the back office both have light and dark themes.
+  the server. The shop and the back office both have light and dark themes. Motion follows the
+  design and sits behind `prefers-reduced-motion: no-preference`, so nothing moves when motion
+  is reduced.
 
 ## Tests
 

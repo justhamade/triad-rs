@@ -22,12 +22,14 @@ Build order: **1 gallery → 2 tokens and base components → 3 shop → 4 admin
 | Admin overview activity feed | The overview has the live KPIs and a revenue chart, then panels that load as they scroll in: orders by status, the reorder queue, follow-ups and the latest orders |
 | `modal` for PO actions | PO actions are plain buttons by status. The `modal` component is in the gallery but no page uses it |
 | `donut` | A `share_bar` (one stacked bar plus a legend and a table) replaces it: easier to read and to label |
+| `tick-a`/`tick-b` not needed | Needed after all. Datastar morphs a patch into the page and keeps the nodes, so an animation runs again only when its class changes. The cart count (`bump-a`/`bump-b`) and the stock number (`tick-a`/`tick-b`) alternate by parity |
+| Motion | The design's keyframes are ported to `app.css`, all inside `prefers-reduced-motion: no-preference`: the hero's line reveal, rising lede and drifting tiles, nav underline sweep, card lift, scroll-in cards (`animation-timeline: view()` where supported), staggered product, checkout, order and admin panels, the order check drawing in, bars growing and lines drawing. The card lift uses `translate` so it does not fight the scroll-in `transform` |
 
-Components in the gallery (36, in 31 files): `button`, `link`, `breadcrumb`, `input` (with a
+Components in the gallery (37, in 32 files): `button`, `link`, `breadcrumb`, `input` (with a
 multiline textarea), `select`, `checkbox`, `form_field`, `card`, `badge`, `alert`, `modal`,
 `tabs`, `dropdown_menu`, `data_table`, `pagination`, `empty_state`, `stat_tile`, `page_header`,
 `icon`, `icon_sheet`, `theme_toggle`, `drawer`, `timeline`, `sparkline`, `line_chart`,
-`bar_chart`, `share_bar`, and the composites `shop_header`, `shop_footer`, `admin_shell`,
+`bar_chart`, `share_bar`, and the composites `hero`, `shop_header`, `shop_footer`, `admin_shell`,
 `category_tile`, `product_card`, `stock_card`, `cart_line`, `order_steps`, `order_totals`.
 
 Framework gaps that were fixed in `triad-rs-web` along the way: gzip for pages, `WebApp::asset`,
@@ -276,7 +278,7 @@ The payment provider is a port with a fake adapter. Card `4242 4242 4242 4242` s
 |---|---|
 | Simulated feeds (`setInterval`) | Real live queries over SSE, fed by real commands. A demo "traffic" toggle on the admin runs a background task that sends commands |
 | KPI count-up (requestAnimationFrame) | Dropped: the server sends final numbers, which fade in with CSS. A CSS `@property` counter can't print `$412,880` |
-| `tick-a`/`tick-b` restart trick | Not needed. An SSE patch replaces the element, so its CSS animation runs again |
+| `tick-a`/`tick-b` restart trick | Kept: Datastar morphs patches and keeps the node, so the class alternates by parity (see [As built](#as-built)) |
 | Chart hover tooltip | CSS `:hover` / `:focus-within` on SVG bars, so it works from the keyboard |
 | Inspector drawer | Native `<details>`: keyboard and screen reader support for free |
 | Toast auto-hide | CSS animation, plus a dismiss button that sets a signal |

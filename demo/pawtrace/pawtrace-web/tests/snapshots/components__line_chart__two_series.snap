@@ -43,14 +43,14 @@ expression: example.pretty()
     <text class="chart-tick" x="584.0" y="232" text-anchor="middle">
       Nov 7
     </text>
-    <path class="chart-line" style="stroke: var(--chart-1)" d="M52.0 128.0 L140.7 116.0 L229.3 122.0 L318.0 108.0 L406.7 96.0 L495.3 90.0 L584.0 80.0">
+    <path class="chart-line" style="stroke: var(--chart-1)" d="M52.0 128.0 L140.7 116.0 L229.3 122.0 L318.0 108.0 L406.7 96.0 L495.3 90.0 L584.0 80.0" pathLength="1">
     </path>
     <circle class="chart-dot" cx="584.0" cy="80.0" r="4" style="fill: var(--chart-1)">
     </circle>
     <text class="chart-end" x="592.0" y="84.0">
       66
     </text>
-    <path class="chart-line" style="stroke: var(--chart-2)" d="M52.0 176.0 L140.7 174.0 L229.3 170.0 L318.0 172.0 L406.7 164.0 L495.3 160.0 L584.0 162.0">
+    <path class="chart-line" style="stroke: var(--chart-2)" d="M52.0 176.0 L140.7 174.0 L229.3 170.0 L318.0 172.0 L406.7 164.0 L495.3 160.0 L584.0 162.0" pathLength="1">
     </path>
     <circle class="chart-dot" cx="584.0" cy="162.0" r="4" style="fill: var(--chart-2)">
     </circle>

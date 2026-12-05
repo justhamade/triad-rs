@@ -48,7 +48,7 @@ expression: example.pretty()
     </text>
     <path class="chart-area" style="fill: var(--chart-1)" d="M52.0 138.4 L92.9 127.6 L133.8 133.0 L174.8 116.8 L215.7 107.6 L256.6 120.4 L297.5 98.0 L338.5 87.2 L379.4 92.8 L420.3 79.6 L461.2 68.4 L502.2 75.2 L543.1 56.8 L584.0 47.0 L584.0 212.0 L52.0 212.0 Z">
     </path>
-    <path class="chart-line" style="stroke: var(--chart-1)" d="M52.0 138.4 L92.9 127.6 L133.8 133.0 L174.8 116.8 L215.7 107.6 L256.6 120.4 L297.5 98.0 L338.5 87.2 L379.4 92.8 L420.3 79.6 L461.2 68.4 L502.2 75.2 L543.1 56.8 L584.0 47.0">
+    <path class="chart-line" style="stroke: var(--chart-1)" d="M52.0 138.4 L92.9 127.6 L133.8 133.0 L174.8 116.8 L215.7 107.6 L256.6 120.4 L297.5 98.0 L338.5 87.2 L379.4 92.8 L420.3 79.6 L461.2 68.4 L502.2 75.2 L543.1 56.8 L584.0 47.0" pathLength="1">
     </path>
     <circle class="chart-dot" cx="584.0" cy="47.0" r="4" style="fill: var(--chart-1)">
     </circle>

@@ -81,7 +81,7 @@ expression: example.pretty()
           <circle cx="18" cy="20" r="1.5"/>
           <path d="M2 3h3l2.7 12.4a1.5 1.5 0 0 0 1.5 1.1h8.6a1.5 1.5 0 0 0 1.5-1.1L21 7H6"/>
         </svg>
-        <span class="cart-count" aria-hidden="true">
+        <span class="cart-count bump-b" aria-hidden="true">
           3
         </span>
       </a>

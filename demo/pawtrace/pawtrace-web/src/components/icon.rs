@@ -51,11 +51,12 @@ pub enum Icon {
     Info,
     Store,
     Note,
+    Clipboard,
 }
 
 impl Icon {
     /// Every icon, for the gallery.
-    pub const ALL: [Icon; 40] = [
+    pub const ALL: [Icon; 41] = [
         Icon::Paw,
         Icon::Search,
         Icon::Cart,
@@ -96,6 +97,7 @@ impl Icon {
         Icon::Info,
         Icon::Store,
         Icon::Note,
+        Icon::Clipboard,
     ];
 
     /// The SVG body (paths and circles) on a 24px grid.
@@ -170,6 +172,7 @@ impl Icon {
             Icon::Info => r#"<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>"#,
             Icon::Store => r#"<path d="M3 9l2-5h14l2 5M3 9v11h18V9M3 9h18M9 20v-6h6v6"/>"#,
             Icon::Note => r#"<path d="M5 3h10l4 4v14H5zM15 3v4h4M8 12h8M8 16h5"/>"#,
+            Icon::Clipboard => r#"<path d="M9 4h6v3H9zM9 5.5H6v15.5h12V5.5h-3M9 12h6M9 16h4"/>"#,
         }
     }
 }

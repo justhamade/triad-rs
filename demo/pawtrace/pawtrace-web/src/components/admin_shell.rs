@@ -18,10 +18,10 @@ pub const SECTIONS: [(&str, &str, Icon); 5] = [
     ("/admin/analytics", "Analytics", Icon::Analytics),
 ];
 
-/// More ERP links, under Inventory.
-pub const ERP: [(&str, &str); 2] = [
-    ("/admin/purchase-orders", "Purchase orders"),
-    ("/admin/suppliers", "Suppliers"),
+/// More ERP links, under Inventory: path, label, icon.
+pub const ERP: [(&str, &str, Icon); 2] = [
+    ("/admin/purchase-orders", "Purchase orders", Icon::Clipboard),
+    ("/admin/suppliers", "Suppliers", Icon::Truck),
 ];
 
 /// The back office frame.
@@ -35,7 +35,7 @@ pub struct AdminShellProps {
     pub body: String,
 }
 
-fn nav_link(path: &str, label: &str, icon: Option<Icon>, current: &str) -> Markup {
+fn nav_link(path: &str, label: &str, icon: Icon, current: &str) -> Markup {
     let here = if path == "/admin" {
         current == path
     } else {
@@ -43,7 +43,7 @@ fn nav_link(path: &str, label: &str, icon: Option<Icon>, current: &str) -> Marku
     };
     html! {
         a.side-link href=(path) aria-current=[here.then_some("page")] {
-            @if let Some(icon) = icon { (svg(icon, 18)) }
+            (svg(icon, 18))
             span { (label) }
         }
     }
@@ -64,10 +64,10 @@ pub fn admin_shell_with(props: &AdminShellProps, body: Markup) -> Markup {
                 ul.side-list {
                     @for (path, label, icon) in SECTIONS {
                         li {
-                            (nav_link(path, label, Some(icon), &props.current))
+                            (nav_link(path, label, icon, &props.current))
                             @if path == "/admin/inventory" {
                                 ul.side-sub {
-                                    @for (sub, sub_label) in ERP { li { (nav_link(sub, sub_label, None, &props.current)) } }
+                                    @for (sub, sub_label, sub_icon) in ERP { li { (nav_link(sub, sub_label, sub_icon, &props.current)) } }
                                 }
                             }
                         }

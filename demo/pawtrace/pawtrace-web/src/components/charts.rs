@@ -255,7 +255,7 @@ pub fn line_chart(props: &LineChartProps) -> Markup {
                         path.chart-area style=(format!("fill: {}", color(si)))
                             d=(format!("{d} L{:.1} {:.1} L{:.1} {:.1} Z", x(s.values.len() - 1), y(0.0), x(0), y(0.0))) {}
                     }
-                    path.chart-line style=(format!("stroke: {}", color(si))) d=(d) {}
+                    path.chart-line style=(format!("stroke: {}", color(si))) d=(d) pathLength="1" {}
                     @if let Some(last) = s.values.last() {
                         @let lx = x(s.values.len() - 1);
                         circle.chart-dot cx=(format!("{lx:.1}")) cy=(format!("{:.1}", y(*last))) r="4" style=(format!("fill: {}", color(si))) {}

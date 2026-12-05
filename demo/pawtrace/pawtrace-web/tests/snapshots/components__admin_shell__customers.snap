@@ -67,6 +67,9 @@ expression: example.pretty()
         <ul class="side-sub">
           <li>
             <a class="side-link" href="/admin/purchase-orders">
+              <svg class="icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 4h6v3H9zM9 5.5H6v15.5h12V5.5h-3M9 12h6M9 16h4"/>
+              </svg>
               <span>
                 Purchase orders
               </span>
@@ -74,6 +77,11 @@ expression: example.pretty()
           </li>
           <li>
             <a class="side-link" href="/admin/suppliers">
+              <svg class="icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 6h11v10H3zM14 9h4l3 3v4h-7z"/>
+                <circle cx="7" cy="18" r="1.8"/>
+                <circle cx="17" cy="18" r="1.8"/>
+              </svg>
               <span>
                 Suppliers
               </span>
