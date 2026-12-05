@@ -54,7 +54,7 @@ pub fn shop_header_with(props: &ShopHeaderProps, cart: Markup) -> Markup {
                 }
                 div.shop-header-tools {
                     (theme_toggle(&ThemeToggleProps { current: props.theme }))
-                    a.icon-button href="/account/orders" aria-label="Your orders" { (svg(Icon::User, 18)) }
+                    a.icon-button href="/account" aria-label="Your account" { (svg(Icon::User, 18)) }
                     (cart)
                 }
             }

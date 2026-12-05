@@ -3,15 +3,18 @@
 //! [`forms`]. Tables sort, filter and page with `@get` and are patched in place; panels below
 //! the fold load when they scroll into view; the parts that change on their own are live.
 
+pub mod auth;
 pub mod erp;
 pub mod forms;
 pub mod overview;
 pub mod sales;
 
 use axum::Router;
+use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
+use axum::middleware;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use serde::Deserialize;
 use triad_http::Shared;
 use triad_runtime::Store;
@@ -27,19 +30,20 @@ use crate::shell::{admin_page, is_datastar, patch};
 /// Mounts the back office: its features, its live queries and its pages.
 pub fn mount<S: Store + 'static>(web: WebApp<S>, runtime: Shared<S>) -> WebApp<S> {
     let web = forms::features(web);
-    let web = overview::live(web);
-    let web = sales::live(web);
-    let web = erp::live(web);
+    let web = overview::live(web, &runtime);
+    let web = sales::live(web, &runtime);
+    let web = erp::live(web, &runtime);
     web.merge(routes(runtime))
 }
 
 fn routes<S: Store + 'static>(runtime: Shared<S>) -> Router {
-    Router::new()
+    let gated = Router::new()
         .route("/admin", get(overview::page::<S>))
         .route("/admin/panels/{name}", get(overview::panel::<S>))
         .route("/admin/analytics", get(overview::analytics::<S>))
         .route("/admin/orders", get(sales::orders::<S>))
         .route("/admin/orders/{id}", get(sales::order::<S>))
+        .route("/admin/payments", get(payments::<S>))
         .route("/admin/customers", get(sales::customers::<S>))
         .route("/admin/customers/{id}", get(sales::customer::<S>))
         .route("/admin/inventory", get(erp::inventory::<S>))
@@ -47,7 +51,78 @@ fn routes<S: Store + 'static>(runtime: Shared<S>) -> Router {
         .route("/admin/purchase-orders", get(erp::purchase_orders::<S>))
         .route("/admin/purchase-orders/{id}", get(erp::purchase_order::<S>))
         .route("/admin/suppliers", get(erp::suppliers::<S>))
-        .with_state(runtime)
+        .route("/admin/logout", post(auth::logout))
+        .layer(middleware::from_fn(crate::identity::require_staff))
+        .with_state(runtime.clone());
+    let open = Router::new()
+        .route("/admin/login", get(auth::login_page).post(auth::login))
+        .with_state(runtime);
+    gated.merge(open)
+}
+
+async fn payments<S: Store + 'static>(
+    State(runtime): State<Shared<S>>,
+    headers: HeaderMap,
+) -> Response {
+    use pawtrace::queries::PendingPayment;
+    use triad_web::maud::html;
+    let rows: Vec<PendingPayment> =
+        crate::read::query(&runtime, "PendingPayments", serde_json::json!({}))
+            .await
+            .unwrap_or_default();
+    let body = html! {
+        h1.page-title { "Pending payments" }
+        @if rows.is_empty() {
+            p.muted { "No card is waiting on the provider." }
+        } @else {
+            table.table {
+                thead { tr { th { "Order" } th { "Customer" } th { "Card" } th { "Amount" } } }
+                tbody {
+                    @for row in &rows {
+                        tr {
+                            td { a.link href=(format!("/admin/orders/{}", row.id)) { (row.id) } }
+                            td { (row.name) }
+                            td { (row.card_last4) }
+                            td { (crate::format::money(row.amount_cents)) }
+                        }
+                    }
+                }
+            }
+        }
+    };
+    page_or_table(
+        &headers,
+        "Pending payments",
+        "/admin/payments",
+        body.clone(),
+        |_| body,
+    )
+}
+
+/// Who did what, read from the event log (the actor stored with each event).
+pub async fn audit<S: Store + 'static>(
+    runtime: &Shared<S>,
+    streams: &[(&str, &str)],
+) -> triad_web::maud::Markup {
+    use triad_web::maud::html;
+    let mut rows = Vec::new();
+    for (aggregate, id) in streams {
+        if let Ok(events) = runtime.store().load_enriched(aggregate, id).await {
+            for event in events {
+                rows.push((
+                    event.meta.actor.unwrap_or_else(|| "system".into()),
+                    event.event_type,
+                ));
+            }
+        }
+    }
+    html! {
+        ol.audit {
+            @for (actor, event) in &rows {
+                li { strong { (actor) } " · " (event) }
+            }
+        }
+    }
 }
 
 /// A back office page in the theme the visitor chose.
@@ -58,8 +133,12 @@ fn respond(
     section: &str,
     body: Markup,
 ) -> Response {
-    let theme = Session::from_headers(headers).theme;
-    (status, admin_page(title, theme, section, body)).into_response()
+    let session = Session::from_headers(headers);
+    (
+        status,
+        admin_page(title, session.theme, section, &session.name, body),
+    )
+        .into_response()
 }
 
 /// The page, or for a table's `@get` (sort, filter, page) just the table, patched by its id.

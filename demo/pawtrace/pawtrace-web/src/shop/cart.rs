@@ -49,6 +49,8 @@ pub fn feature<S: Store + 'static>() -> Feature<Cart, S> {
     };
     Feature::new(cart_view)
         .at(BASE)
+        .authorize(crate::identity::shop_authorize)
+        .map_id(crate::identity::own_cart)
         .view("badge", badge_view)
         .view("checkout", checkout_view)
         .example("cart_example", open)

@@ -49,11 +49,18 @@ pub fn shop_page(
 
 /// A back office page: sidebar, top bar, `body` in `<main>`.
 #[must_use]
-pub fn admin_page(title: &str, theme: ThemeChoice, section: &str, body: Markup) -> Markup {
+pub fn admin_page(
+    title: &str,
+    theme: ThemeChoice,
+    section: &str,
+    who: &str,
+    body: Markup,
+) -> Markup {
     let props = AdminShellProps {
         current: section.to_owned(),
         theme,
         body: String::new(),
+        who: who.to_owned(),
     };
     triad_web::page(
         &format!("{title} · Pawtrace admin"),
