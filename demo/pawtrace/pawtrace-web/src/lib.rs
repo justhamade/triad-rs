@@ -72,13 +72,16 @@ pub fn web<S: Store + 'static>(runtime: Shared<S>) -> WebApp<S> {
     admin::mount(web, runtime)
 }
 
-/// The UI plus the JSON API under `/api` and, in debug builds, the dev dashboard at `/_triad`.
+/// The UI plus the JSON API under `/api`, a liveness check at `/healthz` and, in debug builds,
+/// the dev dashboard at `/_triad`.
 pub fn app<S: Store + 'static>(runtime: Shared<S>) -> WebApp<S> {
     let mut api = Api::new(runtime.clone());
     if cfg!(debug_assertions) {
         api = api.dev_dashboard();
     }
-    web(runtime).merge(api.build())
+    web(runtime)
+        .merge(api.build())
+        .merge(Router::new().route("/healthz", axum::routing::get(|| async { "ok" })))
 }
 
 /// Everything the server serves, for tests.

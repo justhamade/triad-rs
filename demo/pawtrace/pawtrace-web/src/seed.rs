@@ -436,6 +436,37 @@ async fn settle<S: Store + 'static>(runtime: &Shared<S>, at_ms: i64) -> Result<(
         .map_err(|error| SeedError(error.to_string()))
 }
 
+/// What [`seed_if_empty`] did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seeded {
+    /// The log was empty, so a month of history was written.
+    Now,
+    /// The log already held this many events (an earlier seed, or real use), so nothing was
+    /// written.
+    Already(u64),
+}
+
+/// Seeds the store only if its event log is empty, so a database is seeded once and a restart
+/// keeps what is there. To seed again, start from an empty database.
+///
+/// # Errors
+/// As [`seed`], or the log head could not be read.
+pub async fn seed_if_empty<S: Store + 'static>(
+    runtime: &Shared<S>,
+    now: i64,
+) -> Result<Seeded, SeedError> {
+    let head = runtime
+        .store()
+        .log_head()
+        .await
+        .map_err(|error| SeedError(error.to_string()))?;
+    if head > 0 {
+        return Ok(Seeded::Already(head));
+    }
+    seed(runtime, now).await?;
+    Ok(Seeded::Now)
+}
+
 /// Seeds an empty store. `now` is the newest moment of history (orders run up to it).
 ///
 /// # Errors

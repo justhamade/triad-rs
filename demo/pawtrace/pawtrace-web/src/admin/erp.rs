@@ -28,15 +28,19 @@ use crate::components::page_header::{PageHeaderProps, page_header, page_header_w
 use crate::components::product_card::stock_badge;
 use crate::components::tabs::{Tab, TabsProps, tabs};
 use crate::format::{date, money, plural};
-use crate::read::{parse, query};
+use crate::read::{parse, query, query_fresh};
 use crate::shell::live_query;
 use crate::shop::pages::stock_panel;
 
-/// The ERP's live queries: purchase orders. (A product's stock is the shop's live
-/// `ProductDetail`, shared.)
+/// The ERP's live queries: purchase orders and a product's movements. (A product's stock is
+/// the shop's live `ProductDetail`, shared.)
 pub fn live<S: Store + 'static>(web: WebApp<S>) -> WebApp<S> {
     web.live_query_rendered(QueryRoute::new("PurchaseOrders"), |id, _params, value| {
         html! { div id=(id) class="triad-query" { (po_table(&parse::<Vec<_>>(value).unwrap_or_default())) } }
+    })
+    .live_query_rendered(QueryRoute::new("ProductMovements"), |id, _params, value| {
+        let row: Option<CatalogRow> = parse(value);
+        html! { div id=(id) class="triad-query" { @if let Some(row) = row { (movements(&row)) } } }
     })
 }
 
@@ -191,7 +195,8 @@ pub async fn product<S: Store + 'static>(
             div.detail-main {
                 (card_with(&CardProps::titled("Stock", "p-stock").aside("Live"), None,
                     live_query(&live_query_path("/q/products/{sku}", &params), &query_element_id("ProductDetail", &params), stock_panel(Some(&row)))))
-                (card_with(&CardProps::titled("Recent movements", "p-moves").flush(), None, movements(&row)))
+                (card_with(&CardProps::titled("Recent movements", "p-moves").flush().aside("Live"), None,
+                    live_query(&live_query_path("/q/products/{sku}/movements", &params), &query_element_id("ProductMovements", &params), movements(&row))))
             }
             div.detail-side {
                 (card_with(&CardProps::titled("Price", "p-price"), None, price))
@@ -411,11 +416,19 @@ pub async fn purchase_order<S: Store + 'static>(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    let Some(row) =
-        query::<PurchaseOrderRow, S>(&runtime, "PurchaseOrderDetail", json!({"po_id": id}))
-            .await
-            .filter(|r| r.status != PoStatus::New)
-    else {
+    // "Open it" follows straight after the draft, so the row may not be projected yet.
+    let written = runtime
+        .load::<PurchaseOrder>(&id)
+        .await
+        .is_ok_and(|loaded| loaded.version > 0);
+    let Some(row) = query_fresh::<PurchaseOrderRow, S>(
+        &runtime,
+        "PurchaseOrderDetail",
+        json!({"po_id": id}),
+        written,
+    )
+    .await
+    .filter(|r| r.status != PoStatus::New) else {
         return super::not_found(
             &headers,
             "Purchase order",

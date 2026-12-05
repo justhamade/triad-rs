@@ -14,6 +14,46 @@ cargo run -p pawtrace-web
 Open <http://127.0.0.1:3000>. The store is in memory and comes seeded with a month of orders.
 Set `PAWTRACE_SEED=0` to start empty, and `PORT` to choose another port.
 
+### On Postgres
+
+Set `DATABASE_URL` and the same binary keeps everything in Postgres: the event log, the
+projections' read tables and checkpoints, and the process driver's checkpoint.
+
+```bash
+createdb pawtrace
+DATABASE_URL=postgres://localhost/pawtrace cargo run -p pawtrace-web
+```
+
+The first start runs the store's migrations and seeds a month of history, about 1,000 events,
+through the same commands the pages send. Later starts find the events and seed nothing. To
+start over, drop and create the database.
+
+### With Docker
+
+[`../docker`](../docker) runs Postgres and the app together:
+
+```bash
+cd demo/pawtrace/docker
+make up
+```
+
+`make events` counts the stored events per aggregate, `make psql` opens the database, and
+`make reseed` deletes the database and seeds a fresh month. The image keeps `/_triad` and the
+component gallery; see [`../docker/README.md`](../docker/README.md).
+
+### See the events
+
+Every event is a row in `triad_log`, in the order it was written:
+
+```sql
+select position, aggregate, stream_id, event_type, actor
+from triad_log order by position desc limit 20;
+```
+
+`actor` is `Sam Rivera` for the seed and a process name (`process:checkout`, `process:stock`,
+`process:restock`) for what the processes sent. The seed's dates are inside the payloads
+(`at_ms`); `recorded_at` is when the row was written.
+
 | Where | What |
 |---|---|
 | `/` | The shop: categories, search, product pages, the cart, checkout and order history (`/account/orders`) |
@@ -45,6 +85,11 @@ declined card cancels the order, releases the stock and puts the items back in t
 ```bash
 cargo test -p pawtrace-web
 ```
+
+This runs the tests below. With `TRIAD_TEST_DATABASE_URL` set, `tests/postgres.rs` also seeds a
+database of its own (the role needs `CREATEDB`), checks that a second seed writes nothing, and
+renders the pages from it. To run the browser suite on Postgres, give `e2e/run.sh` a
+`DATABASE_URL` that points at an empty database.
 
 This runs:
 

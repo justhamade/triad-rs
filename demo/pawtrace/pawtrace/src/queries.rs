@@ -207,6 +207,35 @@ pub fn product_detail() -> QueryDecl {
         .into()
 }
 
+/// One product's stock movements, for the back office. Live: a delivery received from a
+/// supplier shows up as it lands. The same row as `ProductDetail`, on its own live route.
+pub fn product_movements() -> QueryDecl {
+    query::<CatalogRow>("ProductMovements")
+        .get("/q/products/{sku}/movements")
+        .summary("One product's recent stock movements: sales, restocks and receipts.")
+        .by_key("sku")
+        .live()
+        .behaviors(|scenario| {
+            vec![
+                scenario("a restocked product")
+                    .given::<crate::product::Product>(
+                        "DOG-1",
+                        listed("Salmon Kibble", Category::Dog, 6_499),
+                    )
+                    .given::<crate::product::Product>("DOG-1", restocked(20))
+                    .param("sku", "DOG-1")
+                    .then_row(
+                        row("Salmon Kibble", Category::Dog, 6_499, 20),
+                        "response status is 200",
+                    ),
+                scenario("an unknown product")
+                    .param("sku", "NOPE")
+                    .then("response status is 404"),
+            ]
+        })
+        .into()
+}
+
 /// One order with its payment and timeline. Live: the confirmation page follows it.
 pub fn order_detail() -> QueryDecl {
     query::<OrderRow>("OrderDetail")
@@ -1184,6 +1213,7 @@ pub fn purchase_order_detail() -> QueryDecl {
 pub fn all() -> Vec<QueryDecl> {
     vec![
         product_detail(),
+        product_movements(),
         order_detail(),
         customer_detail(),
         purchase_order_detail(),

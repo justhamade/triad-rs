@@ -17,6 +17,7 @@ serde_json.workspace = true
 schemars.workspace = true
 triad-core.workspace = true
 triad-runtime.workspace = true
+triad-store-postgres.workspace = true
 triad-http.workspace = true
 triad-web.workspace = true
 axum = { version = "0.8", default-features = false, features = ["tokio", "http1", "query"] }
@@ -32,6 +33,7 @@ tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 insta = "1"
 flate2 = "1"
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-webpki"] }
 
 [lints]
 workspace = true

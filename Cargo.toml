@@ -29,3 +29,9 @@ missing_docs = "warn"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# Optimized, but with debug assertions on, so `/_triad`, the component gallery and the dev
+# notes stay in: for the Pawtrace demo image (demo/pawtrace/docker), never for production.
+[profile.demo]
+inherits = "release"
+debug-assertions = true

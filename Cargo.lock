@@ -2002,6 +2002,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
+ "sqlx",
  "tokio",
  "tower",
  "tracing",
@@ -2009,6 +2010,7 @@ dependencies = [
  "triad-rs-core",
  "triad-rs-http",
  "triad-rs-runtime",
+ "triad-rs-store-postgres",
  "triad-rs-web",
  "uuid",
 ]
