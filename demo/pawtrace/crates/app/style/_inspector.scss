@@ -1,0 +1,78 @@
+// The DDD Event Inspector drawer: sticky at the bottom, collapsed by default, opens upward.
+
+.insp { position: sticky; bottom: 0; z-index: 20; background: var(--d-bg); color: var(--d-ink); box-shadow: 0 -16px 40px -20px rgba(0, 0, 0, .5); }
+.insp-toggle {
+  display: block; width: 100%; border: 0; border-top: 1px solid var(--d-line); background: var(--d-bg);
+  color: var(--d-ink); font: inherit; cursor: pointer; padding: 0; text-align: left;
+  transition: background-color .15s ease;
+}
+.insp-toggle:hover { background-color: var(--d-card) !important; }
+.insp-bar {
+  max-width: 1280px; margin: 0 auto; padding: 12px 24px; display: flex; flex-wrap: wrap; gap: 8px 20px;
+  align-items: center; font-size: 13px;
+}
+.insp-title { display: flex; gap: 10px; align-items: center; font-weight: 600; font-size: 14px; }
+.insp-right { margin-left: auto; display: flex; gap: 14px; align-items: center; }
+.insp-ms { font-family: var(--font-mono); color: var(--d-green); }
+.insp-hint { color: var(--d-peach); font-weight: 600; }
+.insp-kind { font-family: var(--font-mono); color: var(--d-blue); }
+.insp-kind.cmd { color: var(--d-orange); }
+.insp-name { font-family: var(--font-mono); }
+.insp-note { color: var(--d-mute); }
+.insp-new { font-size: 12px; font-weight: 700; color: var(--d-bg); background: var(--d-orange); border-radius: 999px; padding: 3px 9px; }
+
+.insp-chev { transition: transform .4s var(--out); }
+.insp-open .insp-chev { transform: rotate(180deg); }
+.insp-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s var(--out); }
+.insp-open .insp-body { grid-template-rows: 1fr; }
+.insp-body > div { min-height: 0; overflow: hidden; }
+.insp-scroll {
+  max-height: 70vh; overflow: auto; visibility: hidden; opacity: 0; transform: translateY(16px);
+  transition: opacity .25s ease, transform .5s var(--out), visibility 0s linear .5s;
+  scrollbar-color: var(--d-line-2) var(--d-bg);
+}
+.insp-open .insp-scroll { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+.insp-content { max-width: 1280px; margin: 0 auto; padding: 28px 24px 20px; display: flex; flex-direction: column; gap: 24px; }
+
+// Back-office variant: full width, IBM Plex Mono, shorter panel, no slide.
+.theme-admin {
+  .insp { box-shadow: 0 -16px 40px -20px rgba(0, 0, 0, .45); }
+  .insp-bar { max-width: none; margin: 0; padding: 11px 28px; }
+  .insp-ms, .insp-kind, .insp-name { font-family: var(--font-admin-mono); }
+  .insp-body { transition: grid-template-rows .45s var(--out); }
+  .insp-scroll { max-height: 60vh; transform: none; transition: opacity .25s ease, visibility 0s linear .45s; }
+  .insp-open .insp-scroll { transform: none; }
+  .insp-content { max-width: none; margin: 0; padding: 22px 28px 16px; flex-direction: row; flex-wrap: wrap; gap: 20px; }
+}
+
+// Dark cards and links used inside the drawer.
+.d-card {
+  background: var(--d-card); border: 1px solid var(--d-line); border-radius: 18px; padding: 22px;
+  display: flex; flex-direction: column; gap: 12px; flex: 1 1 340px; min-width: 0;
+}
+.d-card h3 { margin: 0; font-size: 18px; font-weight: 600; }
+.d-card p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--d-mute); }
+.d-card-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
+.d-meta { font-family: var(--font-mono); font-size: 12px; color: var(--d-mute); }
+.d-fast { color: var(--d-green); }
+.tag { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 4px 10px; }
+.tag-query { color: #93C5FD; border: 1px solid #1E3A5F; }
+.tag-cmd { color: var(--d-peach); border: 1px solid #4A2A16; }
+.theme-store .insp a.insp-full, .theme-console a.insp-full { color: var(--d-peach); font-weight: 600; font-size: 14px; }
+.insp-h2 { margin: 0; font-family: var(--font-display); font-weight: 600; letter-spacing: -0.02em; }
+.insp-link {
+  display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 12px;
+  border: 1px solid var(--d-line); background: var(--d-card); text-decoration: none; font-size: 14px;
+  transition: border-color .2s ease, background-color .2s ease;
+}
+.theme-store a.insp-link { color: var(--d-ink); }
+.insp-link:hover { border-color: var(--d-orange) !important; background-color: #1C1410 !important; }
+.insp-link .mono { font-size: 12px; color: var(--d-peach); }
+
+// Dark event tables (Product stream, Console log).
+.d-table-box { overflow-x: auto; border: 1px solid var(--d-line); border-radius: 14px; }
+.d-table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.d-table thead tr { background: var(--d-card); color: var(--d-mute); text-align: left; }
+.d-table th { padding: 10px 14px; font-weight: 500; }
+.d-table td { padding: 10px 14px; }
+.d-table tbody tr { border-top: 1px solid var(--d-line); }

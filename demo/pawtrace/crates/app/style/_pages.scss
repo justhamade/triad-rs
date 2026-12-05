@@ -1,0 +1,154 @@
+// Page-scoped motion and state classes for the four storefront pages.
+
+// ======================================================================= Home (Main.dc.html)
+.page-home {
+  .h-line { display: block; animation: line .9s var(--out) both; }
+  .h-line:nth-child(2) { animation-delay: .12s; }
+  .rise { animation: rise-22 .8s var(--out) both; }
+  .d1 { animation-delay: .28s; } .d2 { animation-delay: .4s; } .d3 { animation-delay: .5s; } .d4 { animation-delay: .62s; }
+  .tile { animation: tile .9s var(--out) both; }
+  .tile:nth-child(1) { animation-delay: .2s; } .tile:nth-child(2) { animation-delay: .34s; } .tile:nth-child(3) { animation-delay: .46s; }
+  .drift { animation: drift 6s var(--io) infinite; }
+  .ping { animation: ping-green 1.8s ease-out infinite; }
+  .bump { animation: bump-in .6s var(--out) .9s both; }
+}
+@supports (animation-timeline: view()) {
+  .page-home .inview { animation: rise-22 linear both; animation-timeline: view(); animation-range: entry 5% cover 28%; }
+}
+
+// ================================================================= Product (Product.dc.html)
+@keyframes popA { 0% { opacity: 0; transform: scale(.8) rotate(-8deg); } 100% { opacity: 1; transform: none; } }
+@keyframes popB { 0% { opacity: 0; transform: scale(.8) rotate(-8deg); } 100% { opacity: 1; transform: none; } }
+@keyframes tickColorA { 0% { transform: translateY(-40%); opacity: 0; color: #C2410C; } 60% { color: #C2410C; } 100% { transform: none; opacity: 1; } }
+@keyframes tickColorB { 0% { transform: translateY(-40%); opacity: 0; color: #C2410C; } 60% { color: #C2410C; } 100% { transform: none; opacity: 1; } }
+@keyframes rowSlideA { 0% { background: rgba(251, 146, 60, .28); transform: translateX(-12px); opacity: 0; } 30% { transform: none; opacity: 1; } 100% { background: transparent; } }
+@keyframes rowSlideB { 0% { background: rgba(251, 146, 60, .28); transform: translateX(-12px); opacity: 0; } 30% { transform: none; opacity: 1; } 100% { background: transparent; } }
+@keyframes bumpA { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes bumpB { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes newIn { 0% { transform: scale(0); } 60% { transform: scale(1.2); } 100% { transform: none; } }
+
+.page-product {
+  .pill { transition: background-color .2s ease, border-color .2s ease, color .2s ease, transform .12s ease-out; }
+  .pill:hover { border-color: var(--rust) !important; }
+  .pill:active { transform: scale(.96); }
+  .size-pill {
+    height: 48px; padding: 0 21px; border-radius: 12px; border: 1px solid var(--line-2); background: #FFFFFF;
+    color: var(--ink); font: inherit; font-weight: 500; font-size: 15px; cursor: pointer;
+  }
+  .size-pill.on { padding: 0 20px; border: 2px solid var(--rust); background: var(--rust-soft); color: var(--rust-dark); font-weight: 600; }
+  .thumb {
+    aspect-ratio: 1 / 1; border-radius: 16px; border: 0; cursor: pointer; outline: 2px solid transparent; outline-offset: 2px;
+    transition: transform .3s var(--out), box-shadow .3s var(--out), outline-color .2s ease;
+  }
+  .thumb.on { outline-color: var(--rust); }
+  .thumb:hover { transform: translateY(-3px); box-shadow: 0 12px 20px -12px rgba(20, 22, 26, .4); }
+  .stage { transition: background-color .5s var(--io); }
+  .pop-a { animation: popA .6s var(--out) both; } .pop-b { animation: popB .6s var(--out) both; }
+  .tick-a { display: inline-block; animation: tickColorA .7s var(--out) both; }
+  .tick-b { display: inline-block; animation: tickColorB .7s var(--out) both; }
+  .row-a { animation: rowSlideA 1.6s var(--out) both; } .row-b { animation: rowSlideB 1.6s var(--out) both; }
+  .toast { animation: toast-in-24 .45s var(--out) both; }
+  .bump-a { animation: bumpA .5s var(--out); } .bump-b { animation: bumpB .5s var(--out); }
+  .rise { animation: rise-18 .7s var(--out) both; }
+  .d1 { animation-delay: .1s; } .d2 { animation-delay: .2s; }
+  .new-pill { display: inline-block; animation: newIn .45s var(--out) both; }
+  .add-btn { background: var(--rust); }
+  .add-btn:disabled { background: #9AA0AA; }
+  .cmd-card { border: 1px solid var(--d-line); transition: border-color .4s ease; }
+  .cmd-card.hot { border-color: var(--d-orange); }
+  .stock-ok { color: var(--ok); } .stock-low { color: var(--warn); } .stock-out { color: var(--bad); }
+}
+
+// =============================================================== Checkout (Checkout.dc.html)
+@keyframes tickFadeA { 0% { opacity: 0; transform: translateY(-35%); } 100% { opacity: 1; transform: none; } }
+@keyframes tickFadeB { 0% { opacity: 0; transform: translateY(-35%); } 100% { opacity: 1; transform: none; } }
+
+.page-checkout {
+  form input[type=text], form input[type=email] {
+    height: 48px; border: 1px solid var(--line-2); border-radius: 10px; padding: 0 14px; font: inherit;
+    font-size: 15px; font-weight: 400; color: var(--ink); background: #FFFFFF;
+    transition: border-color .15s ease, box-shadow .25s var(--out);
+  }
+  form input.mono { font-family: var(--font-mono); }
+  form input[type=text]:hover, form input[type=email]:hover { border-color: #AEB4BE !important; }
+  form input[type=text]:focus, form input[type=email]:focus { outline: none; border-color: var(--rust) !important; box-shadow: 0 0 0 4px rgba(194, 65, 12, .14); }
+  .field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; }
+  .btn-primary:not(:disabled):hover { box-shadow: 0 12px 28px -12px rgba(194, 65, 12, .65); }
+  .ship {
+    display: flex; gap: 14px; align-items: center; padding: 15px 17px; border-radius: 12px; border: 1px solid var(--line-2);
+    background: #FFFFFF; cursor: pointer; min-height: 44px;
+    transition: border-color .2s ease, background-color .2s ease, box-shadow .3s var(--out);
+  }
+  .ship.on { padding: 14px 16px; border: 2px solid var(--rust); background: #FFF7F2; }
+  .ship:hover { border-color: var(--rust) !important; }
+  .card { animation: rise-16 .7s var(--out) both; }
+  .card:nth-of-type(2) { animation-delay: .06s; } .card:nth-of-type(3) { animation-delay: .12s; } .card:nth-of-type(4) { animation-delay: .18s; }
+
+  .sg {
+    border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px;
+    background: var(--d-card); border: 1px solid var(--d-line); opacity: .6; transform: none; box-shadow: none;
+    transition: transform .5s var(--out), opacity .4s ease, background-color .4s ease, border-color .4s ease, box-shadow .5s var(--out);
+  }
+  .sg.active { background: #22180F; border-color: var(--d-orange); opacity: 1; transform: translateY(-6px); box-shadow: 0 18px 36px -18px rgba(251, 146, 60, .55); }
+  .sg.done { background: #12201A; border-color: #2F6B47; opacity: 1; }
+  .sg.failed { background: #2A1414; border-color: var(--d-red); opacity: 1; transform: translateY(-6px); box-shadow: 0 18px 36px -18px rgba(248, 113, 113, .5); }
+  .sg.skipped { border-style: dashed; opacity: .35; }
+  .sg-status { margin-top: auto; display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--d-mute); }
+  .sg.active .sg-status { color: var(--d-peach); }
+  .sg.done .sg-status { color: var(--d-green); }
+  .sg.failed .sg-status, .sg.failed .sg-ev { color: var(--d-red); }
+  .sg-ev { font-family: var(--font-mono); font-size: 13px; color: var(--d-green); }
+
+  .track { height: 4px; border-radius: 2px; background: var(--d-line); overflow: hidden; }
+  .track-fill {
+    height: 4px; background: var(--d-orange); transform-origin: left center;
+    transition: transform .7s var(--out), background-color .3s ease;
+  }
+  .track-fill.done { background: var(--d-green); }
+  .track-fill.fail { background: var(--d-red); }
+
+  .comp-box {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: #1C1410; border: 1px solid #4A2A16;
+    border-radius: 14px; padding: 14px 16px; font-size: 14px; transition: border-color .4s ease;
+  }
+  .comp-box.hot { border-color: var(--d-orange); }
+  .chip {
+    font-family: var(--font-mono); font-size: 13px; padding: 4px 8px; border-radius: 6px; border: 1px solid transparent;
+    background: transparent; color: var(--d-mute); transform: none;
+    transition: color .3s ease, background-color .3s ease, border-color .3s ease, opacity .3s ease, transform .4s var(--out);
+  }
+  .chip.lit { border-color: var(--d-orange); background: #2A1C10; color: var(--d-green); transform: translateY(-2px); }
+  .chip.lit.first { color: var(--d-orange); }
+
+  .tick-a { display: inline-block; animation: tickFadeA .5s var(--out) both; }
+  .tick-b { display: inline-block; animation: tickFadeB .5s var(--out) both; }
+  .spin { animation: spin .9s linear infinite; }
+}
+
+// ===================================================================== Order (Order.dc.html)
+@keyframes flashA { 0% { background: rgba(251, 146, 60, .22); transform: translateX(-6px); } 100% { background: transparent; transform: none; } }
+@keyframes flashB { 0% { background: rgba(251, 146, 60, .22); transform: translateX(-6px); } 100% { background: transparent; transform: none; } }
+@keyframes headIn { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes check { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+
+.page-order {
+  .btn { transition: background-color .15s ease, border-color .15s ease, transform .12s ease-out, color .15s ease; }
+  .btn:active { transform: scale(.95); }
+  .ev {
+    width: 100%; display: flex; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 12px;
+    border: 1px solid var(--d-line); background: var(--d-card); color: var(--d-ink); font-family: var(--font-mono);
+    font-size: 13px; cursor: pointer; min-height: 44px;
+    transition: background-color .35s ease, border-color .35s ease, opacity .35s ease, transform .45s var(--out);
+  }
+  .ev.on { border-color: var(--d-orange); background: #22180F; }
+  .ev.future { border-style: dashed; background: transparent; opacity: .55; }
+  .ev:hover { border-color: var(--d-line-2) !important; opacity: 1 !important; }
+  .fill { display: block; height: 6px; border-radius: 3px; background: var(--rust); transform-origin: left center; transition: transform .7s var(--out); }
+  .step-label { font-weight: 600; font-size: 15px; color: var(--ink-3); }
+  .step-label.done { color: var(--ink); }
+  .val { color: var(--d-ink); text-align: right; transition: color .5s ease; }
+  .val.changed { color: var(--d-orange); }
+  .flash-a { animation: flashA .9s var(--out); } .flash-b { animation: flashB .9s var(--out); }
+  .head-in { animation: headIn .8s var(--out) both; }
+  .check { stroke-dasharray: 24; animation: check .6s var(--out) .5s both; }
+}

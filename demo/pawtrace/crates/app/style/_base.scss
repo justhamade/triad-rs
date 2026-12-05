@@ -1,0 +1,41 @@
+body { margin: 0; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+}
+.mono { font-family: var(--font-mono); }
+.display { font-family: var(--font-display); }
+.tnum { font-variant-numeric: tabular-nums; }
+
+// --- storefront theme -------------------------------------------------------------------
+body.theme-store { background: var(--paper); font-family: var(--font-store); color: var(--ink); }
+.theme-store {
+  a { color: var(--rust); text-underline-offset: 3px; }
+  a:hover { color: var(--rust-dark); }
+  ::selection { background: var(--d-peach); color: var(--ink); }
+  input { caret-color: var(--rust); }
+  :focus-visible { outline: 2px solid var(--rust); outline-offset: 3px; }
+  * { scrollbar-color: #C9CDD4 transparent; }
+}
+.store-page { min-height: 100vh; background: var(--paper); font-family: var(--font-store); color: var(--ink); }
+
+// --- back office theme ------------------------------------------------------------------
+body.theme-admin { background: var(--a-bg); font-family: var(--font-admin); color: var(--a-ink); }
+.theme-admin {
+  a { color: var(--a-blue); text-underline-offset: 3px; }
+  a:hover { color: var(--a-blue-dark); }
+  ::selection { background: #B2CCFF; color: var(--a-ink-strong); }
+  input { caret-color: var(--a-blue); }
+  :focus-visible { outline: 2px solid var(--a-blue); outline-offset: 2px; }
+  * { scrollbar-color: #C9CED6 transparent; }
+}
+
+// --- dark inspector page ----------------------------------------------------------------
+body.theme-console { background: var(--d-bg); font-family: var(--font-store); color: var(--d-ink); }
+.theme-console {
+  a { color: var(--d-peach); text-underline-offset: 3px; }
+  a:hover { color: #FED7AA; }
+  ::selection { background: var(--d-orange); color: var(--d-bg); }
+  :focus-visible { outline: 2px solid var(--d-orange); outline-offset: 3px; }
+  * { scrollbar-color: var(--d-line-2) var(--d-bg); }
+}
