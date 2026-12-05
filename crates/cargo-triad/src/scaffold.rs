@@ -675,6 +675,9 @@ mod tests {
             version_policy.contains("allow-git = []"),
             "{version_policy}"
         );
+        // `--locked` is a global flag. `cargo deny check --locked` exits 2.
+        assert!(version_policy.contains("cargo deny --locked check"));
+        assert!(!version_policy.contains("cargo deny check --locked"));
         let _ = std::fs::remove_dir_all(&root);
     }
 }
