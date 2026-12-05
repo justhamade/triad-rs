@@ -320,7 +320,7 @@ $ cargo triad -p bank-triad query scenarios_for Account.Open | head -30
 [
   {
     "name": "Open a new account",
-    "source": "examples/bank/src/commands.rs:90",
+    "source": "examples/bank/src/commands.rs:93",
     "kind": "command",
     "given": [],
     "steps": [
