@@ -1,0 +1,74 @@
+//! Pawtrace's web front end: the shop and the back office, server-rendered with triad-rs-web.
+//!
+//! ```text
+//! src/
+//!   main.rs          starts the server
+//!   lib.rs           this file: the stylesheet, fonts, gallery, features and pages
+//!   components/      every component, with its gallery examples
+//! ```
+
+pub mod components;
+
+use axum::Router;
+use triad_http::{Api, Shared};
+use triad_runtime::Store;
+use triad_web::WebApp;
+
+/// Tokens first, then components: one stylesheet, served at a content-hashed URL.
+pub const STYLESHEET: &str = concat!(
+    include_str!("../assets/tokens.css"),
+    include_str!("../assets/app.css")
+);
+
+/// Self-hosted fonts: path, bytes. The version is in the name, so they are cached for a year.
+pub const FONTS: [(&str, &[u8]); 6] = [
+    (
+        "/assets/fonts/inter-var-5.3.woff2",
+        include_bytes!("../assets/fonts/inter-var-5.3.woff2"),
+    ),
+    (
+        "/assets/fonts/space-grotesk-var-5.3.woff2",
+        include_bytes!("../assets/fonts/space-grotesk-var-5.3.woff2"),
+    ),
+    (
+        "/assets/fonts/jetbrains-mono-var-5.3.woff2",
+        include_bytes!("../assets/fonts/jetbrains-mono-var-5.3.woff2"),
+    ),
+    (
+        "/assets/fonts/ibm-plex-sans-var-5.3.woff2",
+        include_bytes!("../assets/fonts/ibm-plex-sans-var-5.3.woff2"),
+    ),
+    (
+        "/assets/fonts/ibm-plex-mono-400-5.3.woff2",
+        include_bytes!("../assets/fonts/ibm-plex-mono-400-5.3.woff2"),
+    ),
+    (
+        "/assets/fonts/ibm-plex-mono-500-5.3.woff2",
+        include_bytes!("../assets/fonts/ibm-plex-mono-500-5.3.woff2"),
+    ),
+];
+
+/// The UI: stylesheet, fonts, the component gallery (debug builds) and every feature and page.
+pub fn web<S: Store + 'static>(runtime: Shared<S>) -> WebApp<S> {
+    let mut web = WebApp::new(runtime)
+        .stylesheet(STYLESHEET)
+        .gallery(components::gallery());
+    for (path, bytes) in FONTS {
+        web = web.asset(path, bytes, "font/woff2");
+    }
+    web
+}
+
+/// The UI plus the JSON API under `/api` and, in debug builds, the dev dashboard at `/_triad`.
+pub fn app<S: Store + 'static>(runtime: Shared<S>) -> WebApp<S> {
+    let mut api = Api::new(runtime.clone());
+    if cfg!(debug_assertions) {
+        api = api.dev_dashboard();
+    }
+    web(runtime).merge(api.build())
+}
+
+/// Everything the server serves, for tests.
+pub fn router<S: Store + 'static>(runtime: Shared<S>) -> Router {
+    app(runtime).build()
+}

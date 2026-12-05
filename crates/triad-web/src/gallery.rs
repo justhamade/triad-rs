@@ -91,7 +91,8 @@ pub enum Layout {
     Padded,
     /// Centred in a taller frame (dialogs, toasts, empty states).
     Centered,
-    /// Edge to edge (navigation, page headers, shells).
+    /// Edge to edge (navigation, page headers, shells). The frame adds no `main` landmark, so
+    /// a shell can bring its own.
     Fullscreen,
 }
 
@@ -541,7 +542,13 @@ fn frame_document(entry: &dyn Entry, body: &Markup, theme: Theme, brand: &str) -
                 script type="module" src=(format!("{GALLERY_PATH}/frame.js")) {}
             }
             body class=(layout_class(entry.layout())) {
-                main class="triad-frame" { (body) }
+                // A full-screen example is a whole page shell with its own landmarks (a
+                // `header`, a `nav`, its own `main`), so the frame adds none around it.
+                @if entry.layout() == Layout::Fullscreen {
+                    div class="triad-frame" { (body) }
+                } @else {
+                    main class="triad-frame" { (body) }
+                }
             }
         }
     }

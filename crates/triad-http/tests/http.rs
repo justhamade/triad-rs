@@ -483,7 +483,10 @@ async fn dev_dashboard_shows_streams_and_the_log() {
         !html.contains("<script>"),
         "no inline script: a web app's `script-src 'self'` policy would block it"
     );
-    assert!(html.contains("Components"), "the gallery tab, shown when the app has one");
+    assert!(
+        html.contains("Components"),
+        "the gallery tab, shown when the app has one"
+    );
     let request = Request::builder()
         .uri("/_triad/dashboard.js")
         .body(Body::empty())
