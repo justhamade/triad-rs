@@ -33,7 +33,10 @@ error: unknown command `add`
 |---|---|
 | `new --version`, `new --with http\|web`, `add`, `dev`, `--workspace` | `cargo-triad` in this tree. `add` uses `Variants` and `DomainError` |
 | `describe --openapi`, `describe --mermaid`, `check --against`, `mcp` | the per-app `triad` binary |
-| Declared projections and queries | `Lifecycle::Background` and `OnRequest`. `Inline` is refused. A version rebuild returns `503 triad.projection_rebuilding`. In-place table changes need `TRIAD_PROJECTION_AUTO_MIGRATE=1` |
+| Declared projections and queries | `Lifecycle::Background` and `OnRequest`. `Inline` is refused. A version rebuild returns `503 triad.projection_rebuilding`. In-place table changes need `TRIAD_PROJECTION_AUTO_MIGRATE=1`. `check --against` uses that same switch. Each batch is a `triad.projection` span. `ProjectionRunner::stale_versions` lists leftover versions |
+| Live queries | `QueryDecl::live()` then `WebApp::live_query`. The page is `GET {route}/live`. A wake re-runs the query and pushes SSE. Not a row delta |
+| Web shutdown | `WebApp::shutdown_handle` and `triad_web::shutdown_signal`. The first Ctrl-C closes live streams so `serve` can return. A second signal exits. Default grace is 25 seconds |
+| The event log | No global lock. A reader waits at a gap and skips it only when Postgres can prove the position is empty. The write benchmark has not been re-run since the lock was removed |
 | `triad-rs-web` | not published. `new --with web --git` the URL above |
 
 `cargo triad new my-api --with http --git https://github.com/justhamade/triad-rs` writes `src/bin/server.rs`. The published `triad-rs-http` 0.1.0 has `aggregate_routes`, not `Api`.

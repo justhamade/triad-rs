@@ -172,9 +172,10 @@ A declared query does not decode the old JSON as the new row type: `GET` returns
 shape. The old table is left for you to drop. `ProjectionRunner::stale_versions` lists the
 versions still stored.
 
-With way 1 left off (the default), `check --against --no-auto-migrate` prints the SQL it would
-run, and the runner refuses to start that projection until the table matches or you bump
-`VERSION`.
+With way 1 left off (the default, unless `TRIAD_PROJECTION_AUTO_MIGRATE=1`), `check --against`
+prints the SQL it would run and says the projection will not start. `--no-auto-migrate` forces
+that message even when the variable is set. The runner refuses to start until the table matches
+or you bump `VERSION`.
 
 ## Queries
 
@@ -206,6 +207,15 @@ function, with no database.
 on-request query that cannot fold an event returns the error. It does not drop the row and
 continue, and it stops after 10000 events. There is no query bus: `Runtime::query` and the
 HTTP route call the function directly.
+
+`QueryDecl::live()` marks a query that a page can subscribe to. The route is `GET {route}/live`.
+It exists only after `WebApp::live_query` or `live_query_rendered`. triad-web re-runs the query
+when `Store::changes` fires and pushes the answer over SSE. The wake is not a row, so a missed
+wake still ends on the current answer. This is unreleased (0.2.0). See [web.md](web.md#live-queries).
+
+Each projection batch is a `triad.projection` tracing span. `ProjectionRunner::stale_versions`
+lists versions left behind after a rebuild. `GET /_triad/projections` shows them. Also unreleased
+(0.2.0).
 
 ## Commands that need data from elsewhere
 
