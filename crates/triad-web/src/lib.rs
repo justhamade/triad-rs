@@ -42,12 +42,14 @@
 //! * [`CommandForm`] — a form that sends one command; [`check_forms`] tests it against the catalog.
 //! * [`page`] — the HTML document (Datastar, styles, dev auto-reload).
 //! * [`sse`] — the Datastar event format, for your own streams.
+//! * [`gallery`] — a component gallery at `/_triad/components` (debug builds).
 //!
 //! The Datastar bundle is vendored (version [`assets::DATASTAR_VERSION`], MIT) and served from
 //! the binary; nothing loads from a CDN. Maud is re-exported as [`maud`]; because `html!` expands
 //! to `extern crate maud`, add `maud = "0.27"` to the crate that writes templates (Cargo resolves
 //! it to the same version).
 
+mod compress;
 mod feature;
 mod forms;
 mod live;
@@ -56,6 +58,7 @@ mod security;
 mod shutdown;
 
 pub mod assets;
+pub mod gallery;
 pub mod sse;
 
 pub use maud;

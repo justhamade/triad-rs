@@ -219,13 +219,13 @@ struct VariantShape {
 }
 
 #[derive(Clone, Debug)]
-struct Field {
-    kind: Kind,
-    nullable: bool,
+pub(crate) struct Field {
+    pub(crate) kind: Kind,
+    pub(crate) nullable: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-enum Kind {
+pub(crate) enum Kind {
     String,
     Integer,
     Number,
@@ -295,7 +295,7 @@ pub fn decode_command(
     Ok(Value::Object(outer))
 }
 
-fn coerce(command: &str, name: &str, field: &Field, raw: &str) -> Result<Value, FormError> {
+pub(crate) fn coerce(command: &str, name: &str, field: &Field, raw: &str) -> Result<Value, FormError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() && field.nullable {
         return Ok(Value::Null);
@@ -420,7 +420,7 @@ fn resolve<'a>(root: &'a Value, schema: &'a Value) -> &'a Value {
     root.pointer(pointer).unwrap_or(schema)
 }
 
-fn field(root: &Value, schema: &Value) -> Field {
+pub(crate) fn field(root: &Value, schema: &Value) -> Field {
     let schema = resolve(root, schema);
     // Option<T>: `anyOf: [T, {type: null}]` or `type: [T, "null"]`.
     for key in ["anyOf", "oneOf"] {

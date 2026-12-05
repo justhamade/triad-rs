@@ -4,8 +4,8 @@ Pawtrace is the triad-rs demo: a pet shop, its back office (CRM, ERP, analytics)
 inspector. It is built on `triad-rs-web` ([ADR 0001](../../docs/adr/0001-web-adapter-axum-maud-datastar.md)):
 pages are rendered on the server, and the browser runs Datastar and nothing else.
 
-**Status: plan only. No code until the owner says yes.** The Leptos mock from the previous
-commit gets deleted in the first build step. The design files in [design/project](design/project)
+**Status: approved 2026-12-05, being built.** The Leptos mock from the earlier commit is deleted
+in the first build step. The design files in [design/project](design/project)
 stay as the visual reference.
 
 Build order: **1 gallery → 2 tokens and base components → 3 shop → 4 admin**.
@@ -204,7 +204,6 @@ system.
 | `/admin/customers` | stat_tile (segments), data_table, ticket | none | `Customer360View`, `TicketQueueView` (L) |
 | `/admin/customers/{id}` *(no design)* | page_header, card, form_field, data_table | `Customer.AddNote`, `FollowUp.Schedule`, `FollowUp.Complete`, `SupportCase.Close` | `Customer360View` (by_key), `FollowUpQueue` (L) |
 | `/admin/analytics` | bar_chart, donut, line_chart, sparkline, data_table | none | `FunnelView`, `BestSellersView`, `SalesByCategory`, `StockOverTime` |
-| `/inspector` (the Console design) | stat_tile, context filter, data_table, read-model row, bar_chart | `Projection.Rebuild` (admin only) | the global log and projection statuses (adapter code, as on `/_triad`) |
 
 ## 5. New domain work
 
@@ -222,7 +221,18 @@ other examples.
 The payment provider is a port with a fake adapter. Card `4242 4242 4242 4242` succeeds and
 `4000 0000 0000 0002` is declined; the design's "Simulate a declined card" button uses the second.
 
-## 6. Gaps in triad-rs: decisions needed
+## Decisions (2026-12-05)
+
+| Question | Decision |
+|---|---|
+| Framework gaps 1–5 below | Fix them in triad-rs as part of this work |
+| Funnel | Starts at "Added to cart": *Added to cart → Checkout started → Order placed → Paid → Shipped*. A `ProductViewed` event would turn every page view (a GET) into a write, fill the business log with traffic noise and slow every replay. Page analytics belong outside the event store |
+| Inspector page | Dropped. `/_triad` is the inspector; page drawers link to it |
+| Dark mode | Light and dark for both store and admin |
+| Saga slow motion | Not built. The drawer lists each step with its real duration |
+| KPI count-up | Dropped for a CSS fade-in |
+
+## 6. Gaps in triad-rs
 
 | # | Gap | Proposal |
 |---|---|---|
@@ -245,10 +255,9 @@ The payment provider is a port with a fake adapter. Card `4242 4242 4242 4242` s
 | Chart hover tooltip | CSS `:hover` / `:focus-within` on SVG bars, so it works from the keyboard |
 | Inspector drawer | Native `<details>`: keyboard and screen reader support for free |
 | Toast auto-hide | CSS animation, plus a dismiss button that sets a signal |
-| Saga stepping at 720 ms | Real steps and real timings. They finish in milliseconds, so a "slow motion" switch in the drawer delays each step for the demo (the process only, behind a flag) |
-| Fake latencies and counters on the inspector | Measured: `triad.command` and `triad.projection` span timings, log head, projection lag |
-| Rebuild progress % | Folded position ÷ log head, polled with `@get` while rebuilding |
-| Dark mode for store and admin | Not in the design. Derived from the inspector palette, and flagged for design review |
+| Saga stepping at 720 ms | Real steps, each with its measured duration and the events it wrote |
+| The Console inspector page | Dropped for `/_triad` |
+| Dark mode for store and admin | Not in the design. Derived from the inspector palette |
 
 ## 8. Performance budget and how it's checked
 

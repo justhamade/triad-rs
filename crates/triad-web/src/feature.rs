@@ -636,6 +636,9 @@ pub struct WebApp<S> {
     checks: Vec<Check>,
     mounted: Vec<(String, String)>,
     shutdown: Shutdown,
+    assets: Vec<crate::assets::Asset>,
+    #[cfg(debug_assertions)]
+    gallery: Option<crate::gallery::Gallery>,
 }
 
 /// Renders one live query: the element id to patch, the parameters, and the JSON answer
@@ -663,6 +666,9 @@ impl<S: Store + 'static> WebApp<S> {
             checks: Vec::new(),
             mounted: Vec::new(),
             shutdown,
+            assets: Vec::new(),
+            #[cfg(debug_assertions)]
+            gallery: None,
         }
     }
 
@@ -708,6 +714,34 @@ impl<S: Store + 'static> WebApp<S> {
     #[must_use]
     pub fn stylesheet(self, css: &'static str) -> Self {
         crate::assets::set_stylesheet(css);
+        self
+    }
+
+    /// Serves a file from inside the binary at `path`, cached for a year: put a version or hash
+    /// in the path (`/assets/fonts/inter-4.1.woff2`). Use it for fonts, icons and images that
+    /// the stylesheet or the markup points at. Text types are gzipped when the browser accepts
+    /// it; already-compressed types (`font/woff2`, images) are sent as they are.
+    #[must_use]
+    pub fn asset(mut self, path: &str, bytes: &'static [u8], content_type: &'static str) -> Self {
+        self.assets.push(crate::assets::Asset::new(
+            path.to_owned(),
+            bytes,
+            content_type,
+            true,
+        ));
+        self
+    }
+
+    /// The component gallery, at `/_triad/components` in debug builds. Release builds ignore
+    /// it, so the example code is never reached and is left out of the binary. See
+    /// [`gallery`](crate::gallery).
+    #[must_use]
+    #[cfg_attr(not(debug_assertions), allow(unused_mut, unused_variables))]
+    pub fn gallery(mut self, gallery: crate::gallery::Gallery) -> Self {
+        #[cfg(debug_assertions)]
+        {
+            self.gallery = Some(gallery);
+        }
         self
     }
 
@@ -785,13 +819,29 @@ impl<S: Store + 'static> WebApp<S> {
 
     /// The router: features, `/_triad/web/*` assets, and (debug builds) auto-reload.
     pub fn build(self) -> Router {
-        let assets = crate::assets::routes(self.shutdown.subscribe());
+        let mut assets = crate::assets::routes(self.shutdown.subscribe());
+        for asset in self.assets {
+            let asset = std::sync::Arc::new(asset);
+            let path = asset.path.clone();
+            assets = assets.route(
+                &path,
+                axum::routing::get(move |headers: HeaderMap| {
+                    let asset = std::sync::Arc::clone(&asset);
+                    async move { asset.respond(&headers) }
+                }),
+            );
+        }
+        #[cfg(debug_assertions)]
+        if let Some(gallery) = self.gallery {
+            assets = assets.merge(crate::gallery::routes(gallery));
+        }
         let queries = live_query_routes(&self.runtime, &self.query_hub, self.live);
         self.router
             .merge(queries)
             .with_state(self.runtime)
             .merge(self.extra)
             .merge(assets)
+            .layer(axum::middleware::from_fn(crate::compress::layer))
             .layer(axum::middleware::from_fn(crate::security::layer))
     }
 }
