@@ -533,6 +533,14 @@ enum QueryExpect {
 }
 
 impl QueryScenario {
+    /// Replaces the recorded `file:line`, for builders that start scenarios on the caller's
+    /// behalf (blocks), so the catalog points at the app's code.
+    #[must_use]
+    pub(crate) fn at(mut self, source: &'static Location<'static>) -> Self {
+        self.source = source;
+        self
+    }
+
     /// Starts a scenario and records the caller's `file:line`.
     #[track_caller]
     pub fn new(name: impl Into<String>) -> Self {

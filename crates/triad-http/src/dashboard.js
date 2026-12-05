@@ -6,11 +6,15 @@ const el = (tag, attrs = {}, ...children) => {
     if (k === "class") node.className = v; else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
     else node.setAttribute(k, v);
   }
-  for (const child of children.flat()) node.append(child instanceof Node ? child : String(child ?? ""));
+  for (const child of children.flat(Infinity)) node.append(child instanceof Node ? child : String(child ?? ""));
   return node;
 };
+// replaceChildren with nested arrays flattened, as el does.
+const put = (node, ...children) => node.replaceChildren(...children.flat(Infinity).map((c) => c instanceof Node ? c : String(c ?? "")));
 const pretty = (value) => JSON.stringify(value, null, 2);
-let model = null, routes = {}, current = null;
+let model = null, routes = {}, current = null, stages = [], head = 0;
+const variant = (value) => value && typeof value === "object" ? Object.keys(value)[0] : String(value);
+const TABS = () => [...document.querySelectorAll("nav button")].map((b) => b.dataset.tab);
 
 async function getJson(url, options) {
   const response = await fetch(url, options);
@@ -70,6 +74,17 @@ function renderNav() {
       agg.name, " ", el("small", {}, routes[agg.name] || "not mounted"));
     nav.append(link);
   }
+  const section = (title, items, open) => {
+    if (!items.length) return;
+    nav.append(el("h4", {}, title));
+    for (const item of items) {
+      nav.append(el("a", { href: "#" + item.name, class: item.name === current ? "on" : "",
+        onclick: (e) => { e.preventDefault(); openTab("model"); open(item.name); } }, item.name));
+    }
+  };
+  section("Processes", model.processes || [], showProcess);
+  section("Projections", model.projections || [], showProjection);
+  section("Queries", model.queries || [], showQuery);
   $("stream-agg").replaceChildren(...model.aggregates.map((a) => el("option", { value: a.name }, a.name)));
 }
 
@@ -80,7 +95,7 @@ function show(name) {
   const base = routes[name];
   const errors = Object.fromEntries(agg.errors.map((e) => [e.code, e]));
   const view = $("tab-model");
-  view.replaceChildren(
+  put(view,
     el("h2", {}, agg.name, " ", el("small", {}, agg.persistence.replace("_", "-"))),
     el("p", { class: "doc" }, agg.doc || ""),
     el("h3", {}, "Commands"),
@@ -100,7 +115,99 @@ function show(name) {
       el("td", {}, el("code", {}, e.code)), el("td", {}, String(e.http || 422)), el("td", { class: "doc" }, e.hint))))),
     agg.invariants.length ? el("h3", {}, "Invariants") : "",
     agg.invariants.length ? el("ul", {}, agg.invariants.map((i) => el("li", {}, el("code", {}, i.id), " ", i.doc))) : "",
+    el("h3", {}, `Scenarios (${agg.scenarios.length})`),
+    el("p", { class: "doc" }, "Given past events, when a command arrives, then these events or this error. ",
+      "They run against decide with no server or database: ", el("code", {}, "cargo triad check"), "."),
+    agg.scenarios.map((sc) => scenarioCard(sc.name, sc.source, [
+      ["given", sc.given.length ? sc.given.map((g) => el("span", { class: "chip ev", title: pretty(g) }, variant(g))) : "a new stream"],
+      ...sc.steps.flatMap((step) => [
+        ["when", el("code", { title: pretty(step.when) }, step.command)],
+        ["then", step.then.flatMap((t) => t.phrases).map((ph) => el("div", {}, ph))],
+      ]),
+    ])),
   );
+}
+
+// One scenario: given/when/then rows, and its code from the source file when the app runs
+// from its workspace.
+function scenarioCard(name, source, rows) {
+  return el("div", { class: "scenario" }, el("h4", {}, name),
+    el("dl", { class: "gwt" }, rows.map(([term, value]) => [el("dt", {}, term), el("dd", {}, value)])),
+    source ? codeDetails(source) : "");
+}
+
+function codeDetails(source) {
+  const body = el("div");
+  const details = el("details", {}, el("summary", {}, "Code · ", el("code", {}, source)), body);
+  details.addEventListener("toggle", async () => {
+    if (!details.open || body.dataset.loaded) return;
+    body.dataset.loaded = "1";
+    const result = await getJson("/_triad/source?at=" + encodeURIComponent(source));
+    if (!result.ok) {
+      body.replaceChildren(el("p", { class: "doc" }, (result.body && result.body.detail) || "Source is not available."));
+      return;
+    }
+    const pre = el("pre", { class: "code" });
+    pre.innerHTML = result.body.html; // escaped and highlighted by the server
+    body.replaceChildren(el("small", { class: "doc" }, `lines ${result.body.start}–${result.body.end}`), pre);
+  });
+  return details;
+}
+
+function showProcess(name) {
+  current = name;
+  renderNav();
+  const process = model.processes.find((p) => p.name === name);
+  put($("tab-model"),
+    el("h2", {}, process.name, " ", el("small", {}, "process")),
+    el("p", { class: "doc" }, process.doc),
+    el("p", {}, "A process reacts to events in the log by sending commands. Each command it sends ",
+      "carries the event that caused it, so the Trace tab can follow the chain. Its commands go ",
+      "through decide like any other, and its actor is ", el("code", {}, "process:" + process.name), "."),
+    el("h3", {}, `Scenarios (${process.scenarios.length})`),
+    el("ul", {}, process.scenarios.map((sc) => el("li", {}, sc))));
+}
+
+function showProjection(name) {
+  current = name;
+  renderNav();
+  const projection = model.projections.find((p) => p.name === name);
+  const queries = (model.queries || []).filter((q) => q.projection === name);
+  put($("tab-model"),
+    el("h2", {}, projection.name, " ", el("small", {}, `projection v${projection.version} · ${projection.lifecycle} · ${projection.storage}`)),
+    el("p", { class: "doc" }, projection.doc),
+    el("p", {}, "The projection runner reads the log in order and folds these events into rows. ",
+      "Its checkpoint is in the Projections tab; drop the rows and they are rebuilt from the log."),
+    el("h3", {}, "Reads"),
+    el("div", {}, projection.reads.map((r) => el("span", { class: "chip ev" }, r))),
+    el("h3", {}, "Queries over it"),
+    queries.length ? el("div", {}, queries.map((q) => el("span", { class: "chip q" }, q.name, q.live ? " · live" : ""))) : el("p", { class: "doc" }, "None."),
+    projection.registered_at ? [el("h3", {}, "Registered"), codeDetails(projection.registered_at)] : "",
+    el("h3", {}, `Scenarios (${projection.scenarios.length})`),
+    projection.scenarios.map((sc) => scenarioCard(sc.name, sc.source, [
+      ["given", sc.given.map((g) => el("span", { class: "chip ev", title: pretty(g) }, variant(g)))],
+      ["then", (sc.rows || []).map((r) => el("div", {}, el("code", {}, r.key), r.row ? " has a row" : " has no row"))
+        .concat(sc.expect_error ? [el("div", {}, "the fold fails")] : [])],
+    ])));
+}
+
+function showQuery(name) {
+  current = name;
+  renderNav();
+  const query = model.queries.find((q) => q.name === name);
+  put($("tab-model"),
+    el("h2", {}, query.name, " ", el("small", {}, "query")),
+    el("p", { class: "doc" }, query.doc),
+    el("p", {}, el("code", {}, "GET " + query.route), " reads ",
+      el("a", { href: "#", onclick: (e) => { e.preventDefault(); showProjection(query.projection); } }, query.projection), ".",
+      query.live ? " Live: an open page receives the row again over server-sent events whenever it changes." : ""),
+    (query.params || []).length ? el("p", {}, "Parameters: ", query.params.map((p) => el("code", {}, p.name, " "))) : "",
+    el("h3", {}, `Scenarios (${query.scenarios.length})`),
+    query.scenarios.map((sc) => scenarioCard(sc.name, sc.source, [
+      ["given", sc.given.length ? sc.given.map((g) => el("span", { class: "chip ev", title: pretty(g) }, variant(g))) : "no events"],
+      ["when", el("code", {}, "GET " + Object.entries(sc.params || {}).reduce((path, [k, v]) => path.replace("{" + k + "}", v), query.route))],
+      ["then", (sc.phrases || []).map((ph) => el("div", {}, ph))],
+    ])));
 }
 
 function compose(agg, name) {
@@ -173,6 +280,7 @@ async function loadLog() {
   const rows = $("log-rows");
   for (const r of result.body.records) {
     rows.prepend(el("tr", {}, el("td", {}, String(r.position)),
+      el("td", {}, el("a", { href: "#trace=" + r.position, title: "Trace this event" }, "trace")),
       el("td", {}, el("code", {}, `${r.aggregate}/${r.stream_id}`), el("small", {}, " v" + r.stream_version)),
       el("td", {}, el("code", {}, r.event_type)),
       el("td", {}, el("pre", {}, pretty(r.payload))), el("td", {}, el("pre", {}, pretty(compact(r.meta))))));
@@ -180,15 +288,17 @@ async function loadLog() {
   }
 }
 
+function openTab(tab) {
+  for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b.dataset.tab === tab);
+  for (const name of TABS()) $("tab-" + name).classList.toggle("hidden", name !== tab);
+  if (tab === "log") loadLog();
+  if (tab === "components" && !$("components-frame").src) $("components-frame").src = "/_triad/components";
+  if (tab === "tour" && !$("tour-frame").src) $("tour-frame").src = "/_triad/tour";
+  if (tab === "queries") renderQueries();
+  if (tab === "projections") loadProjections();
+}
 for (const button of document.querySelectorAll("nav button")) {
-  button.addEventListener("click", () => {
-    for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b === button);
-    for (const tab of ["model", "queries", "projections", "streams", "log", "components"]) $("tab-" + tab).classList.toggle("hidden", tab !== button.dataset.tab);
-    if (button.dataset.tab === "log") loadLog();
-    if (button.dataset.tab === "components" && !$("components-frame").src) $("components-frame").src = "/_triad/components";
-    if (button.dataset.tab === "queries") renderQueries();
-    if (button.dataset.tab === "projections") loadProjections();
-  });
+  button.addEventListener("click", () => openTab(button.dataset.tab));
 }
 
 function renderQueries() {
@@ -247,14 +357,129 @@ $("stream-load").addEventListener("click", loadStream);
 $("log-load").addEventListener("click", loadLog);
 setInterval(() => { if ($("log-follow").checked) loadLog(); }, 1500);
 
+// What each step of the flow is called in this app.
+function here(id) {
+  const aggs = model.aggregates || [];
+  const queries = model.queries || [];
+  const projections = model.projections || [];
+  const processes = model.processes || [];
+  const commands = aggs.flatMap((a) => a.commands.map((c) => a.name + "." + c.name));
+  const scenarios = aggs.reduce((n, a) => n + a.scenarios.length, 0);
+  const list = (items, max = 8) => items.length > max ? items.slice(0, max).join(", ") + ` and ${items.length - max} more` : items.join(", ");
+  switch (id) {
+    case "request": {
+      const mounted = aggs.filter((a) => routes[a.name]);
+      const rest = aggs.filter((a) => !routes[a.name]).map((a) => a.name);
+      return [`${aggs.length} aggregates`, [
+        mounted.length ? "JSON routes: " + list(mounted.map((a) => `${a.name} at ${routes[a.name]}`)) : "",
+        rest.length ? `${mounted.length ? "; " : ""}no JSON route (forms on the app's pages, or processes): ${list(rest)}` : "",
+      ].join("")];
+    }
+    case "command": return [`${commands.length} commands`, list(commands)];
+    case "decide": return [`${scenarios} scenarios test decide with no server`,
+      "Open an aggregate in the Model tab to read them, with their code."];
+    case "log": return [`${head} events stored`, "The Log tab shows them in order; each row links to its trace."];
+    case "process": return [`${processes.length} processes`, list(processes.map((p) => p.name))];
+    case "projection": return [`${projections.length} projections`, list(projections.map((p) => `${p.name} (${p.lifecycle})`))];
+    case "read": return ["Their rows", list(projections.map((p) => `${p.name}: ${p.storage}`))];
+    case "query": return [`${queries.length} queries`, list(queries.map((q) => q.name))];
+    case "live": {
+      const live = queries.filter((q) => q.live);
+      return [`${live.length} live queries`, live.length ? list(live.map((q) => q.name)) : "None: pages read once."];
+    }
+    default: return ["", ""];
+  }
+}
+
+function selectStage(id) {
+  for (const item of document.querySelectorAll("#steps li")) item.classList.toggle("on", item.dataset.stage === id);
+  for (const g of document.querySelectorAll("#flow .flow-stage")) {
+    g.classList.toggle("flow-on", g.dataset.stage === id);
+    g.classList.toggle("flow-dim", id !== null && g.dataset.stage !== id);
+  }
+  const item = document.querySelector(`#steps li[data-stage="${id}"]`);
+  if (item) item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+async function renderGuide() {
+  const [svg, flow] = await Promise.all([fetch("/_triad/flow.svg").then((r) => r.text()), getJson("/_triad/flow.json")]);
+  stages = flow.ok ? flow.body : [];
+  const box = $("flow");
+  box.innerHTML = svg; // the server's own diagram, no script
+  for (const g of box.querySelectorAll(".flow-stage")) {
+    g.setAttribute("tabindex", "0");
+    g.setAttribute("role", "button");
+    g.setAttribute("aria-label", g.querySelector(".flow-title").textContent);
+    g.addEventListener("click", () => selectStage(g.dataset.stage));
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectStage(g.dataset.stage); } });
+  }
+  $("steps").replaceChildren(...stages.map((stage) => {
+    const [count, names] = here(stage.id);
+    return el("li", { "data-stage": stage.id, onclick: () => selectStage(stage.id) },
+      el("h3", {}, stage.title, " ", el("small", { class: "doc" }, stage.caption)),
+      el("div", {}, stage.explain),
+      el("div", { class: "here" }, el("b", {}, "In this app: "), count, names ? ". " : "", names));
+  }));
+  $("guide-actions").replaceChildren(
+    head ? el("button", { class: "go", onclick: () => { location.hash = "trace=" + head; } }, "Trace the newest event") : "",
+    el("button", { class: "go", onclick: () => openTab("model") }, "Read the model"));
+}
+
+async function loadTrace(position) {
+  $("trace-position").value = position;
+  const out = $("trace-out");
+  const result = await getJson("/_triad/trace/" + encodeURIComponent(position));
+  if (!result.ok) return out.replaceChildren(el("pre", { class: "out bad" }, pretty(result.body)));
+  const t = result.body;
+  const people = t.events.filter((e) => !e.process).length;
+  out.replaceChildren(
+    el("p", {}, `${t.events.length} events from one cause at position ${t.root}`,
+      t.complete ? "" : " (its own cause is further back than the trace looks)",
+      t.truncated ? "; the list is cut short" : "", `. ${people} by a person or a request, the rest sent by processes.`),
+    el("ol", { class: "tree" }, t.events.map((e) => el("li", {
+        class: e.focus ? "focus" : "", style: `margin-left:${e.depth * 1.5}rem` },
+      el("div", {}, el("small", {}, "#" + e.position, " "), el("code", {}, `${e.aggregate}/${e.stream_id}`), " ",
+        el("span", { class: "chip ev", title: pretty(e.payload) }, e.event_type)),
+      el("div", { class: "why" },
+        e.process ? ["sent by process ", el("code", {}, e.process), " in reaction to the event above"] : ["by ", e.meta.actor || "an anonymous request"],
+        e.commands.length ? [" · command ", e.commands.map((c) => el("code", {}, c, " "))] : ""),
+      e.projections.length ? el("div", { class: "why" }, "updates ",
+        e.projections.map((p) => el("span", { class: "chip" }, p.name)),
+        e.queries.length ? [" → read by ", e.queries.map((q) => el("span", { class: "chip q" }, q.name, q.live ? " · live" : ""))] : "")
+        : el("div", { class: "why" }, "no projection reads it")))));
+}
+
+function route() {
+  const hash = decodeURIComponent(location.hash.slice(1));
+  const trace = /^trace=(\d+)$/.exec(hash);
+  if (trace) { openTab("trace"); loadTrace(trace[1]); return; }
+  if (TABS().includes(hash)) openTab(hash);
+}
+window.addEventListener("hashchange", route);
+$("trace-load").addEventListener("click", () => { location.hash = "trace=" + $("trace-position").value; });
+$("trace-latest").addEventListener("click", async () => {
+  const log = await getJson("/_triad/log?limit=1");
+  if (log.ok && log.body.head) location.hash = "trace=" + log.body.head;
+});
+
 (async () => {
-  const [m, r] = await Promise.all([getJson("/model"), getJson("/_triad/routes")]);
+  let m = await getJson("/_triad/model");
+  if (!m.ok) m = await getJson("/model");
+  const [r, log] = await Promise.all([getJson("/_triad/routes"), getJson("/_triad/log?limit=1")]);
   model = m.body;
   routes = Object.fromEntries(r.body.map((x) => [x.aggregate, x.base]));
+  head = log.ok ? log.body.head : 0;
   $("title").textContent = `triad · ${model.app}`;
   document.title = `triad · ${model.app}`;
   if (model.aggregates.length) show(model.aggregates[0].name); else renderNav();
+  await renderGuide();
+  route();
 })();
+
+// The Tour tab appears when the app serves a guided tour of its own (debug builds).
+fetch("/_triad/tour", { method: "HEAD" })
+  .then((response) => { if (response.ok) $("tour-tab").hidden = false; })
+  .catch(() => {});
 
 // The Components tab appears when the app serves a triad-rs-web component gallery (debug builds).
 fetch("/_triad/components", { method: "HEAD" })

@@ -48,17 +48,54 @@
   .out { margin-top: .5rem; padding: .5rem; border-radius: 6px; background: var(--panel); }
   .out.bad { outline: 1px solid var(--err); }
   .hidden { display: none; }
+  a { color: var(--accent); }
+  pre.code { white-space: pre; overflow-x: auto; padding: .6rem .75rem; border-radius: 6px;
+             background: var(--panel); border: 1px solid var(--line); }
+  .hl-k { color: #8250df; } .hl-s { color: #0a3069; } .hl-c { color: #6e7781; font-style: italic; }
+  .hl-n { color: #0550ae; } .hl-t { color: #953800; } .hl-f { color: #6639ba; }
+  .hl-m { color: #116329; } .hl-a { color: #6e7781; } .hl-l { color: #cf222e; }
+  @media (prefers-color-scheme: dark) {
+    .hl-k { color: #d2a8ff; } .hl-s { color: #a5d6ff; } .hl-c { color: #8b949e; }
+    .hl-n { color: #79c0ff; } .hl-t { color: #ffa657; } .hl-f { color: #d2a8ff; }
+    .hl-m { color: #7ee787; } .hl-a { color: #8b949e; } .hl-l { color: #ff7b72; }
+    .flow { --flow-box: #202024; --flow-line: #6e6e73; --flow-ink: #e6e6e6; --flow-muted: #9a9aa0;
+            --flow-on: #0d2a4d; --flow-accent: #58a6ff; }
+  }
+  .flow-wrap { max-width: 52rem; margin: .5rem 0 1rem; }
+  .flow-wrap .flow-stage { cursor: pointer; }
+  .steps { display: grid; gap: .5rem; max-width: 52rem; padding: 0; list-style: none; counter-reset: step; }
+  .steps li { border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; }
+  .steps li.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .steps li h3 { margin: 0 0 .25rem; }
+  .steps li h3::before { counter-increment: step; content: counter(step) ". "; color: var(--muted); }
+  .steps .here { margin-top: .4rem; font-size: .9rem; }
+  .steps .here b { color: var(--muted); font-weight: 600; }
+  .scenario { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .75rem; margin: .5rem 0; }
+  .scenario h4 { margin: 0 0 .25rem; font-size: .9rem; }
+  .gwt { margin: 0; display: grid; grid-template-columns: 4rem 1fr; gap: .1rem .5rem; }
+  .gwt dt { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; }
+  .gwt dd { margin: 0; }
+  details > summary { cursor: pointer; color: var(--accent); font-size: .85rem; margin-top: .3rem; }
+  .tree { list-style: none; padding: 0; margin: 0; }
+  .tree li { border-left: 2px solid var(--line); padding: .35rem 0 .35rem .75rem; margin: 0; }
+  .tree li.focus { border-left-color: var(--accent); background: var(--panel); }
+  .tree .why { color: var(--muted); font-size: .85rem; }
+  .chip.q { border-color: var(--accent); color: var(--accent); }
+  aside h4 { margin: .9rem .5rem .2rem; font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 </style>
 </head>
 <body>
 <header>
   <h1 id="title">triad</h1>
   <nav>
-    <button data-tab="model" class="on">Model</button>
+    <button data-tab="guide" class="on">Guide</button>
+    <button data-tab="model">Model</button>
     <button data-tab="queries">Queries</button>
     <button data-tab="projections">Projections</button>
     <button data-tab="streams">Streams</button>
     <button data-tab="log">Log</button>
+    <button data-tab="trace">Trace</button>
+    <button data-tab="tour" id="tour-tab" hidden>Tour</button>
     <button data-tab="components" id="components-tab" hidden>Components</button>
   </nav>
   <span class="warn">dev only: unauthenticated</span>
@@ -66,7 +103,17 @@
 <main>
   <aside id="aggregates"></aside>
   <section>
-    <div id="tab-model"></div>
+    <div id="tab-guide">
+      <h2>How this app works</h2>
+      <p class="doc">Every change in a triad-rs app takes the same path. A request becomes a typed
+        command; <code>decide</code> turns it into events; the events are appended to one log; and
+        everything else — processes, read tables, queries, live pages — is fed from that log.
+        Select a step to read what happens there and where it is in this app.</p>
+      <div class="flow-wrap" id="flow"></div>
+      <div class="row" id="guide-actions"></div>
+      <ol class="steps" id="steps"></ol>
+    </div>
+    <div id="tab-model" class="hidden"></div>
     <div id="tab-queries" class="hidden">
       <h2>Queries</h2>
       <p class="doc">Each declared query is a GET. Fill its parameters and run it.</p>
@@ -87,6 +134,21 @@
       </div>
       <div id="stream-out"></div>
     </div>
+    <div id="tab-trace" class="hidden">
+      <h2>Trace an event</h2>
+      <p class="doc">An event remembers the event that caused it (<code>causation_id</code>), set when a
+        process sends a command in reaction. The trace walks up to the event a person caused, then down
+        to everything that followed, and shows which read tables and queries each event reaches.</p>
+      <div class="row">
+        <label>position <input id="trace-position" size="8" inputmode="numeric"></label>
+        <button class="go" id="trace-load">Trace</button>
+        <button class="go" id="trace-latest">Newest event</button>
+      </div>
+      <div id="trace-out"></div>
+    </div>
+    <div id="tab-tour" class="hidden">
+      <iframe id="tour-frame" title="Guided tour" class="gallery"></iframe>
+    </div>
     <div id="tab-components" class="hidden">
       <iframe id="components-frame" title="Component gallery" class="gallery"></iframe>
     </div>
@@ -99,7 +161,7 @@
         <label><input type="checkbox" id="log-follow"> follow</label>
         <span id="log-lag" class="doc"></span>
       </div>
-      <table><thead><tr><th>#</th><th>stream</th><th>event</th><th>payload</th><th>meta</th></tr></thead>
+      <table><thead><tr><th>#</th><th></th><th>stream</th><th>event</th><th>payload</th><th>meta</th></tr></thead>
         <tbody id="log-rows"></tbody></table>
     </div>
   </section>
