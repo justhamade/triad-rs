@@ -1060,3 +1060,113 @@ mod gallery {
         }
     }
 }
+
+fn web_with_badge() -> WebApp<MemoryStore> {
+    let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    WebApp::new(runtime).feature(
+        Feature::new(account).view("badge", |view: View<'_, Account>| {
+            html! { span.badge { (view.state.balance_cents) } }
+        }),
+    )
+}
+
+#[tokio::test]
+async fn a_form_can_ask_for_a_named_view_back() {
+    let app = web_with_badge().build();
+    let (_, sse) = send(
+        &app,
+        form(
+            "/accounts/a1/commands/Open",
+            "owner=ada&overdraft_limit_cents=0&_triad_key=k1&_triad_view=badge",
+        ),
+    )
+    .await;
+    assert!(sse.contains("id=\"account-a1--badge\""), "{sse}");
+    assert!(sse.contains("class=\"badge\""), "{sse}");
+    // The form is not inside the badge, so it gets a fresh key in a second patch.
+    assert!(sse.contains("id=\"account-a1-open-key\""), "{sse}");
+}
+
+#[tokio::test]
+async fn a_named_view_is_live_and_an_unknown_one_is_not_found() {
+    let app = web_with_badge().build();
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get("/accounts/a1/live?view=badge")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let mut body = response.into_body();
+    let first = next_text(&mut body).await;
+    assert!(first.contains("account-a1--badge"), "{first}");
+
+    // The main view and the badge are watched together: one change updates both.
+    let main = app
+        .clone()
+        .oneshot(
+            Request::get("/accounts/a1/live")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let mut main = main.into_body();
+    next_text(&mut main).await;
+    send(
+        &app,
+        form(
+            "/accounts/a1/commands/Open",
+            "owner=ada&overdraft_limit_cents=0",
+        ),
+    )
+    .await;
+    assert!(next_text(&mut body).await.contains("data-version=\"1\""));
+    assert!(next_text(&mut main).await.contains("data-version=\"1\""));
+
+    let (status, _) = send(
+        &app,
+        Request::get("/accounts/a1/live?view=nope")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[test]
+fn named_views_are_checked_against_the_catalog() {
+    assert_eq!(web_with_badge().check_forms(), []);
+}
+
+#[tokio::test]
+async fn an_instance_gets_its_own_form_id_and_error_slot() {
+    let form = CommandForm::new::<Account>(&"a1".to_owned(), "Deposit").instance("line 2");
+    let html = form.render(html! { button { "Go" } }).into_string();
+    assert!(
+        html.contains("id=\"account-a1-deposit--line.202\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("name=\"_triad_form\" value=\"line 2\""),
+        "{html}"
+    );
+
+    // A rejection lands in that instance's error slot.
+    let app = web().build();
+    let (_, sse) = send(
+        &app,
+        form_req(
+            "/accounts/a1/commands/Deposit",
+            "amount_cents=5&_triad_form=line%202",
+        ),
+    )
+    .await;
+    assert!(sse.contains("account-a1-deposit--line.202-error"), "{sse}");
+}
+
+fn form_req(uri: &str, body: &str) -> Request<Body> {
+    form(uri, body)
+}

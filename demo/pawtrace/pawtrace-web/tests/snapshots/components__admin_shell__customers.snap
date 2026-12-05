@@ -124,8 +124,11 @@ expression: example.pretty()
         </button>
       </div>
       <details class="dropdown dropdown-end" data-on:keydown="evt.key === 'Escape' &amp;&amp; (el.open = false)">
-        <summary class="dropdown-button" aria-label="Account menu, signed in as Store Admin">
+        <summary class="dropdown-button">
           SA
+          <span class="sr-only">
+            , account menu, signed in as Store Admin
+          </span>
         </summary>
         <ul class="dropdown-panel">
           <li>

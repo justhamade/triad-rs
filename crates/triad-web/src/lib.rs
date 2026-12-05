@@ -65,8 +65,8 @@ pub use maud;
 
 pub use feature::{Denied, Feature, QueryView, View, WebApp};
 pub use forms::{
-    CommandForm, FormError, FormProblem, IDEMPOTENCY_FIELD, UI_FIELD_PREFIX, busy, check_forms,
-    decode_command,
+    CommandForm, FormError, FormProblem, IDEMPOTENCY_FIELD, INSTANCE_FIELD, UI_FIELD_PREFIX,
+    VIEW_FIELD, busy, check_forms, decode_command,
 };
 pub use page::page;
 pub use security::CONTENT_SECURITY_POLICY;
@@ -86,6 +86,57 @@ pub mod prelude {
 #[must_use]
 pub fn view_id<A: triad_core::Aggregate>(id: &A::Id) -> String {
     view_dom_id(A::NAME, &id.to_string())
+}
+
+/// The DOM `id` of a named view ([`Feature::view`]): `cart-c1--badge` for the `badge` view of
+/// `Cart` `c1`. An empty name is the main view, [`view_id`].
+#[must_use]
+pub fn named_view_id<A: triad_core::Aggregate>(id: &A::Id, name: &str) -> String {
+    let main = view_id::<A>(id);
+    if name.is_empty() {
+        main
+    } else {
+        format!("{main}--{}", forms::dom_safe(name))
+    }
+}
+
+/// Puts an aggregate's view on a page you render yourself, kept live like a feature's page:
+/// `base` is the feature's base path, `view` a [`Feature::view`] name (`""` for the main view),
+/// and `markup` what that view renders for the current state at `version`.
+///
+/// ```
+/// use triad_web::live_view;
+/// use triad_web::maud::html;
+///
+/// let id = "acc-1".to_owned();
+/// let html = live_view::<bank::Account>("/accounts", &id, "summary", 3, html! { p { "$5.00" } })
+///     .into_string();
+/// assert!(html.contains("@get('/accounts/acc-1/live?view=summary')"));
+/// assert!(html.contains("id=\"account-acc-1--summary\""));
+/// ```
+#[must_use]
+pub fn live_view<A: triad_core::Aggregate>(
+    base: &str,
+    id: &A::Id,
+    view: &str,
+    version: u64,
+    markup: maud::Markup,
+) -> maud::Markup {
+    let mut url = format!(
+        "{}/{}/live",
+        base.trim_end_matches('/'),
+        forms::path_segment(&id.to_string())
+    );
+    if !view.is_empty() {
+        url.push_str("?view=");
+        url.push_str(&forms::path_segment(view));
+    }
+    let open = url.replace('\\', "\\\\").replace('\'', "\\'");
+    maud::html! {
+        div class="triad-live" data-init=(format!("@get('{open}')")) {
+            div id=(named_view_id::<A>(id, view)) class="triad-view" data-version=(version) { (markup) }
+        }
+    }
 }
 
 pub(crate) fn view_dom_id(aggregate: &str, id: &str) -> String {

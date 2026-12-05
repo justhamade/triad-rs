@@ -10,6 +10,8 @@ pub mod alert;
 pub mod badge;
 pub mod button;
 pub mod card;
+pub mod cart_line;
+pub mod category_tile;
 pub mod charts;
 pub mod checkbox;
 pub mod data_table;
@@ -21,13 +23,18 @@ pub mod icon;
 pub mod input;
 pub mod link;
 pub mod modal;
+pub mod order_steps;
+pub mod order_totals;
 pub mod page_header;
 pub mod pagination;
+pub mod product_card;
 pub mod select;
 pub mod shop_header;
 pub mod stat_tile;
+pub mod stock_card;
 pub mod tabs;
 pub mod theme_toggle;
+pub mod timeline;
 
 /// What a colour means. Status tones are reserved for status and always come with a word or an
 /// icon, never colour alone.
@@ -119,4 +126,12 @@ pub fn gallery() -> Gallery {
         .component(shop_header::footer_component())
         .component(admin_shell::component())
         .component(drawer::component())
+        // Shop
+        .component(category_tile::component())
+        .component(product_card::component())
+        .component(stock_card::component())
+        .component(cart_line::component())
+        .component(order_totals::component())
+        .component(order_steps::component())
+        .component(timeline::component())
 }

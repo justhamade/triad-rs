@@ -82,7 +82,7 @@ pub fn admin_shell_with(props: &AdminShellProps, body: Markup) -> Markup {
                     (theme_toggle(&ThemeToggleProps { current: props.theme }))
                     (dropdown_menu(&DropdownProps {
                         label: "SA".into(),
-                        aria_label: Some("Account menu, signed in as Store Admin".into()),
+                        detail: Some("account menu, signed in as Store Admin".into()),
                         items: vec![
                             MenuItem { label: "View storefront".into(), href: "/".into() },
                             MenuItem { label: "Dev dashboard".into(), href: "/_triad".into() },

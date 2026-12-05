@@ -713,7 +713,7 @@ fn component_page(gallery: &Gallery, entry: &dyn Entry) -> Markup {
     }
     let signals = Value::Object(signals).to_string();
     let width = "$vw ? 'width: ' + $vw + 'px' : 'width: 100%'";
-    html! {
+    let body = html! {
         div class="g-shell" data-signals=(signals) {
             (sidebar(gallery, Some(name)))
             main class="g-main" {
@@ -802,7 +802,8 @@ fn component_page(gallery: &Gallery, entry: &dyn Entry) -> Markup {
                 }
             }
         }
-    }
+    };
+    chrome_document(name, &body)
 }
 
 fn control_input(control: &Control, values: &Map<String, Value>) -> Markup {

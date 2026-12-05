@@ -19,8 +19,9 @@ pub struct MenuItem {
 pub struct DropdownProps {
     /// The visible text of the summary button.
     pub label: String,
-    /// Accessible name of the summary, when the label is only initials or an icon.
-    pub aria_label: Option<String>,
+    /// Words read after the label by screen readers only, when the label is just initials.
+    /// The accessible name still starts with the visible label (WCAG 2.5.3, label in name).
+    pub detail: Option<String>,
     /// Entries.
     pub items: Vec<MenuItem>,
     /// Align the panel to the right edge of the button.
@@ -36,7 +37,10 @@ pub fn dropdown_menu(props: &DropdownProps) -> Markup {
     html! {
         details.dropdown.dropdown-end[props.align_end] open[props.open]
             data-on:keydown="evt.key === 'Escape' && (el.open = false)" {
-            summary.dropdown-button aria-label=[props.aria_label.as_deref()] { (props.label) }
+            summary.dropdown-button {
+                (props.label)
+                @if let Some(detail) = &props.detail { span.sr-only { ", " (detail) } }
+            }
             ul.dropdown-panel {
                 @for item in &props.items {
                     li { a href=(item.href) { (item.label) } }
@@ -66,6 +70,6 @@ pub fn component() -> Component<DropdownProps> {
     Component::new("dropdown_menu", dropdown_menu)
         .group("Navigation")
         .notes("No script: `<details>`/`<summary>` give keyboard and screen-reader support. Escape closes it through one Datastar handler.")
-        .example("closed", DropdownProps { label: "SA".into(), aria_label: Some("Account menu, signed in as Store Admin".into()), items: items(), align_end: false, open: false })
-        .example("open", DropdownProps { label: "Account".into(), aria_label: None, items: items(), align_end: false, open: true })
+        .example("closed", DropdownProps { label: "SA".into(), detail: Some("account menu, signed in as Store Admin".into()), items: items(), align_end: false, open: false })
+        .example("open", DropdownProps { label: "Account".into(), detail: None, items: items(), align_end: false, open: true })
 }

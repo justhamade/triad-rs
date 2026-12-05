@@ -182,6 +182,7 @@ fn three_products(q: QueryScenario) -> QueryScenario {
 /// One product, for its page.
 pub fn product_detail() -> QueryDecl {
     query::<CatalogRow>("ProductDetail")
+        .get("/q/products/{sku}")
         .summary("One product: listing, price, stock and recent movements.")
         .by_key("sku")
         .live()
@@ -209,6 +210,7 @@ pub fn product_detail() -> QueryDecl {
 /// One order with its payment and timeline. Live: the confirmation page follows it.
 pub fn order_detail() -> QueryDecl {
     query::<OrderRow>("OrderDetail")
+        .get("/q/orders/{order_id}")
         .summary("One order: lines, totals, address, payment and every step.")
         .by_key("order_id")
         .live()
@@ -258,6 +260,7 @@ fn maya_row() -> CustomerRow {
 /// One customer, for the CRM page.
 pub fn customer_detail() -> QueryDecl {
     query::<CustomerRow>("CustomerDetail")
+        .get("/q/customers/{customer_id}")
         .summary("One customer: contact details, orders, lifetime spend and notes.")
         .by_key("customer_id")
         .live()
@@ -297,6 +300,7 @@ fn sort_catalog(rows: &mut [Keyed<CatalogRow>], sort: Option<&str>) {
 /// The shop's product grid: optional category slug, search text and sort.
 pub fn catalog() -> QueryDecl {
     QueryDecl::new("Catalog")
+        .route("/q/catalog")
         .doc("Listed products, filtered by category slug and search text, sorted by featured, price or name.")
         .optional_param("category")
         .optional_param("q")
@@ -332,6 +336,7 @@ pub fn catalog() -> QueryDecl {
 /// The best sellers for the home page: most units sold, `limit` of them (4 by default).
 pub fn best_sellers() -> QueryDecl {
     QueryDecl::new("BestSellers")
+        .route("/q/best-sellers")
         .doc("The products with the most units sold, best first; `limit` of them, 4 by default.")
         .optional_param("limit")
         .select(|rows: &BTreeMap<String, CatalogRow>, params| {
@@ -427,6 +432,7 @@ fn sample_summary() -> OrderSummary {
 /// A customer's orders, newest first.
 pub fn order_history() -> QueryDecl {
     QueryDecl::new("OrderHistory")
+        .route("/q/order-history")
         .doc("One customer's orders, newest first.")
         .param("customer_id")
         .select(|rows: &BTreeMap<String, OrderRow>, params| {
@@ -464,6 +470,7 @@ pub fn order_history() -> QueryDecl {
 /// Every order for the back office: optional status, search, sort and page.
 pub fn orders() -> QueryDecl {
     QueryDecl::new("Orders")
+        .route("/q/orders")
         .doc("Every placed order, newest first: filter by status or search by order, customer or city; sort by `total` or `placed`; pages of 10.")
         .optional_param("status")
         .optional_param("q")
@@ -510,6 +517,7 @@ pub fn orders() -> QueryDecl {
 /// The inventory table: search, a low-stock filter, sort and page.
 pub fn inventory() -> QueryDecl {
     QueryDecl::new("Inventory")
+        .route("/q/inventory")
         .doc("Every product with stock figures: search by SKU or name, `low=true` for at or below the reorder point, sort by `sku`, `name`, `available` or `sold`; pages of 10.")
         .optional_param("q")
         .optional_param("low")
@@ -579,6 +587,7 @@ pub struct Reorder {
 /// Products at or below their reorder point, emptiest first.
 pub fn reorder_queue() -> QueryDecl {
     QueryDecl::new("ReorderQueue")
+        .route("/q/reorder-queue")
         .doc("Products at or below their reorder point, emptiest first, with a suggested quantity.")
         .live()
         .select(|rows: &BTreeMap<String, CatalogRow>, _| {
@@ -625,6 +634,7 @@ pub struct CategorySales {
 /// Revenue by category, every category, largest first.
 pub fn sales_by_category() -> QueryDecl {
     QueryDecl::new("SalesByCategory")
+        .route("/q/sales-by-category")
         .doc("Revenue and units sold per category, largest first; every category appears.")
         .select(|rows: &BTreeMap<String, CatalogRow>, _| {
             let mut out: Vec<_> = Category::ALL
@@ -754,6 +764,7 @@ pub const STATUSES: [OrderStatus; 5] = [
 /// period before for comparison.
 pub fn dashboard() -> QueryDecl {
     QueryDecl::new("Dashboard")
+        .route("/q/dashboard")
         .doc("Revenue, orders and paid orders for the `days` days (30 by default) ending on the day of `now_ms` (by default the latest order), the period before for comparison, a daily series and status counts.")
         .optional_param("now_ms")
         .optional_param("days")
@@ -852,6 +863,7 @@ pub struct FunnelStep {
 /// The checkout funnel, from "Added to cart" to "Shipped".
 pub fn funnel() -> QueryDecl {
     QueryDecl::new("Funnel")
+        .route("/q/funnel")
         .doc("Carts with an item, checkouts, orders placed, paid and shipped, across all time.")
         .live()
         .select(|rows: &BTreeMap<String, FunnelRow>, _| {
@@ -937,6 +949,7 @@ pub fn funnel() -> QueryDecl {
 /// Every customer: search, sort by `spent`, `orders` or `last`, pages of 10.
 pub fn customers() -> QueryDecl {
     QueryDecl::new("Customers")
+        .route("/q/customers")
         .doc("Every customer: search by name, email or city; sort by `name`, `orders`, `spent` or `last` (latest order); pages of 10.")
         .optional_param("q")
         .optional_param("sort")
@@ -1005,6 +1018,7 @@ pub struct FollowUpItem {
 /// (`YYYY-MM-DD`) marks the late ones.
 pub fn follow_ups() -> QueryDecl {
     QueryDecl::new("FollowUps")
+        .route("/q/follow-ups")
         .doc("Follow-ups, open first by due date, then done; optionally one customer's. Open ones due before `today` (YYYY-MM-DD) are overdue.")
         .optional_param("customer_id")
         .optional_param("today")
@@ -1038,6 +1052,7 @@ pub fn follow_ups() -> QueryDecl {
 /// Every supplier, by name.
 pub fn suppliers() -> QueryDecl {
     QueryDecl::new("Suppliers")
+        .route("/q/suppliers")
         .doc("Every supplier, by name.")
         .select(|rows: &BTreeMap<String, SupplierRow>, _| {
             let mut out: Vec<_> = rows
@@ -1092,6 +1107,7 @@ pub fn suppliers() -> QueryDecl {
 /// Purchase orders, newest first; optional status and supplier.
 pub fn purchase_orders() -> QueryDecl {
     QueryDecl::new("PurchaseOrders")
+        .route("/q/purchase-orders")
         .doc("Purchase orders, newest first; filter by status (`Draft`, `Submitted`, `Received`, `Cancelled`) or supplier.")
         .optional_param("status")
         .optional_param("supplier_id")
@@ -1124,6 +1140,7 @@ pub fn purchase_orders() -> QueryDecl {
 /// One purchase order.
 pub fn purchase_order_detail() -> QueryDecl {
     query::<PurchaseOrderRow>("PurchaseOrderDetail")
+        .get("/q/purchase-orders/{po_id}")
         .summary("One purchase order: supplier, product, units, cost and status.")
         .by_key("po_id")
         .behaviors(|scenario| {

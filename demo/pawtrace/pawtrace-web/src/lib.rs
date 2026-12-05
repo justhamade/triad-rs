@@ -8,6 +8,12 @@
 //! ```
 
 pub mod components;
+pub mod driver;
+pub mod format;
+pub mod seed;
+pub mod session;
+pub mod shell;
+pub mod shop;
 
 use axum::Router;
 use triad_http::{Api, Shared};
@@ -50,13 +56,15 @@ pub const FONTS: [(&str, &[u8]); 6] = [
 
 /// The UI: stylesheet, fonts, the component gallery (debug builds) and every feature and page.
 pub fn web<S: Store + 'static>(runtime: Shared<S>) -> WebApp<S> {
-    let mut web = WebApp::new(runtime)
+    let mut web = WebApp::new(runtime.clone())
         .stylesheet(STYLESHEET)
-        .gallery(components::gallery());
+        .gallery(components::gallery())
+        .feature(shop::cart::feature());
     for (path, bytes) in FONTS {
         web = web.asset(path, bytes, "font/woff2");
     }
-    web
+    let web = shop::pages::live(web);
+    web.merge(shop::pages::routes(runtime))
 }
 
 /// The UI plus the JSON API under `/api` and, in debug builds, the dev dashboard at `/_triad`.
