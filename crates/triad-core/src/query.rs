@@ -265,6 +265,18 @@ impl QueryDecl {
         self
     }
 
+    /// Adds an optional parameter: a filter, a sort or a page number the caller may leave out.
+    /// The select function sees it only when it was sent.
+    #[must_use]
+    pub fn optional_param(mut self, name: &'static str) -> Self {
+        self.params.push(QueryParam {
+            name,
+            doc: "",
+            required: false,
+        });
+        self
+    }
+
     /// Sets the HTTP path. `{name}` placeholders are path parameters; other parameters are
     /// query-string fields. Example: `"/accounts/{id}/balance"`.
     #[must_use]
@@ -807,5 +819,16 @@ mod tests {
         let live = query.live();
         assert!(live.is_live());
         assert!(live.model().live);
+    }
+
+    #[test]
+    fn an_optional_parameter_is_declared_as_not_required() {
+        let query = QueryDecl::new("Search").param("q").optional_param("page");
+        let required: Vec<(&str, bool)> = query
+            .params()
+            .iter()
+            .map(|param| (param.name, param.required))
+            .collect();
+        assert_eq!(required, [("q", true), ("page", false)]);
     }
 }
