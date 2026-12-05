@@ -527,6 +527,28 @@ async fn dev_dashboard_shows_streams_and_the_log() {
     assert!(log["waiting_at"].is_null());
     assert!(log["waiting_ms"].is_null());
 
+    let records = stream["records"].as_array().unwrap();
+    assert_eq!(records.len(), 2, "the stream's log records, with positions");
+    assert_eq!(records[1]["position"], 2);
+    assert_eq!(records[1]["stream_version"], 2);
+
+    let (status, _, streams) = send(&app, "GET", "/_triad/streams", None).await;
+    assert_eq!(status, StatusCode::OK, "{streams}");
+    assert_eq!(streams["head"], 2);
+    assert_eq!(streams["truncated"], false);
+    assert_eq!(streams["aggregates"][0]["name"], "Account");
+    assert_eq!(streams["aggregates"][0]["persistence"], "event_sourced");
+    let listed = &streams["aggregates"][0]["streams"];
+    assert_eq!(listed.as_array().unwrap().len(), 1, "{streams}");
+    assert_eq!(listed[0]["id"], "a1");
+    assert_eq!(listed[0]["version"], 2);
+    assert!(
+        listed[0]["updated_at_ms"].as_i64().unwrap() > 0,
+        "{streams}"
+    );
+    assert_eq!(listed[0]["last_event"], "Deposited");
+    assert_eq!(listed[0]["position"], 2);
+
     let (status, ct, _) = send(&app, "GET", "/_triad/streams/Nope/a1", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(ct, "application/problem+json");
@@ -775,6 +797,21 @@ async fn projections_endpoint_lists_position_lag_and_stale_versions() {
         .unwrap();
     let runtime = Arc::new(Runtime::new(&shape_app(2), store));
     let app = Api::new(runtime).dev_dashboard().build();
+    let (status, _, body) = send(&app, "GET", "/_triad/projections/HttpShape/rows", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["version"], 2, "the active version: {body}");
+    assert_eq!(body["rows"][0]["key"], "a");
+    assert_eq!(body["rows"][0]["row"]["title"], "new");
+    let (_, _, old) = send(
+        &app,
+        "GET",
+        "/_triad/projections/HttpShape/rows?version=1",
+        None,
+    )
+    .await;
+    assert_eq!(old["rows"][0]["row"]["label"], "old", "{old}");
+    let (status, _, _) = send(&app, "GET", "/_triad/projections/Nope/rows", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _, body) = send(&app, "GET", "/_triad/projections", None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let rows = body.as_array().expect("a list");

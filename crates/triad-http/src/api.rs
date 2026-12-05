@@ -489,9 +489,11 @@ fn dashboard_routes<S: Store + 'static>(
             }),
         )
         .merge(crate::explore::routes::<S>(explore_mounted, queries))
+        .route("/_triad/streams", get(streams::<S>))
         .route("/_triad/streams/{aggregate}/{id}", get(stream::<S>))
         .route("/_triad/log", get(log::<S>))
         .route("/_triad/projections", get(projections::<S>))
+        .route("/_triad/projections/{name}/rows", get(projection_rows::<S>))
         .route(
             "/_triad/model",
             get(|State(rt): State<Shared<S>>| async move {
@@ -909,6 +911,7 @@ async fn stream<S: Store + 'static>(
                 "persistence": "event_sourced",
                 "version": events.last().map_or(0, |e| e.version),
                 "events": events.iter().map(stream_event).collect::<Vec<_>>(),
+                "records": stream_records(&rt, &aggregate, &id).await.map_err(store_error)?,
             })
         }
         Persistence::StateStored => {
@@ -923,10 +926,153 @@ async fn stream<S: Store + 'static>(
                 "persistence": "state_stored",
                 "version": state.as_ref().map_or(0, |(v, _)| *v),
                 "state": state.map(|(_, s)| s),
+                "records": stream_records(&rt, &aggregate, &id).await.map_err(store_error)?,
             })
         }
     };
     Ok(Json(body))
+}
+
+/// The most streams of one aggregate the dashboard lists. A dev database is small; past this
+/// the list says it is cut short.
+const STREAMS_MAX: usize = 10_000;
+
+/// One stream's records in the global log, with their positions, oldest first.
+async fn stream_records<S: Store + 'static>(
+    rt: &Shared<S>,
+    aggregate: &str,
+    id: &str,
+) -> Result<Vec<Value>, triad_runtime::StoreError> {
+    let mut filter = triad_runtime::LogFilter {
+        limit: triad_runtime::PAGE_CAP,
+        aggregate: Some(aggregate.to_owned()),
+        stream_id: Some(id.to_owned()),
+        ..triad_runtime::LogFilter::default()
+    };
+    let mut out = Vec::new();
+    loop {
+        let page = rt.store().read_filtered(&filter).await?;
+        let Some(last) = page.last().map(|record| record.position) else {
+            return Ok(out);
+        };
+        out.extend(page.iter().map(log_record));
+        filter.after_position = last;
+    }
+}
+
+/// Every aggregate the model declares, with the streams it owns in this store: id, version,
+/// last event, when it was recorded and its log position, from `Store::list_streams`.
+async fn streams<S: Store + 'static>(State(rt): State<Shared<S>>) -> Result<Json<Value>, Problem> {
+    let unavailable = |error: triad_runtime::StoreError| {
+        problem(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "triad.store_unavailable",
+            error.to_string(),
+        )
+    };
+    let mut head = 0;
+    let mut truncated = false;
+    let mut aggregates = Vec::new();
+    for model in &rt.catalog().aggregates {
+        let mut query = triad_runtime::StreamQuery::new(model.name.clone());
+        query.limit = triad_runtime::PAGE_CAP;
+        let mut owned = Vec::new();
+        loop {
+            let page = rt.store().list_streams(&query).await.map_err(unavailable)?;
+            let Some(last) = page.last().map(|stream| stream.id.clone()) else {
+                break;
+            };
+            owned.extend(page);
+            if owned.len() >= STREAMS_MAX {
+                owned.truncate(STREAMS_MAX);
+                truncated = true;
+                break;
+            }
+            query.after_id = last;
+        }
+        head = owned
+            .iter()
+            .map(|stream| stream.position)
+            .fold(head, u64::max);
+        aggregates.push(json!({
+            "name": model.name,
+            "doc": model.doc,
+            "persistence": model.persistence,
+            "streams": owned.iter().map(|stream| json!({
+                "id": stream.id,
+                "version": stream.version,
+                "last_event": stream.last_event,
+                "updated_at_ms": stream.updated_at_ms,
+                "position": stream.position,
+            })).collect::<Vec<_>>(),
+        }));
+    }
+    Ok(Json(json!({
+        "head": head,
+        "limit": STREAMS_MAX,
+        "truncated": truncated,
+        "aggregates": aggregates,
+    })))
+}
+
+/// The rows of a projection's active version (or `?version=`), sorted by key.
+async fn projection_rows<S: Store + 'static>(
+    State(rt): State<Shared<S>>,
+    Path(name): Path<String>,
+    Query(query): Query<RowsQuery>,
+) -> Result<Json<Value>, Problem> {
+    let unavailable = |error: triad_runtime::StoreError| {
+        problem(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "triad.store_unavailable",
+            error.to_string(),
+        )
+    };
+    if !rt.store().projections_enabled() {
+        return Err(problem(
+            StatusCode::NOT_FOUND,
+            "triad.not_found",
+            "this store keeps no projections",
+        ));
+    }
+    let metas = rt
+        .store()
+        .projection_statuses()
+        .await
+        .map_err(unavailable)?;
+    let meta = metas
+        .iter()
+        .filter(|meta| meta.name == name)
+        .find(|meta| {
+            query
+                .version
+                .map_or(meta.active, |version| meta.version == version)
+        })
+        .ok_or_else(|| {
+            problem(
+                StatusCode::NOT_FOUND,
+                "triad.not_found",
+                format!("no stored version of projection `{name}`"),
+            )
+        })?;
+    let table = meta.storage.strip_prefix("table:");
+    let mut rows = rt
+        .store()
+        .projection_rows(&meta.name, meta.version, table)
+        .await
+        .map_err(unavailable)?;
+    rows.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    Ok(Json(json!({
+        "name": meta.name,
+        "version": meta.version,
+        "position": meta.position,
+        "rows": rows.iter().map(|(key, row)| json!({ "key": key, "row": row })).collect::<Vec<_>>(),
+    })))
+}
+
+#[derive(Deserialize)]
+struct RowsQuery {
+    version: Option<u32>,
 }
 
 #[derive(Deserialize)]
