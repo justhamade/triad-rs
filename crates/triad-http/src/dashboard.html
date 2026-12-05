@@ -21,6 +21,10 @@
                font: inherit; border-bottom: 2px solid transparent; }
   nav button.on { color: var(--fg); border-color: var(--accent); }
   main { display: grid; grid-template-columns: 16rem 1fr; min-height: calc(100vh - 3rem); }
+  /* The sidebar picks what the Model tab shows; the other tabs use the full width. */
+  main.wide { grid-template-columns: 1fr; }
+  main.wide aside { display: none; }
+  aside a .via { display: block; font-size: .75rem; color: var(--muted); font-weight: 400; }
   aside { border-right: 1px solid var(--line); padding: .75rem; background: var(--panel); }
   aside a { display: block; padding: .3rem .5rem; border-radius: 6px; color: var(--fg); text-decoration: none; }
   aside a.on { background: var(--bg); font-weight: 600; }
@@ -42,6 +46,12 @@
   .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin: .4rem 0; }
   input, textarea, select { background: var(--bg); color: var(--fg); border: 1px solid var(--line);
                             border-radius: 6px; padding: .35rem .5rem; }
+  /* A chevron as far from the right edge as the text is from the left: .5rem. */
+  select { appearance: none; font: inherit; padding-right: calc(1rem + 10px);
+           background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236e6e73' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right .5rem center / 10px 6px; }
+  @media (prefers-color-scheme: dark) {
+    select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239a9aa0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+  }
   textarea { width: 100%; min-height: 8rem; }
   button.go { background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: .4rem .8rem;
               cursor: pointer; font: inherit; }
@@ -100,7 +110,7 @@
   </nav>
   <span class="warn">dev only: unauthenticated</span>
 </header>
-<main>
+<main class="wide">
   <aside id="aggregates"></aside>
   <section>
     <div id="tab-guide">

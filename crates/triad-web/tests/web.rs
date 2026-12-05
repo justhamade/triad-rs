@@ -1170,3 +1170,30 @@ async fn an_instance_gets_its_own_form_id_and_error_slot() {
 fn form_req(uri: &str, body: &str) -> Request<Body> {
     form(uri, body)
 }
+
+/// The dev dashboard reads the mounted features to say how commands reach each aggregate.
+#[cfg(debug_assertions)]
+#[tokio::test]
+async fn debug_builds_list_the_mounted_features_for_the_dashboard() {
+    let response = web()
+        .build()
+        .oneshot(
+            Request::get("/_triad/web/features")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let features: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        features,
+        serde_json::json!([{
+            "aggregate": "Account",
+            "base": "/accounts",
+            "commands": "/accounts/{id}/commands/{variant}",
+        }])
+    );
+}

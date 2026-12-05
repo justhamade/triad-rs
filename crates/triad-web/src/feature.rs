@@ -921,6 +921,39 @@ impl<S: Store + 'static> WebApp<S> {
         if let Some(gallery) = self.gallery {
             assets = assets.merge(crate::gallery::routes(gallery));
         }
+        // The dev dashboard reads this to say how commands reach each aggregate: through
+        // these forms, a JSON route, or neither (processes and server code only).
+        #[cfg(debug_assertions)]
+        {
+            let features = serde_json::Value::Array(
+                self.mounted
+                    .iter()
+                    .map(|(aggregate, base)| {
+                        serde_json::json!({
+                            "aggregate": aggregate,
+                            "base": base,
+                            "commands": format!("{base}/{{id}}/commands/{{variant}}"),
+                        })
+                    })
+                    .collect(),
+            )
+            .to_string();
+            assets = assets.route(
+                "/_triad/web/features",
+                axum::routing::get(move || {
+                    let features = features.clone();
+                    async move {
+                        (
+                            [
+                                (axum::http::header::CONTENT_TYPE, "application/json"),
+                                (axum::http::header::CACHE_CONTROL, "no-store"),
+                            ],
+                            features,
+                        )
+                    }
+                }),
+            );
+        }
         let queries = live_query_routes(&self.runtime, &self.query_hub, self.live);
         self.router
             .merge(queries)

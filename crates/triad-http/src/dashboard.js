@@ -12,7 +12,7 @@ const el = (tag, attrs = {}, ...children) => {
 // replaceChildren with nested arrays flattened, as el does.
 const put = (node, ...children) => node.replaceChildren(...children.flat(Infinity).map((c) => c instanceof Node ? c : String(c ?? "")));
 const pretty = (value) => JSON.stringify(value, null, 2);
-let model = null, routes = {}, current = null, stages = [], head = 0;
+let model = null, routes = {}, forms = {}, current = null, stages = [], head = 0;
 const variant = (value) => value && typeof value === "object" ? Object.keys(value)[0] : String(value);
 const TABS = () => [...document.querySelectorAll("nav button")].map((b) => b.dataset.tab);
 
@@ -65,13 +65,24 @@ function commandBody(agg, name) {
   return { [name]: {} };
 }
 
+// How commands reach an aggregate: a JSON route (triad-http), forms (a triad-web feature), or
+// neither, when only processes and server code send them.
+function via(name) {
+  if (routes[name]) return { short: "JSON · " + routes[name],
+    long: `Commands arrive as JSON: POST ${routes[name]}/{id}/commands.` };
+  if (forms[name]) return { short: "forms · " + forms[name],
+    long: `Commands arrive from this app's HTML forms: POST ${forms[name]}/{id}/commands/{Command}.` };
+  return { short: "processes only",
+    long: "No HTTP route sends its commands: processes or server code do." };
+}
+
 function renderNav() {
   const nav = $("aggregates");
-  nav.replaceChildren(el("small", {}, model.app));
+  nav.replaceChildren(el("h4", {}, `Aggregates (${model.aggregates.length})`));
   for (const agg of model.aggregates) {
-    const link = el("a", { href: "#" + agg.name, class: agg.name === current ? "on" : "",
+    const link = el("a", { href: "#" + agg.name, class: agg.name === current ? "on" : "", title: via(agg.name).long,
       onclick: (e) => { e.preventDefault(); show(agg.name); } },
-      agg.name, " ", el("small", {}, routes[agg.name] || "not mounted"));
+      agg.name, el("span", { class: "via" }, via(agg.name).short));
     nav.append(link);
   }
   const section = (title, items, open) => {
@@ -79,12 +90,12 @@ function renderNav() {
     nav.append(el("h4", {}, title));
     for (const item of items) {
       nav.append(el("a", { href: "#" + item.name, class: item.name === current ? "on" : "",
-        onclick: (e) => { e.preventDefault(); openTab("model"); open(item.name); } }, item.name));
+        onclick: (e) => { e.preventDefault(); open(item.name); } }, item.name));
     }
   };
-  section("Processes", model.processes || [], showProcess);
-  section("Projections", model.projections || [], showProjection);
-  section("Queries", model.queries || [], showQuery);
+  section(`Processes (${(model.processes || []).length})`, model.processes || [], showProcess);
+  section(`Projections (${(model.projections || []).length})`, model.projections || [], showProjection);
+  section(`Queries (${(model.queries || []).length})`, model.queries || [], showQuery);
   $("stream-agg").replaceChildren(...model.aggregates.map((a) => el("option", { value: a.name }, a.name)));
 }
 
@@ -98,6 +109,7 @@ function show(name) {
   put(view,
     el("h2", {}, agg.name, " ", el("small", {}, agg.persistence.replace("_", "-"))),
     el("p", { class: "doc" }, agg.doc || ""),
+    el("p", {}, via(name).long),
     el("h3", {}, "Commands"),
     el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "command"), el("th", {}, "emits / errors"), el("th", {}, "scenarios"), el("th", {}, ""))),
       el("tbody", {}, agg.commands.map((c) => el("tr", {},
@@ -289,6 +301,7 @@ async function loadLog() {
 }
 
 function openTab(tab) {
+  document.querySelector("main").classList.toggle("wide", tab !== "model");
   for (const b of document.querySelectorAll("nav button")) b.classList.toggle("on", b.dataset.tab === tab);
   for (const name of TABS()) $("tab-" + name).classList.toggle("hidden", name !== tab);
   if (tab === "log") loadLog();
@@ -368,12 +381,14 @@ function here(id) {
   const list = (items, max = 8) => items.length > max ? items.slice(0, max).join(", ") + ` and ${items.length - max} more` : items.join(", ");
   switch (id) {
     case "request": {
-      const mounted = aggs.filter((a) => routes[a.name]);
-      const rest = aggs.filter((a) => !routes[a.name]).map((a) => a.name);
+      const json = aggs.filter((a) => routes[a.name]).map((a) => `${a.name} at ${routes[a.name]}`);
+      const html = aggs.filter((a) => !routes[a.name] && forms[a.name]).map((a) => `${a.name} at ${forms[a.name]}`);
+      const none = aggs.filter((a) => !routes[a.name] && !forms[a.name]).map((a) => a.name);
       return [`${aggs.length} aggregates`, [
-        mounted.length ? "JSON routes: " + list(mounted.map((a) => `${a.name} at ${routes[a.name]}`)) : "",
-        rest.length ? `${mounted.length ? "; " : ""}no JSON route (forms on the app's pages, or processes): ${list(rest)}` : "",
-      ].join("")];
+        json.length ? "JSON: " + list(json) : "",
+        html.length ? "forms: " + list(html) : "",
+        none.length ? "processes only: " + list(none) : "",
+      ].filter(Boolean).join("; ")];
     }
     case "command": return [`${commands.length} commands`, list(commands)];
     case "decide": return [`${scenarios} scenarios test decide with no server`,
@@ -465,7 +480,8 @@ $("trace-latest").addEventListener("click", async () => {
 (async () => {
   let m = await getJson("/_triad/model");
   if (!m.ok) m = await getJson("/model");
-  const [r, log] = await Promise.all([getJson("/_triad/routes"), getJson("/_triad/log?limit=1")]);
+  const [r, log, web] = await Promise.all([getJson("/_triad/routes"), getJson("/_triad/log?limit=1"), getJson("/_triad/web/features")]);
+  if (web.ok && Array.isArray(web.body)) forms = Object.fromEntries(web.body.map((x) => [x.aggregate, x.base]));
   model = m.body;
   routes = Object.fromEntries(r.body.map((x) => [x.aggregate, x.base]));
   head = log.ok ? log.body.head : 0;
