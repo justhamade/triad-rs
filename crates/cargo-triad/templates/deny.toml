@@ -49,4 +49,5 @@ highlight = "simplest-path"
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = []
+# `cargo triad new --git` writes that repository here. Other sources leave it empty.
+allow-git = [{{git_allow}}]
