@@ -43,9 +43,14 @@ test('the login page has no nav and the form is centered', { timeout: 60_000 }, 
     const centerY = box.y + box.height / 2;
     assert.ok(Math.abs(centerX - vp.width / 2) < 48, `${path} card x ${centerX}`);
     assert.ok(Math.abs(centerY - vp.height / 2) < 120, `${path} card y ${centerY}`);
+    const first = page.locator('input[autofocus]');
+    assert.strictEqual(await first.count(), 1, path);
+    assert.ok(await first.evaluate((el) => el === document.activeElement), `${path} focuses the first field`);
     const email = page.locator('input[name=email]');
-    assert.strictEqual(await email.getAttribute('autocomplete'), 'username');
-    assert.ok(await email.evaluate((el) => el === document.activeElement), `${path} focuses the first field`);
+    const emailComplete = path === '/signup' ? 'email' : 'username';
+    assert.strictEqual(await email.getAttribute('autocomplete'), emailComplete, path);
+    const passwordComplete = path === '/signup' ? 'new-password' : 'current-password';
+    assert.strictEqual(await page.locator('input[name=password]').getAttribute('autocomplete'), passwordComplete, path);
   }
   assert.deepStrictEqual(page.errors, []);
 }));
