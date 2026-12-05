@@ -5,15 +5,20 @@
 //! Ctrl-C never finishes, and a second Ctrl-C does nothing because that future already resolved.
 //!
 //! [`WebApp::shutdown_handle`](crate::WebApp::shutdown_handle) is the signal those streams watch.
-//! [`shutdown_signal`] resolves on the first Ctrl-C or SIGTERM, triggers it, and exits the process
-//! if a second signal arrives or connections are still open after [`SHUTDOWN_TIMEOUT`].
+//! [`shutdown_signal`] resolves on the first Ctrl-C or SIGTERM and triggers it. It may then end
+//! the process: a second signal exits immediately, and [`SHUTDOWN_GRACE`] later exits if
+//! connections or cleanup are still running. `process::exit` skips destructors.
 
 use std::time::Duration;
 
 use tokio::sync::watch;
 
-/// How long [`shutdown_signal`] waits for connections to finish before exiting the process.
-pub const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long [`shutdown_signal`] waits after the first signal before exiting the process.
+///
+/// The clock starts when the signal arrives, so cleanup after `axum::serve` returns shares this
+/// budget. [`shutdown_signal_for`] takes a different duration. 25 seconds leaves room inside a
+/// 30 second orchestrator stop.
+pub const SHUTDOWN_GRACE: Duration = Duration::from_secs(25);
 
 /// Tells every live stream of one [`WebApp`](crate::WebApp) to end.
 ///
@@ -87,10 +92,7 @@ impl Shutdown {
 
 /// Resolves on the first Ctrl-C or SIGTERM, after [`Shutdown::trigger`].
 ///
-/// A spawned task then waits for a second Ctrl-C or SIGTERM, and for [`SHUTDOWN_TIMEOUT`].
-/// Either one exits the process with status 130 and a one-line warning, so a connection that
-/// ignored the signal cannot leave `axum::serve` waiting. When shutdown finishes first, the
-/// process exits normally and that task is dropped.
+/// The grace period is [`SHUTDOWN_GRACE`]. See [`shutdown_signal_for`].
 ///
 /// ```no_run
 /// use std::sync::Arc;
@@ -113,20 +115,44 @@ impl Shutdown {
 /// # }
 /// ```
 pub async fn shutdown_signal(shutdown: Shutdown) {
+    shutdown_signal_for(shutdown, SHUTDOWN_GRACE).await;
+}
+
+/// [`shutdown_signal`] with an explicit grace period.
+///
+/// **This function may end the process.** After the first Ctrl-C or SIGTERM it triggers
+/// `shutdown` and returns, so `axum::serve` can finish. A task keeps running:
+///
+/// - a second Ctrl-C or SIGTERM calls [`std::process::exit`] immediately (130 for SIGINT, 143
+///   for SIGTERM);
+/// - when `grace` elapses, it exits with the code of the *first* signal.
+///
+/// `process::exit` skips destructors, including a tracing guard, an outbox relay and a pool.
+/// The grace clock starts when the signal arrives, so cleanup after `serve` returns shares that
+/// budget. When `serve` and `main` finish first, the task is dropped and the process exits 0.
+///
+/// On Windows only Ctrl-C is handled. `ctrl_c` can be awaited again, so a second press is seen.
+/// Console close and service stop are not.
+pub async fn shutdown_signal_for(shutdown: Shutdown, grace: Duration) {
     match Listeners::install() {
         Ok(mut listeners) => {
-            listeners.recv().await;
-            tracing::info!("shutting down");
+            let first = listeners.recv().await;
+            tracing::info!(signal = first.name(), "shutting down");
             shutdown.trigger();
             tokio::spawn(async move {
                 tokio::select! {
-                    _ = listeners.recv() => {
-                        tracing::warn!("second signal, exiting");
-                        std::process::exit(130);
+                    second = listeners.recv() => {
+                        tracing::warn!(signal = second.name(), code = second.code(), "second signal, exiting");
+                        std::process::exit(second.code());
                     }
-                    _ = tokio::time::sleep(SHUTDOWN_TIMEOUT) => {
-                        tracing::warn!("shutdown timed out after 5s, exiting");
-                        std::process::exit(130);
+                    _ = tokio::time::sleep(grace) => {
+                        tracing::warn!(
+                            signal = first.name(),
+                            code = first.code(),
+                            grace_secs = grace.as_secs(),
+                            "shutdown grace elapsed, exiting"
+                        );
+                        std::process::exit(first.code());
                     }
                 }
             });
@@ -134,13 +160,42 @@ pub async fn shutdown_signal(shutdown: Shutdown) {
         Err(error) => {
             tracing::warn!(%error, "signal handlers were not installed; waiting for Ctrl-C only");
             let _ = tokio::signal::ctrl_c().await;
-            tracing::info!("shutting down");
+            tracing::info!(signal = "sigint", "shutting down");
             shutdown.trigger();
-            tokio::spawn(async {
-                tokio::time::sleep(SHUTDOWN_TIMEOUT).await;
-                tracing::warn!("shutdown timed out after 5s, exiting");
+            tokio::spawn(async move {
+                tokio::time::sleep(grace).await;
+                tracing::warn!(
+                    code = 130,
+                    grace_secs = grace.as_secs(),
+                    "shutdown grace elapsed, exiting"
+                );
                 std::process::exit(130);
             });
+        }
+    }
+}
+
+/// Which signal asked the process to stop.
+#[derive(Clone, Copy, Debug)]
+enum Caught {
+    /// SIGINT, status 130.
+    Interrupt,
+    /// SIGTERM, status 143.
+    Terminate,
+}
+
+impl Caught {
+    fn code(self) -> i32 {
+        match self {
+            Self::Interrupt => 130,
+            Self::Terminate => 143,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Interrupt => "sigint",
+            Self::Terminate => "sigterm",
         }
     }
 }
@@ -167,12 +222,13 @@ impl Listeners {
         }
         #[cfg(not(unix))]
         {
-            // `ctrl_c` can be registered once. A second press is the timeout's job.
+            // `ctrl_c` may be awaited more than once. The second wait, in the spawned task,
+            // sees another Ctrl-C. Windows console-close and service-stop are not handled.
             Ok(Self { _private: () })
         }
     }
 
-    async fn recv(&mut self) {
+    async fn recv(&mut self) -> Caught {
         #[cfg(unix)]
         {
             tokio::select! {
@@ -180,17 +236,20 @@ impl Listeners {
                     if result.is_none() {
                         std::future::pending::<()>().await;
                     }
+                    Caught::Interrupt
                 }
                 result = self.terminate.recv() => {
                     if result.is_none() {
                         std::future::pending::<()>().await;
                     }
+                    Caught::Terminate
                 }
             }
         }
         #[cfg(not(unix))]
         {
             let _ = tokio::signal::ctrl_c().await;
+            Caught::Interrupt
         }
     }
 }

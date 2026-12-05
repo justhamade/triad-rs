@@ -110,7 +110,6 @@ static RELOAD: OnceLock<Asset> = OnceLock::new();
 /// The `/_triad/web/*` routes. `shutdown` ends the dev reload stream.
 pub(crate) fn routes(shutdown: watch::Receiver<bool>) -> Router {
     let mut router = Router::new()
-        .route("/favicon.ico", get(|| async { StatusCode::NO_CONTENT }))
         .route(
             DATASTAR_PATH,
             get(|headers: HeaderMap| async move {

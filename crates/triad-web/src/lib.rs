@@ -67,7 +67,7 @@ pub use forms::{
 };
 pub use page::page;
 pub use security::CONTENT_SECURITY_POLICY;
-pub use shutdown::{Shutdown, shutdown_signal};
+pub use shutdown::{SHUTDOWN_GRACE, Shutdown, shutdown_signal, shutdown_signal_for};
 
 /// Everything a feature module usually needs: `use triad_web::prelude::*;`.
 ///

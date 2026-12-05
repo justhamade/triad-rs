@@ -259,17 +259,21 @@ pub(crate) fn stream(
         shutdown,
         encoder: gzip
             .then(|| flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast())),
+        closed: false,
     };
     let body = futures_util::stream::unfold(state, |mut conn| async move {
-        if *conn.shutdown.borrow() {
+        if conn.closed {
             return None;
+        }
+        if *conn.shutdown.borrow() {
+            return conn.end();
         }
         let text: Arc<str> = loop {
             tokio::select! {
                 biased;
                 changed = conn.shutdown.changed() => {
                     if changed.is_err() || *conn.shutdown.borrow_and_update() {
-                        return None;
+                        return conn.end();
                     }
                 }
                 changed = conn.rx.changed() => {
@@ -308,6 +312,8 @@ struct Conn {
     rx: watch::Receiver<Arc<str>>,
     shutdown: watch::Receiver<bool>,
     encoder: Option<flate2::write::GzEncoder<Vec<u8>>>,
+    /// Set once shutdown has produced its last frame (the gzip trailer, if any).
+    closed: bool,
 }
 
 impl Conn {
@@ -321,5 +327,48 @@ impl Conn {
         let _ = encoder.write_all(text);
         let _ = encoder.flush();
         Bytes::from(std::mem::take(encoder.get_mut()))
+    }
+
+    /// One last frame, then the stream ends. Gzip connections get the trailer `finish` writes;
+    /// dropping the encoder without it leaves the browser with a truncated stream.
+    fn end(&mut self) -> Option<(Result<Bytes, Infallible>, Conn)> {
+        if self.closed {
+            return None;
+        }
+        self.closed = true;
+        let encoder = self.encoder.take()?;
+        let bytes = encoder.finish().unwrap_or_default();
+        if bytes.is_empty() {
+            return None;
+        }
+        let conn = Conn {
+            entry: Arc::clone(&self.entry),
+            rx: self.rx.clone(),
+            shutdown: self.shutdown.clone(),
+            encoder: None,
+            closed: true,
+        };
+        Some((Ok(Bytes::from(bytes)), conn))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+
+    #[test]
+    fn finishing_the_encoder_after_a_flush_still_decodes() {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder
+            .write_all(b"event: datastar-patch-elements\n\n")
+            .unwrap();
+        encoder.flush().unwrap();
+        let mut bytes = std::mem::take(encoder.get_mut());
+        bytes.extend(encoder.finish().unwrap_or_default());
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(&bytes[..])
+            .read_to_string(&mut text)
+            .expect("a gzip stream without its trailer does not decode");
+        assert!(text.contains("datastar-patch-elements"), "{text}");
     }
 }

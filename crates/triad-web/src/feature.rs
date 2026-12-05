@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use maud::{Markup, html};
@@ -290,10 +290,13 @@ async fn page_route<A: Aggregate, S: Store + 'static>(
                 %trace_id,
                 "page load failed"
             );
-            return error_page(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "This page could not be loaded. Try again shortly.",
-                &error.to_string(),
+            return with_trace(
+                error_page(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "This page could not be loaded. Try again shortly.",
+                    &format!("{error} ({trace_id})"),
+                ),
+                &trace_id,
             );
         }
     };
@@ -361,11 +364,20 @@ async fn command_route<A: Aggregate, S: Store + 'static>(
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Response {
+    let trace_id = request_trace_id(&headers);
     let fallback_form_id = form_dom_id(A::NAME, &raw, &variant);
-    let (ctx, id) = match m.identify(&headers, &raw) {
+    let (mut ctx, id) = match m.identify(&headers, &raw) {
         Ok(found) => found,
-        Err(denied) => return sse(&[form_error(&fallback_form_id, &denied.message, "")]),
+        Err(denied) => {
+            return traced(
+                &[form_error(&fallback_form_id, &denied.message, "")],
+                &trace_id,
+            );
+        }
     };
+    if ctx.correlation_id.is_none() {
+        ctx = ctx.with_correlation_id(trace_id.clone());
+    }
     let form_id = form_dom_id(A::NAME, &id.to_string(), &variant);
     let content_type = headers
         .get(header::CONTENT_TYPE)
@@ -443,23 +455,35 @@ async fn command_route<A: Aggregate, S: Store + 'static>(
             sse(&[form_error(&form_id, &error.to_string(), &dev)])
         }
         Err(ExecError::Conflict) => {
-            // The retries lost. Show the state as it is now, then the message, so the form
-            // matches what was saved instead of the values the user just typed.
+            // The retries lost. Show the state that was saved. That discards what the user
+            // just typed. If this command's form is no longer on that screen, the message
+            // goes on the view; a patch aimed at the old form would have nowhere to land.
             let mut events = Vec::new();
             if let Ok(loaded) = runtime.load::<A>(&id).await {
-                let view = Feature::<A, S>::render(&m.view, &id, &loaded.state, loaded.version)
+                let mut view = Feature::<A, S>::render(&m.view, &id, &loaded.state, loaded.version)
                     .into_string();
+                let form_here = view.contains(&format!("id=\"{form_id}\""));
+                if !form_here {
+                    view = insert_notice(&view, CONFLICT_MESSAGE);
+                }
                 events.push(PatchElements::new(&view).mode(Mode::Replace).to_event());
+                if form_here {
+                    events.push(form_error(
+                        &form_id,
+                        CONFLICT_MESSAGE,
+                        "triad.conflict after retries",
+                    ));
+                }
+            } else {
+                events.push(form_error(
+                    &form_id,
+                    CONFLICT_MESSAGE,
+                    "triad.conflict after retries",
+                ));
             }
-            events.push(form_error(
-                &form_id,
-                "Someone changed this at the same moment. Check the values and send it again.",
-                "triad.conflict after retries",
-            ));
-            sse(&events)
+            traced(&events, &trace_id)
         }
         Err(error) => {
-            let trace_id = request_trace_id(&headers);
             tracing::error!(
                 aggregate = A::NAME,
                 %id,
@@ -468,25 +492,61 @@ async fn command_route<A: Aggregate, S: Store + 'static>(
                 %trace_id,
                 "command failed"
             );
-            sse(&[form_error(
-                &form_id,
-                "Something went wrong. Try again.",
-                &format!("{}: {error}", error.code()),
-            )])
+            traced(
+                &[form_error(
+                    &form_id,
+                    "Something went wrong. Try again.",
+                    &format!("{}: {error} ({trace_id})", error.code()),
+                )],
+                &trace_id,
+            )
         }
     }
 }
 
 const GENERIC_FORM_ERROR: &str = "This form could not be sent. Reload the page and try again.";
 
-/// `x-request-id` when the caller sent one, otherwise a fresh id for the log line.
+const CONFLICT_MESSAGE: &str =
+    "Someone changed this at the same moment. Check the values and send it again.";
+
+/// `x-request-id` when the caller sent one, otherwise a fresh id.
+///
+/// At most 128 visible ASCII characters. Control characters are dropped, so a header cannot
+/// break the log line or the response.
 fn request_trace_id(headers: &HeaderMap) -> String {
-    headers
+    let raw = headers
         .get("x-request-id")
         .and_then(|value| value.to_str().ok())
-        .filter(|value| !value.is_empty())
-        .map(str::to_owned)
-        .unwrap_or_else(|| uuid::Uuid::now_v7().to_string())
+        .unwrap_or("");
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_graphic() || *c == ' ')
+        .take(128)
+        .collect();
+    let cleaned = cleaned.trim();
+    if cleaned.is_empty() {
+        uuid::Uuid::now_v7().to_string()
+    } else {
+        cleaned.to_owned()
+    }
+}
+
+/// Puts `message` inside the view element, for a conflict whose form is no longer rendered.
+fn insert_notice(view: &str, message: &str) -> String {
+    let notice = html! {
+        p class="triad-error" role="alert" { (message) }
+    }
+    .into_string();
+    match view.find('>') {
+        Some(end) => {
+            let mut out = String::with_capacity(view.len() + notice.len());
+            out.push_str(&view[..=end]);
+            out.push_str(&notice);
+            out.push_str(&view[end + 1..]);
+            out
+        }
+        None => notice + view,
+    }
 }
 
 /// Patches a form's error slot (and gives it a fresh idempotency key, so a corrected form is a
@@ -505,16 +565,31 @@ fn form_error(form_id: &str, message: &str, dev: &str) -> String {
 }
 
 fn sse(events: &[String]) -> Response {
-    let body: String = events.concat();
-    (
-        StatusCode::OK,
-        [
-            (header::CONTENT_TYPE, "text/event-stream"),
-            (header::CACHE_CONTROL, "no-cache"),
-        ],
-        body,
+    traced(events, "")
+}
+
+fn traced(events: &[String], trace_id: &str) -> Response {
+    with_trace(
+        (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, "text/event-stream"),
+                (header::CACHE_CONTROL, "no-cache"),
+            ],
+            events.concat(),
+        )
+            .into_response(),
+        trace_id,
     )
-        .into_response()
+}
+
+fn with_trace(mut response: Response, trace_id: &str) -> Response {
+    if !trace_id.is_empty() {
+        if let Ok(value) = HeaderValue::from_str(trace_id) {
+            response.headers_mut().insert("x-request-id", value);
+        }
+    }
+    response
 }
 
 fn error_page(status: StatusCode, message: &str, dev: &str) -> Response {
