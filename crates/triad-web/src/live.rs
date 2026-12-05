@@ -295,15 +295,44 @@ impl Conn {
     }
 }
 
-/// One task re-runs every watched live query when the store wakes.
+/// How many live-query subscriptions one process keeps. Further connections get 503.
+pub(crate) const MAX_LIVE_QUERIES: usize = 256;
+
+/// How many query re-runs happen at once after a wake.
+const REFRESH_AT_ONCE: usize = 8;
+
+/// What the follower needs to decide whether one subscription is stale.
+pub(crate) struct WatchQuery {
+    /// `name` plus the canonical JSON of the parameters after scope. Not the DOM id.
+    pub key: String,
+    /// Projection the query reads.
+    pub projection: String,
+    /// `true` when the projection folds the log on each query.
+    pub on_request: bool,
+    /// Aggregate names an on-request projection reads (`Account` from `Account.Deposited`).
+    pub reads: Vec<String>,
+}
+
+struct Slot {
+    watched: Weak<Watched>,
+    projection: String,
+    on_request: bool,
+    reads: Vec<String>,
+    /// Checkpoint last rendered. Background queries skip a wake that did not move it.
+    seen: Arc<std::sync::Mutex<u64>>,
+}
+
+/// One task re-runs the live queries a wake can affect.
 ///
-/// The wake ([`Store::changes`](triad_runtime::Store::changes)) carries no row. Each query
-/// is run again, and a subscriber is told only when the rendered answer changed. A missed
-/// wake, or two wakes coalesced into one, still ends on the current answer: the next run
-/// reads the rows as they are.
+/// The wake ([`Store::changes`](triad_runtime::Store::changes)) carries no row. A subscriber
+/// is told only when the rendered answer changed. A missed wake, or two wakes coalesced into
+/// one, still ends on the current answer: the next run reads the rows as they are.
+///
+/// A shutdown signal for this loop lands with the aggregate live stream's (#32). Until then
+/// the task exits when the hub is dropped.
 pub(crate) struct QueryHub<S> {
     runtime: Shared<S>,
-    watched: Mutex<HashMap<String, Weak<Watched>>>,
+    watched: Mutex<HashMap<String, Slot>>,
     started: tokio::sync::OnceCell<()>,
 }
 
@@ -321,42 +350,85 @@ impl<S: Store + 'static> QueryHub<S> {
         let hub = Arc::clone(self);
         self.started
             .get_or_init(|| async move {
+                let cursor = hub.runtime.store().log_head().await.unwrap_or(0);
                 let changes = hub.runtime.store().changes();
-                tokio::spawn(follow_queries(Arc::downgrade(&hub), changes));
+                tokio::spawn(follow_queries(Arc::downgrade(&hub), cursor, changes));
             })
             .await;
     }
 
-    pub(crate) fn watch(&self, key: String, render: Render) -> (Arc<Watched>, bool) {
+    /// `Err` when this process is already watching [`MAX_LIVE_QUERIES`] distinct answers.
+    pub(crate) fn watch(
+        &self,
+        spec: WatchQuery,
+        render: Render,
+    ) -> Result<(Arc<Watched>, bool), ()> {
         let mut watched = self
             .watched
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(existing) = watched.get(&key).and_then(Weak::upgrade) {
-            return (existing, false);
+        watched.retain(|_, slot| slot.watched.strong_count() > 0);
+        if let Some(existing) = watched
+            .get(&spec.key)
+            .and_then(|slot| slot.watched.upgrade())
+        {
+            return Ok((existing, false));
+        }
+        if watched.len() >= MAX_LIVE_QUERIES {
+            return Err(());
         }
         let entry = Arc::new(Watched {
             latest: watch::Sender::new(Arc::from("")),
             render,
         });
-        watched.insert(key, Arc::downgrade(&entry));
-        (entry, true)
+        watched.insert(
+            spec.key,
+            Slot {
+                watched: Arc::downgrade(&entry),
+                projection: spec.projection,
+                on_request: spec.on_request,
+                reads: spec.reads,
+                seen: Arc::new(std::sync::Mutex::new(0)),
+            },
+        );
+        Ok((entry, true))
     }
 
-    fn entries(&self) -> Vec<Arc<Watched>> {
+    fn due(&self) -> Vec<Due> {
         let mut watched = self
             .watched
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        watched.retain(|_, entry| entry.strong_count() > 0);
-        watched.values().filter_map(Weak::upgrade).collect()
+        watched.retain(|_, slot| slot.watched.strong_count() > 0);
+        watched
+            .values()
+            .filter_map(|slot| {
+                slot.watched.upgrade().map(|watched| Due {
+                    watched,
+                    projection: slot.projection.clone(),
+                    on_request: slot.on_request,
+                    reads: slot.reads.clone(),
+                    seen: Arc::clone(&slot.seen),
+                })
+            })
+            .collect()
     }
+}
+
+struct Due {
+    watched: Arc<Watched>,
+    projection: String,
+    on_request: bool,
+    reads: Vec<String>,
+    seen: Arc<std::sync::Mutex<u64>>,
 }
 
 async fn follow_queries<S: Store + 'static>(
     hub: Weak<QueryHub<S>>,
+    mut cursor: u64,
     mut changes: Option<watch::Receiver<u64>>,
 ) {
+    let limit = Arc::new(tokio::sync::Semaphore::new(REFRESH_AT_ONCE));
     loop {
         let waiting = hub
             .upgrade()
@@ -378,8 +450,75 @@ async fn follow_queries<S: Store + 'static>(
             }
         }
         let Some(hub) = hub.upgrade() else { return };
-        for entry in hub.entries() {
-            entry.refresh_if_changed().await;
+        let mut changed = Vec::new();
+        loop {
+            match hub.runtime.store().read_all(cursor, BATCH).await {
+                Ok(records) => {
+                    let Some(last) = records.last() else { break };
+                    cursor = last.position;
+                    let full = records.len() >= BATCH as usize;
+                    for record in records {
+                        if !changed.contains(&record.aggregate) {
+                            changed.push(record.aggregate);
+                        }
+                    }
+                    if !full {
+                        break;
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "live queries could not read the log; retrying");
+                    break;
+                }
+            }
+        }
+        let due = hub.due();
+        let mut selected = Vec::new();
+        for slot in due {
+            if slot.on_request {
+                if slot.reads.iter().any(|name| changed.contains(name)) {
+                    selected.push(slot.watched);
+                }
+                continue;
+            }
+            let position = projection_checkpoint(&hub, &slot.projection).await;
+            let seen = *slot
+                .seen
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            if position != seen {
+                selected.push(slot.watched);
+                *slot
+                    .seen
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner()) = position;
+            }
+        }
+        drop(hub);
+        let mut tasks = Vec::new();
+        for watched in selected {
+            let limit = Arc::clone(&limit);
+            tasks.push(tokio::spawn(async move {
+                let Ok(_permit) = limit.acquire().await else {
+                    return;
+                };
+                watched.refresh_if_changed().await;
+            }));
+        }
+        for task in tasks {
+            let _ = task.await;
         }
     }
+}
+
+async fn projection_checkpoint<S: Store>(_hub: &QueryHub<S>, name: &str) -> u64 {
+    let metas = match _hub.runtime.store().projection_metas(name).await {
+        Ok(metas) => metas,
+        Err(_) => return 0,
+    };
+    metas
+        .into_iter()
+        .find(|meta| meta.active)
+        .map(|meta| meta.position)
+        .unwrap_or(0)
 }

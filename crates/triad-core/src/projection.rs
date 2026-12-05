@@ -416,16 +416,13 @@ pub fn looks_like_rename(changes: &[ColumnChange]) -> bool {
             .any(|change| matches!(change, ColumnChange::Add(_)))
 }
 
-/// `true` when `TRIAD_PROJECTION_AUTO_MIGRATE` is `1`, `true`, `on`, or `yes`.
+/// `true` when the value of `TRIAD_PROJECTION_AUTO_MIGRATE` turns way 1 on.
 ///
-/// This is the runner's default: unset means way 1 is off. `check --against` uses the same
-/// switch, and `--no-auto-migrate` forces it off even when the variable is set.
+/// `1`, `true`, `on`, and `yes` are on. Unset and anything else are off. The caller reads the
+/// environment; this crate does not.
 #[must_use]
-pub fn projection_auto_migrate_from_env() -> bool {
-    match std::env::var("TRIAD_PROJECTION_AUTO_MIGRATE") {
-        Ok(value) => matches!(value.as_str(), "1" | "true" | "on" | "yes"),
-        Err(_) => false,
-    }
+pub fn projection_auto_migrate_enabled(value: Option<&str>) -> bool {
+    matches!(value, Some("1" | "true" | "on" | "yes"))
 }
 
 /// Warnings (and, when way 1 is off, the SQL it would run) for projections whose row schema

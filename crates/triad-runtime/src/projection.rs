@@ -362,7 +362,7 @@ impl<S: Store + Clone + Send + Sync + 'static> ProjectionRunner<S> {
     /// `check --against` uses the same switch.
     #[must_use]
     pub fn auto_migrate_from_env(self) -> Self {
-        self.auto_migrate(triad_core::projection_auto_migrate_from_env())
+        self.auto_migrate(projection_auto_migrate_from_env())
     }
 
     /// How far this code's version has folded.
@@ -897,12 +897,14 @@ impl<S: Store + Clone + Send + Sync + 'static> ProjectionRunner<S> {
                 continue;
             }
             let read = u32::try_from(records.len()).unwrap_or(u32::MAX);
+            // Events set aside were read and not folded into a row.
+            let folded = read.saturating_sub(u32::try_from(set_aside).unwrap_or(read));
             let outcome = if set_aside > 0 {
                 "set_aside"
             } else {
                 "applied"
             };
-            record_batch(&span, commit.new_position, read, set_aside, outcome);
+            record_batch(&span, commit.new_position, folded, set_aside, outcome);
             applied += read;
             if one_batch {
                 break;
@@ -1462,7 +1464,6 @@ fn aside_from(record: &LogRecord, message: &str, status: AsideStatus) -> AsideEv
     }
 }
 
-/// Versions stored beside the one this code writes.
 fn record_batch(
     span: &tracing::Span,
     to: u64,
@@ -1476,12 +1477,21 @@ fn record_batch(
     span.record("outcome", outcome);
 }
 
+/// Versions stored beside this code that are older than `code_version`.
+///
+/// A newer version is a rebuild this process has not caught up to. It is not leftover, and
+/// dropping its table would throw away the rows being built.
 pub fn older_versions(code_version: u32, metas: &[ProjectionMeta]) -> Vec<u32> {
     metas
         .iter()
         .map(|meta| meta.version)
-        .filter(|version| *version != code_version)
+        .filter(|version| *version < code_version)
         .collect()
+}
+
+fn projection_auto_migrate_from_env() -> bool {
+    let value = std::env::var("TRIAD_PROJECTION_AUTO_MIGRATE").ok();
+    triad_core::projection_auto_migrate_enabled(value.as_deref())
 }
 
 /// SQL way 1 would run to turn `have` into `want`.

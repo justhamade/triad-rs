@@ -652,6 +652,18 @@ async fn projections_endpoint_lists_position_lag_and_stale_versions() {
         stale.iter().any(|version| version.as_u64() == Some(1)),
         "{body}"
     );
+    let previous = rows
+        .iter()
+        .find(|row| row["name"] == "HttpShape" && row["version"] == 1)
+        .expect("version 1");
+    assert!(
+        previous["stale_versions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|version| version.as_u64() != Some(2)),
+        "a newer rebuild is not leftover: {body}"
+    );
     assert!(
         rows.iter()
             .any(|row| row["name"] == "HttpShape" && row["version"] == 1 && row["active"] == false),

@@ -14,7 +14,7 @@ pub mod features;
 pub mod layout;
 
 use axum::Router;
-use triad_http::{Api, Shared};
+use triad_http::{Api, QueryRoute, Shared};
 use triad_runtime::Store;
 use triad_web::WebApp;
 
@@ -22,7 +22,7 @@ use triad_web::WebApp;
 pub fn web<S: Store + 'static>(runtime: Shared<S>) -> WebApp<S> {
     WebApp::new(runtime)
         .stylesheet(include_str!("../assets/app.css"))
-        .live_query("Balance", features::accounts::balance)
+        .live_query_rendered(QueryRoute::new("Balance"), features::accounts::balance)
         .feature(features::accounts::feature())
         .merge(layout::routes())
 }

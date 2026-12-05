@@ -264,7 +264,7 @@ The violation `kind`s are a closed, published set, all snake_case:
 | `event_breaking_change` | A stored event or opted-in state schema would not load. Reported by `check --against` |
 | `projection_without_scenario` | A projection has no scenario |
 | `projection_event_never_seen` | Warning: a projection reads an event that no scenario gives |
-| `projection_row_changed` | Warning from `check --against`: the row type changed. The message says way 1 or way 2. Way 1 is off unless `TRIAD_PROJECTION_AUTO_MIGRATE=1`, matching the runner; `--no-auto-migrate` forces it off. When way 1 is off the message includes the SQL |
+| `projection_row_changed` | Warning from `check --against`: the row type changed. The message says way 1 or way 2, and which switch decided (the env var is unset, it is not on, or `--no-auto-migrate`). Way 1 is off unless `TRIAD_PROJECTION_AUTO_MIGRATE=1`, matching the runner. When way 1 is off the message includes the SQL |
 | `query_without_scenario` | A query has no scenario |
 | `query_not_executable` | A query does not read a registered projection, or its route placeholder has no parameter |
 | `duplicate_query` | Two queries share a name |

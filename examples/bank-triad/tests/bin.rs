@@ -62,6 +62,10 @@ fn check_against_way1_follows_the_runner_default() {
         off_out.contains("Way 1 is off") && off_out.contains("will not start"),
         "{off_out}"
     );
+    assert!(
+        off_out.contains("TRIAD_PROJECTION_AUTO_MIGRATE unset"),
+        "{off_out}"
+    );
 
     let on = Command::new(env!("CARGO_BIN_EXE_bank-triad"))
         .args(["check", "--against", against])

@@ -12,6 +12,7 @@ use http_body_util::BodyExt as _;
 use sha2::{Digest as _, Sha256};
 use tower::ServiceExt as _;
 use triad_core::Ctx;
+use triad_http::{Problem, QueryRoute};
 use triad_runtime::{MemoryStore, ProjectionRunner, Runtime};
 use triad_web::prelude::*;
 use triad_web::{WebApp, assets};
@@ -284,7 +285,9 @@ async fn live_streams_are_gzipped_and_each_event_decodes_on_arrival() {
 fn live_app() -> (Router, Arc<MemoryStore>, ProjectionRunner<Arc<MemoryStore>>) {
     let store = Arc::new(MemoryStore::new());
     let runtime = Arc::new(Runtime::new(&bank::app(), Arc::clone(&store)));
-    let router = WebApp::new(runtime).build();
+    let router = WebApp::new(runtime)
+        .live_query(QueryRoute::new("Balance"))
+        .build();
     let runner = ProjectionRunner::new(&bank::app(), Arc::clone(&store));
     (router, store, runner)
 }
@@ -367,6 +370,55 @@ async fn a_missed_wakeup_still_ends_current() {
         !current.contains("\"balance_cents\":100"),
         "the missed middle answer is not what the page shows: {current}"
     );
+}
+
+#[tokio::test]
+async fn a_live_query_is_not_mounted_until_the_app_registers_it() {
+    let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    let app = WebApp::new(runtime).build();
+    let response = app
+        .oneshot(
+            Request::get("/accounts/a1/balance/live")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_denying_authorize_refuses_the_live_query() {
+    let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    let app = WebApp::new(runtime)
+        .live_query(
+            QueryRoute::new("Balance")
+                .authorize(|_| Err(Problem::new(StatusCode::FORBIDDEN, "triad.forbidden", "no"))),
+        )
+        .build();
+    let response = app
+        .oneshot(
+            Request::get("/accounts/a1/balance/live")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn an_undeclared_live_query_parameter_is_rejected() {
+    let (app, _store, _runner) = live_app();
+    let response = app
+        .oneshot(
+            Request::get("/accounts/a1/balance/live?extra=1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 
 async fn deposit(store: &Arc<MemoryStore>, cents: u64) {

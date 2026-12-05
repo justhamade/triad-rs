@@ -218,17 +218,23 @@ the page ends current. A reconnect's first event is that current answer.
 `ProjectionRunner` so the row exists. The forms on the same page stay the aggregate's live view.
 
 ```rust
-WebApp::new(runtime).live_query("Balance", |element_id, _params, result| {
-    let text = result
-        .as_ref()
-        .map(|row| row.to_string())
-        .unwrap_or_default();
-    html! { div id=(element_id) { (text) } }
-});
+WebApp::new(runtime).live_query_rendered(
+    QueryRoute::new("Balance"),
+    |element_id, _params, result| {
+        let text = result
+            .as_ref()
+            .map(|row| row.to_string())
+            .unwrap_or_default();
+        html! { div id=(element_id) { (text) } }
+    },
+);
 ```
 
-Register the query with `QueryDecl::live()` or the route is not mounted. The element id comes
-from `query_element_id`, and the path from `live_query_path`.
+`QueryDecl::live()` records that the query can be subscribed to. The route exists only after
+`WebApp::live_query` or `live_query_rendered`. Those take a [`QueryRoute`](../crates/triad-http/src/api.rs),
+so `authorize` and `scope` run on every connection before the subscription is keyed. The element
+id comes from `query_element_id`, and the path from `live_query_path`. A parameter the query
+does not declare is rejected.
 
 ## Security
 

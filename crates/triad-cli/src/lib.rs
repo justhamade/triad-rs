@@ -282,6 +282,17 @@ fn describe(app: &App, args: &[String]) -> Result<Output, String> {
     })
 }
 
+fn way1_note(force_off: bool, env_value: Option<&str>, from_env: bool) -> String {
+    if force_off {
+        return "--no-auto-migrate".to_owned();
+    }
+    match env_value {
+        None => "TRIAD_PROJECTION_AUTO_MIGRATE unset".to_owned(),
+        Some(value) if from_env => format!("TRIAD_PROJECTION_AUTO_MIGRATE={value}"),
+        Some(value) => format!("TRIAD_PROJECTION_AUTO_MIGRATE={value} is not on"),
+    }
+}
+
 fn run_check(app: &App, args: &[String]) -> Result<Output, String> {
     let parsed = parse(
         args,
@@ -307,11 +318,20 @@ fn run_check(app: &App, args: &[String]) -> Result<Output, String> {
             .map_err(|err| format!("--against {path} is not a triad catalog: {err}"))?;
         let breaking = triad_core::breaking_event_changes(&previous, &app.catalog());
         report.violations.extend(breaking);
-        report.violations.extend(triad_core::projection_changes(
-            &previous,
-            &app.catalog(),
-            !parsed.flag("--no-auto-migrate") && triad_core::projection_auto_migrate_from_env(),
-        ));
+        let force_off = parsed.flag("--no-auto-migrate");
+        let env_value = std::env::var("TRIAD_PROJECTION_AUTO_MIGRATE").ok();
+        let from_env = triad_core::projection_auto_migrate_enabled(env_value.as_deref());
+        let mut changes =
+            triad_core::projection_changes(&previous, &app.catalog(), !force_off && from_env);
+        let note = way1_note(force_off, env_value.as_deref(), from_env);
+        for violation in &mut changes {
+            if violation.kind == triad_core::ViolationKind::ProjectionRowChanged
+                && violation.message.contains("Way 1")
+            {
+                violation.message.push_str(&format!(" ({note})"));
+            }
+        }
+        report.violations.extend(changes);
         let strict = parsed.flag("--strict");
         let failed = report.violations.iter().any(|violation| {
             violation.severity == triad_core::Severity::Error
