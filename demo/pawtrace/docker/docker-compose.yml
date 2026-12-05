@@ -1,11 +1,13 @@
 # Pawtrace on Postgres: the shop, the back office and /_triad, with every event in the database.
 #   cp .env.example .env && docker compose up --build      (or: make up)
+#   Podman: podman compose up --build                        (or: make up COMPOSE="podman compose")
 # The first start seeds a month of history; later starts keep what is there.
 name: pawtrace
 
 services:
   postgres:
-    image: postgres:17-alpine
+    # Fully qualified, so Podman does not ask which registry a short name means.
+    image: docker.io/library/postgres:17-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-pawtrace}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (see .env.example)}
@@ -39,6 +41,13 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Also in the Dockerfile, but Podman builds OCI images by default and those drop HEALTHCHECK.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/pawtrace-web", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      start_period: 60s
+      retries: 3
     read_only: true
     security_opt:
       - no-new-privileges:true

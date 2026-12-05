@@ -23,6 +23,9 @@ cd demo/pawtrace/docker
 make up        # copies .env.example to .env once, builds the image, starts both services
 ```
 
+With Podman: `make up COMPOSE="podman compose"`. What differs from Docker is in
+[the Pawtrace README](../README.md#podman).
+
 Open <http://127.0.0.1:3000> for the shop, `/admin` for the back office and `/_triad` for the
 inspector. The first build takes several minutes.
 
