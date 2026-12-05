@@ -367,27 +367,6 @@ impl Conn {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use std::io::{Read as _, Write as _};
-
-    #[test]
-    fn finishing_the_encoder_after_a_flush_still_decodes() {
-        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-        encoder
-            .write_all(b"event: datastar-patch-elements\n\n")
-            .unwrap();
-        encoder.flush().unwrap();
-        let mut bytes = std::mem::take(encoder.get_mut());
-        bytes.extend(encoder.finish().unwrap_or_default());
-        let mut text = String::new();
-        flate2::read::GzDecoder::new(&bytes[..])
-            .read_to_string(&mut text)
-            .expect("a gzip stream without its trailer does not decode");
-        assert!(text.contains("datastar-patch-elements"), "{text}");
-    }
-}
-
 /// How many live-query subscriptions one process keeps. Further connections get 503.
 pub(crate) const MAX_LIVE_QUERIES: usize = 256;
 
@@ -642,4 +621,25 @@ async fn projection_checkpoint<S: Store>(_hub: &QueryHub<S>, name: &str) -> u64 
         .find(|meta| meta.active)
         .map(|meta| meta.position)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+
+    #[test]
+    fn finishing_the_encoder_after_a_flush_still_decodes() {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder
+            .write_all(b"event: datastar-patch-elements\n\n")
+            .unwrap();
+        encoder.flush().unwrap();
+        let mut bytes = std::mem::take(encoder.get_mut());
+        bytes.extend(encoder.finish().unwrap_or_default());
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(&bytes[..])
+            .read_to_string(&mut text)
+            .expect("a gzip stream without its trailer does not decode");
+        assert!(text.contains("datastar-patch-elements"), "{text}");
+    }
 }
