@@ -1,5 +1,5 @@
 // The back office's interactive paths in a real browser, under the real Content Security
-// Policy: tables patched in place, lazy panels, every form, and live updates.
+// Policy: tables whose sort, filter and page stay in the URL, every form, and live updates.
 const test = require('node:test');
 const assert = require('node:assert');
 const { BASE, withBrowser, open } = require('./lib');
@@ -21,17 +21,13 @@ async function submit(page, button) {
   return answered;
 }
 
-test('the overview loads its panels as they scroll in, and the KPIs follow new orders', T, () => withBrowser(async (b) => {
+test('the overview renders its panels on the first response, and the KPIs follow new orders', T, () => withBrowser(async (b) => {
   const admin = await open(b);
   await asAdmin(admin);
   const served = await (await admin.request.get(`${BASE}/admin`)).text();
-  assert.strictEqual(served.match(/class="lazy-panel"/g).length, 4, 'the panels are not in the first response');
+  assert.ok(served.includes('id="panel-reorder"') && served.includes('id="panel-latest"'), 'panels are in the first response');
+  assert.strictEqual(served.includes('class="lazy-panel"'), false);
   await admin.goto(`${BASE}/admin`);
-  // The three panels in view load once Datastar is listening. Latest stays below the fold.
-  await admin.waitForFunction(() => document.querySelectorAll('.lazy-panel[aria-busy=true]').length === 1);
-  assert.strictEqual(await admin.locator('#panel-latest[aria-busy=true]').count(), 1, 'the panel below the fold waits to be seen');
-  await admin.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  await admin.waitForFunction(() => !document.querySelector('.lazy-panel[aria-busy=true]'));
   assert.ok(await admin.locator('#panel-reorder a').count() > 0);
   const orders = async () => Number((await admin.locator('.stat-tile').nth(1).locator('.stat-value').textContent()).replace(/\D/g, ''));
   const before = await orders();
@@ -60,14 +56,20 @@ test('the orders table sorts, filters and pages in place', T, () => withBrowser(
   await asAdmin(page);
   await page.goto(`${BASE}/admin/orders`);
   await page.click('th a.sort-link:has-text("Total")');
+  await page.waitForURL(/sort=total&dir=asc/);
   await page.waitForSelector('th[aria-sort=ascending]:has-text("Total")');
-  assert.strictEqual(page.url(), `${BASE}/admin/orders`, 'patched, not navigated');
   await page.click('th a.sort-link:has-text("Total")');
+  await page.waitForURL(/sort=total&dir=desc/);
   await page.waitForSelector('th[aria-sort=descending]:has-text("Total")');
+  await page.goBack();
+  await page.waitForURL(/dir=asc/);
+  await page.waitForSelector('th[aria-sort=ascending]:has-text("Total")');
   await page.click('a.page-link[aria-label="Page 2"]');
+  await page.waitForURL(/page=2/);
   await page.waitForSelector('a.page-link[aria-current=page]:has-text("2")');
   await page.fill('#orders-q', 'Victoria');
   await page.press('#orders-q', 'Enter');
+  await page.waitForURL(/q=Victoria/);
   await page.waitForFunction(() => [...document.querySelectorAll('#orders tbody tr td:nth-child(4)')].every((td) => td.textContent.includes('Victoria')));
   assert.deepStrictEqual(page.errors, []);
 }));
