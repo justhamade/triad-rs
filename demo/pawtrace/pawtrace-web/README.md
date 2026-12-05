@@ -60,8 +60,12 @@ from triad_log order by position desc limit 20;
 | `/admin` | The back office: overview, orders, customers (CRM), inventory, purchase orders and suppliers (ERP), and analytics |
 | `/_triad` | The dev dashboard (debug builds only). Its **Components** tab is the gallery at `/_triad/components` |
 
-At checkout, card `4242 4242 4242 4242` is approved and `4000 0000 0000 0002` is declined. A
-declined card cancels the order, releases the stock and puts the items back in the cart.
+Sign in at `/login` (shop) or `/admin/login` (staff). The seeded passwords are fake and are
+listed in the [Pawtrace README](../README.md). At checkout, card `4242 4242 4242 4242` is
+approved after a short delay, `4000 0000 0000 0002` is declined, and `4000 0000 0000 0003`
+times out. The order page shows "Awaiting approval" until the provider answers. A
+declined card cancels the order and reopens the cart so the shopper can retry. A timeout
+cancels the order, releases the reserved stock and clears the cart.
 
 ## How it is built
 

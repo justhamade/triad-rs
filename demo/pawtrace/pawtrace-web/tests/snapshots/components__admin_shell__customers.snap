@@ -109,6 +109,11 @@ expression: example.pretty()
           View storefront
         </span>
       </a>
+      <form method="post" action="/admin/logout">
+        <button class="side-link" type="submit">
+          Log out
+        </button>
+      </form>
     </div>
   </nav>
   <div class="admin-main">

@@ -299,6 +299,7 @@ th.num .sort-link { flex-direction: row-reverse; }
 .sidebar .logo-mark { width: 28px; height: 28px; }
 .side-list { display: grid; gap: var(--space-2); }
 .side-link { display: flex; align-items: center; gap: var(--space-10); height: 36px; padding: 0 var(--space-10); border-radius: var(--radius-control); color: var(--ink-2); text-decoration: none; font-weight: 500; font-size: var(--text-14); }
+button.side-link { width: 100%; border: 0; background: none; font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
 .side-link:hover { background: var(--neutral-soft); color: var(--ink); }
 .side-link[aria-current="page"] { background: var(--accent-soft); color: var(--accent-strong); }
 .side-sub { display: grid; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4) var(--space-16); }

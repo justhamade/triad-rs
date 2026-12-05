@@ -8,7 +8,7 @@ use pawtrace::queries::{
 };
 use pawtrace::views::CatalogRow;
 use serde_json::json;
-use triad_http::{QueryRoute, Shared};
+use triad_http::Shared;
 use triad_runtime::Store;
 use triad_web::maud::{Markup, html};
 use triad_web::{WebApp, live_query_path, query_element_id};
@@ -33,17 +33,17 @@ use crate::shell::{is_datastar, live_query, patch};
 use crate::shop::pages::status_badge;
 
 /// The overview's and analytics' live queries.
-pub fn live<S: Store + 'static>(web: WebApp<S>) -> WebApp<S> {
-    web.live_query_rendered(QueryRoute::new("Dashboard"), |id, _params, value| {
+pub fn live<S: Store + 'static>(web: WebApp<S>, runtime: &Shared<S>) -> WebApp<S> {
+    web.live_query_rendered(crate::identity::guarded_query(runtime, "Dashboard"), |id, _params, value| {
         html! { div id=(id) class="triad-query" { (kpis(parse(value).as_ref())) } }
     })
-    .live_query_rendered(QueryRoute::new("ReorderQueue"), |id, _params, value| {
+    .live_query_rendered(crate::identity::guarded_query(runtime, "ReorderQueue"), |id, _params, value| {
         html! { div id=(id) class="triad-query" { (reorder_list(&parse::<Vec<_>>(value).unwrap_or_default())) } }
     })
-    .live_query_rendered(QueryRoute::new("FollowUps"), |id, _params, value| {
+    .live_query_rendered(crate::identity::guarded_query(runtime, "FollowUps"), |id, _params, value| {
         html! { div id=(id) class="triad-query" { (follow_up_list(&parse::<Vec<_>>(value).unwrap_or_default())) } }
     })
-    .live_query_rendered(QueryRoute::new("Funnel"), |id, _params, value| {
+    .live_query_rendered(crate::identity::guarded_query(runtime, "Funnel"), |id, _params, value| {
         html! { div id=(id) class="triad-query" { (funnel(&parse::<Vec<_>>(value).unwrap_or_default())) } }
     })
 }
