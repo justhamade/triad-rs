@@ -16,6 +16,8 @@ pub enum InputKind {
     Search,
     Tel,
     Date,
+    /// A password. The value is not echoed.
+    Password,
     /// A `<textarea>`: notes and other text of more than one line.
     Multiline,
 }
@@ -29,6 +31,7 @@ impl InputKind {
             InputKind::Search => "search",
             InputKind::Tel => "tel",
             InputKind::Date => "date",
+            InputKind::Password => "password",
             InputKind::Multiline => "textarea",
         }
     }

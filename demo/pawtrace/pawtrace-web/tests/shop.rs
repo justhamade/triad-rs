@@ -5,6 +5,7 @@ mod support;
 
 use axum::http::StatusCode;
 use support::{VISITOR, assert_light, get, post, router, seeded, settle};
+use tower::ServiceExt as _;
 
 #[tokio::test]
 async fn every_form_matches_the_model() {
@@ -141,10 +142,53 @@ async fn checkout_rejects_a_bad_postal_code_then_places_and_pays_the_order() {
 #[tokio::test]
 async fn a_declined_seed_order_shows_why_it_was_cancelled() {
     let app = router(&seeded().await);
-    let (status, html) = get(&app, "/orders/ord_1010").await;
+    let (status, html) = get(&app, "/admin/orders/ord_1010").await;
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains("Cancelled"));
     assert!(html.contains("Payment.Declined"));
+}
+
+#[tokio::test]
+async fn sign_up_rotates_the_session_and_keeps_the_account() {
+    let app = router(&seeded().await);
+    let (status, html) = get(&app, "/signup").await;
+    assert_eq!(status, StatusCode::OK, "{html}");
+    let request = axum::http::Request::post("/signup")
+        .header(axum::http::header::COOKIE, format!("pt_session={VISITOR}"))
+        .header(
+            axum::http::header::CONTENT_TYPE,
+            "application/x-www-form-urlencoded",
+        )
+        .body(axum::body::Body::from(
+            "name=Ada+Lovelace&email=ada.signup%40example.com&password=demo-shopper",
+        ))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER, "{response:?}");
+    let cookie = response
+        .headers()
+        .get(axum::http::header::SET_COOKIE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
+    assert!(cookie.starts_with("pt_session="), "{cookie}");
+    let token = cookie
+        .split(';')
+        .next()
+        .unwrap()
+        .trim_start_matches("pt_session=");
+    assert_ne!(token, VISITOR, "login rotates the session token");
+    let request = axum::http::Request::get("/account")
+        .header(axum::http::header::COOKIE, format!("pt_session={token}"))
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    let bytes = http_body_util::BodyExt::collect(response.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
+    let html = String::from_utf8_lossy(&bytes);
+    assert!(html.contains("Log out"), "{html}");
 }
 
 #[tokio::test]

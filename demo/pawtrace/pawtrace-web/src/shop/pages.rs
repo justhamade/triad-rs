@@ -47,11 +47,11 @@ use crate::session::Session;
 use crate::shell::{ShopNav, live_query, respond, shop_page};
 
 /// Mounts the shop's live queries on the web app.
-pub fn live<S: Store + 'static>(web: WebApp<S>) -> WebApp<S> {
+pub fn live<S: Store + 'static>(web: WebApp<S>, runtime: &Shared<S>) -> WebApp<S> {
     web.live_query_rendered(QueryRoute::new("ProductDetail"), |id, _params, value| {
         html! { div id=(id) class="triad-query" { (stock_panel(parse(value).as_ref())) } }
     })
-    .live_query_rendered(QueryRoute::new("OrderDetail"), |id, params, value| {
+    .live_query_rendered(crate::identity::guarded_query(runtime, "OrderDetail"), |id, params, value| {
         let order_id = params
             .get("order_id")
             .and_then(Value::as_str)
@@ -502,6 +502,10 @@ fn order_body(order_id: &str, row: Option<&OrderRow>) -> Markup {
             }
         };
     };
+    let timed_out = row
+        .problem
+        .as_deref()
+        .is_some_and(|text| text.contains("did not answer"));
     html! {
         div.order-page {
             div.order-head {
@@ -511,13 +515,17 @@ fn order_body(order_id: &str, row: Option<&OrderRow>) -> Markup {
             (order_steps(&steps(row)))
             @match row.status {
                 OrderStatus::Cancelled => (alert(&AlertProps {
-                    title: "Payment failed, so the order was cancelled".into(),
-                    body: Some(format!("{} Your cart was reopened with everything still in it.", row.problem.clone().unwrap_or_default())),
-                    tone: Tone::Bad,
-                    action: Some(("Try another card".into(), "/checkout".into())),
-                    ..AlertProps::default()
-                })),
-                OrderStatus::Placed => (alert(&AlertProps { title: "Authorizing your card…".into(), tone: Tone::Info, ..AlertProps::default() })),
+                        title: if timed_out { "The payment timed out, so the order was cancelled".into() } else { "Payment failed, so the order was cancelled".into() },
+                        body: Some(if timed_out {
+                            "The card provider did not answer in time. The reserved stock was released.".into()
+                        } else {
+                            format!("{} Your cart was reopened with everything still in it.", row.problem.clone().unwrap_or_default())
+                        }),
+                        tone: Tone::Bad,
+                        action: Some(if timed_out { ("Back to the shop".into(), "/".into()) } else { ("Try another card".into(), "/checkout".into()) }),
+                        ..AlertProps::default()
+                    })),
+                OrderStatus::Placed => (alert(&AlertProps { title: "Awaiting approval".into(), body: Some("The card provider has the charge. This page updates when it answers.".into()), tone: Tone::Info, ..AlertProps::default() })),
                 OrderStatus::Paid => (alert(&AlertProps {
                     title: format!("Thanks, {}! Your order is paid.", row.name.split(' ').next().unwrap_or_default()),
                     body: Some(format!("We sent a receipt to {}. It ships within a day.", row.email)),
@@ -536,9 +544,11 @@ fn order_body(order_id: &str, row: Option<&OrderRow>) -> Markup {
                     (card_with(&CardProps::titled("Payment", "order-payment"), None, html! {
                         p { "Card ending " (row.card_last4) " · "
                             @match row.payment {
-                                PaymentStatus::Authorized => "authorized",
+                                PaymentStatus::Approved => "approved",
                                 PaymentStatus::Declined => "declined",
-                                PaymentStatus::New => "pending",
+                                PaymentStatus::TimedOut => "timed out",
+                                PaymentStatus::Requested => "awaiting approval",
+                                PaymentStatus::New => "awaiting approval",
                             }
                         }
                     }))
@@ -556,7 +566,27 @@ async fn order<S: Store + 'static>(
 ) -> Response {
     let session = Session::from_headers(&headers);
     let row = query::<OrderRow, S>(&runtime, "OrderDetail", json!({"order_id": order_id})).await;
-    let params = [("order_id", order_id.as_str())];
+    if row
+        .as_ref()
+        .is_some_and(|row| row.customer_id != session.customer_id())
+    {
+        return respond(
+            &session,
+            StatusCode::NOT_FOUND,
+            shop_page(
+                "Order",
+                &session,
+                &ShopNav::default(),
+                html! {},
+                html! { h1 { "Order not found" } },
+            ),
+        );
+    }
+    let customer_id = session.customer_id();
+    let params = [
+        ("order_id", order_id.as_str()),
+        ("customer_id", customer_id.as_str()),
+    ];
     let body = html! {
         (page_header(&PageHeaderProps {
             eyebrow: Some("Order".into()),

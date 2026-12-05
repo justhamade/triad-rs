@@ -6,6 +6,14 @@ const { BASE, withBrowser, open } = require('./lib');
 
 const T = { timeout: 60_000 };
 
+async function asAdmin(page) {
+  await page.goto(`${BASE}/admin/login`);
+  await page.fill('input[name=email]', 'sam@pawtrace.demo');
+  await page.fill('input[name=password]', 'demo-admin');
+  await page.click('button:has-text("Log in")');
+  await page.waitForURL(`${BASE}/admin`);
+}
+
 /** Submits the form `button` is in and waits for the command's answer. */
 async function submit(page, button) {
   const answered = page.waitForResponse((r) => r.url().includes('/commands/'));
@@ -15,9 +23,12 @@ async function submit(page, button) {
 
 test('the overview loads its panels as they scroll in, and the KPIs follow new orders', T, () => withBrowser(async (b) => {
   const admin = await open(b);
+  await asAdmin(admin);
   const served = await (await admin.request.get(`${BASE}/admin`)).text();
   assert.strictEqual(served.match(/class="lazy-panel"/g).length, 4, 'the panels are not in the first response');
   await admin.goto(`${BASE}/admin`);
+  // The three panels in view load once Datastar is listening. Latest stays below the fold.
+  await admin.waitForFunction(() => document.querySelectorAll('.lazy-panel[aria-busy=true]').length === 1);
   assert.strictEqual(await admin.locator('#panel-latest[aria-busy=true]').count(), 1, 'the panel below the fold waits to be seen');
   await admin.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await admin.waitForFunction(() => !document.querySelector('.lazy-panel[aria-busy=true]'));
@@ -46,6 +57,7 @@ test('the overview loads its panels as they scroll in, and the KPIs follow new o
 
 test('the orders table sorts, filters and pages in place', T, () => withBrowser(async (b) => {
   const page = await open(b);
+  await asAdmin(page);
   await page.goto(`${BASE}/admin/orders`);
   await page.click('th a.sort-link:has-text("Total")');
   await page.waitForSelector('th[aria-sort=ascending]:has-text("Total")');
@@ -62,6 +74,7 @@ test('the orders table sorts, filters and pages in place', T, () => withBrowser(
 
 test('an order ships, then is delivered', T, () => withBrowser(async (b) => {
   const page = await open(b);
+  await asAdmin(page);
   await page.goto(`${BASE}/admin/orders?status=Paid`);
   const id = (await page.locator('#orders tbody tr a').first().textContent()).trim();
   await page.goto(`${BASE}/admin/orders/${id}`);
@@ -75,6 +88,7 @@ test('an order ships, then is delivered', T, () => withBrowser(async (b) => {
 
 test('a customer gets a note and a follow-up, which is then done', T, () => withBrowser(async (b) => {
   const page = await open(b);
+  await asAdmin(page);
   await page.goto(`${BASE}/admin/customers/cus_noah`);
   await page.fill('textarea[name=body]', 'Asked about grain-free food.');
   await submit(page, 'button:has-text("Add note")');
@@ -93,6 +107,7 @@ test('a customer gets a note and a follow-up, which is then done', T, () => with
 
 test('a price is typed in dollars and sent in cents; decide rejects zero', T, () => withBrowser(async (b) => {
   const page = await open(b);
+  await asAdmin(page);
   await page.goto(`${BASE}/admin/inventory/SKU-4002`);
   await page.fill('input[id="price-SKU-4002"]', '12.5');
   await submit(page, 'button:has-text("Change price")');
@@ -106,6 +121,7 @@ test('a price is typed in dollars and sent in cents; decide rejects zero', T, ()
 
 test('a purchase order is drafted from the reorder list, sent and received into stock', T, () => withBrowser(async (b) => {
   const page = await open(b);
+  await asAdmin(page);
   await page.goto(`${BASE}/admin/purchase-orders`);
   const row = page.locator('.reorder-row').first();
   const sku = (await row.locator('a').first().getAttribute('href')).split('/').pop();
@@ -123,6 +139,7 @@ test('a purchase order is drafted from the reorder list, sent and received into 
 
 test('a supplier registers; a bad lead time is refused first', T, () => withBrowser(async (b) => {
   const page = await open(b);
+  await asAdmin(page);
   await page.goto(`${BASE}/admin/suppliers`);
   const form = page.locator('form[data-triad-command="Supplier.Register"]');
   await form.locator('input[name=name]').fill('Paws Wholesale');
