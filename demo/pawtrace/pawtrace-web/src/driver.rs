@@ -70,6 +70,7 @@ pub async fn step<S: Store + 'static>(
     let Some(last) = records.last().map(|r| r.position) else {
         return Ok(0);
     };
+    // region: tour-driver
     for record in &records {
         for process in processes {
             let intents = process.react(&record.aggregate, &record.stream_id, &record.payload);
@@ -79,6 +80,7 @@ pub async fn step<S: Store + 'static>(
             }
         }
     }
+    // endregion
     store.write_checkpoint(CHECKPOINT, last).await?;
     Ok(records.len())
 }

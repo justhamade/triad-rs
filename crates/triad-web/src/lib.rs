@@ -60,6 +60,7 @@ mod shutdown;
 pub mod assets;
 pub mod gallery;
 pub mod sse;
+pub mod teach;
 
 pub use maud;
 
@@ -69,7 +70,7 @@ pub use forms::{
     VIEW_FIELD, busy, check_forms, decode_command,
 };
 pub use page::page;
-pub use security::CONTENT_SECURITY_POLICY;
+pub use security::{CONTENT_SECURITY_POLICY, FRAMEABLE_CONTENT_SECURITY_POLICY};
 pub use shutdown::{SHUTDOWN_GRACE, Shutdown, shutdown_signal, shutdown_signal_for};
 
 /// Everything a feature module usually needs: `use triad_web::prelude::*;`.

@@ -24,7 +24,8 @@ the shop, the admin and the inspector at `/_triad` all run on one event log.
 | [AWS with Terraform](#aws-with-terraform) | | Not built yet |
 
 Wherever it runs, open the shop at `/`, the back office at `/admin` and the inspector at
-`/_triad`. At checkout, card `4242 4242 4242 4242` is approved and `4000 0000 0000 0002` is
+`/_triad`. Debug builds also serve a guided tour at `/_triad/tour` that follows five journeys
+through the code. At checkout, card `4242 4242 4242 4242` is approved and `4000 0000 0000 0002` is
 declined.
 
 ## Cargo, in memory

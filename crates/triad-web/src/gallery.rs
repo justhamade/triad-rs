@@ -916,9 +916,7 @@ pub(crate) fn routes(gallery: Gallery) -> axum::Router {
 
     // The gallery frames its own pages (and `/_triad` frames the gallery), so these responses
     // allow same-origin framing; the app keeps `frame-ancestors 'none'`.
-    const GALLERY_CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-eval'; \
-         style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; \
-         frame-ancestors 'self'; base-uri 'self'; form-action 'self'";
+    const GALLERY_CSP: &str = crate::FRAMEABLE_CONTENT_SECURITY_POLICY;
 
     fn html_response(markup: &Markup) -> Response {
         let mut response = (

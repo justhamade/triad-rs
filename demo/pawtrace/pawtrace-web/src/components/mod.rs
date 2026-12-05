@@ -14,6 +14,7 @@ pub mod cart_line;
 pub mod category_tile;
 pub mod charts;
 pub mod checkbox;
+pub mod code_block;
 pub mod data_table;
 pub mod drawer;
 pub mod dropdown_menu;
@@ -36,6 +37,7 @@ pub mod stock_card;
 pub mod tabs;
 pub mod theme_toggle;
 pub mod timeline;
+pub mod tour_step;
 
 /// What a colour means. Status tones are reserved for status and always come with a word or an
 /// icon, never colour alone.
@@ -136,4 +138,7 @@ pub fn gallery() -> Gallery {
         .component(order_totals::component())
         .component(order_steps::component())
         .component(timeline::component())
+        // Tour
+        .component(code_block::component())
+        .component(tour_step::component())
 }

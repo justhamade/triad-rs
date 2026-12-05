@@ -123,6 +123,7 @@ fn authorize() -> Command<Payment, Authorize> {
         .emits::<Declined>()
         .rejects(PaymentError::AlreadyProcessed, 409, "One authorization per order.")
         .rejects(PaymentError::NothingToCharge, 422, "Send an amount above zero.")
+        // region: tour-authorize
         .decide_with_ctx(|payment, input, ctx| {
             if payment.status != PaymentStatus::New {
                 return Err(PaymentError::AlreadyProcessed);
@@ -136,6 +137,7 @@ fn authorize() -> Command<Payment, Authorize> {
                 Authorized { amount_cents: input.amount_cents, card_last4: input.card_last4.clone(), at_ms: ctx.now_ms }.into()
             }])
         })
+        // endregion
         .behaviors(|scenario| {
             vec![
                 scenario("A good card is authorized")

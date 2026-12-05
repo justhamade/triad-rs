@@ -120,7 +120,7 @@ impl Stage {
                 "The aggregate's current state is rebuilt from its events, then decide(state, command) returns the new events or a domain error. It is a pure function: no database, no clock, no network. That is why scenarios can test it without a server."
             }
             Stage::Log => {
-                "The events are appended to the global log at the stream's expected version. If another writer got there first, the command is retried against the new state. Events are never updated or deleted."
+                "The events are appended to the global log at the stream's expected version. If another writer got there first, the append is refused instead of overwriting it; forms then run the command again on the new state. Events are never updated or deleted."
             }
             Stage::Process => {
                 "A process watches the log and reacts: an order was placed, so ask for payment. It sends ordinary commands, which go through decide like any other, and records which event caused them."

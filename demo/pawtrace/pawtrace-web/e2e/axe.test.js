@@ -12,6 +12,8 @@ const PAGES = [
   '/admin', '/admin/orders', '/admin/orders/ord_1001', '/admin/orders/ord_1064', '/admin/customers',
   '/admin/customers/cus_maya', '/admin/inventory', '/admin/inventory?low=true', '/admin/inventory/SKU-3002',
   '/admin/purchase-orders', '/admin/purchase-orders/PO-2303', '/admin/suppliers', '/admin/analytics',
+  '/_triad/tour', '/_triad/tour/add-to-cart', '/_triad/tour/checkout', '/_triad/tour/declined',
+  '/_triad/tour/restock', '/_triad/tour/live-dashboard',
 ];
 
 test('every gallery example passes axe in light and dark', { timeout: 600_000 }, () => withBrowser(async (b) => {

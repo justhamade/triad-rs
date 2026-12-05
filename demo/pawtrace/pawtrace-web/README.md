@@ -59,6 +59,7 @@ from triad_log order by position desc limit 20;
 | `/` | The shop: categories, search, product pages, the cart, checkout and order history (`/account/orders`) |
 | `/admin` | The back office: overview, orders, customers (CRM), inventory, purchase orders and suppliers (ERP), and analytics |
 | `/_triad` | The dev dashboard (debug builds only). Its **Components** tab is the gallery at `/_triad/components` |
+| `/_triad/tour` | The guided tour (debug builds only): five journeys, such as add to cart or a declined card, told step by step beside the code that runs them, with a link to each journey's trace. It is also the dashboard's **Tour** tab |
 
 At checkout, card `4242 4242 4242 4242` is approved and `4000 0000 0000 0002` is declined. A
 declined card cancels the order, releases the stock and puts the items back in the cart.
@@ -74,6 +75,9 @@ declined card cancels the order, releases the stock and puts the items back in t
   on their own are live queries or live views, and they close on `WebApp::shutdown_handle`.
 - **Processes:** checkout, stock and restock are `Process` blocks in the domain.
   `src/driver.rs` runs their command intents in the web process.
+- **Tour:** `src/tour.rs`. The code it shows is marked in its own file with `// region: tour-…`
+  and `// endregion` and read with `include_str!` and `triad_web::teach`, never copied. Its tests
+  fail if a named region is missing or empty, or if a marked region is not shown.
 - **Styles:** design tokens and the stylesheet are `assets/tokens.css` and `assets/app.css`.
   Fonts are self-hosted (`assets/fonts`), icons are inline SVG, and charts are SVG rendered on
   the server. The shop and the back office both have light and dark themes. Motion follows the

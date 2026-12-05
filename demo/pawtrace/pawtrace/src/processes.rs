@@ -16,6 +16,7 @@ use crate::purchase_order::Received;
 pub fn checkout() -> Process {
     process("checkout")
         .doc("A checked-out cart places its order; the order asks for payment; payment marks it paid or cancels it. A paid order commits its stock, clears the cart and records the purchase; a cancelled one reopens the cart.")
+        // region: tour-checkout-place
         .on::<CheckedOut, _>(|e, ctx| {
             vec![ctx.send::<Order, Place>(
                 e.order_id.clone(),
@@ -35,6 +36,8 @@ pub fn checkout() -> Process {
                 },
             )]
         })
+        // endregion
+        // region: tour-checkout-pay
         .on::<Placed, _>(|e, ctx| {
             vec![ctx.send::<Payment, Authorize>(
                 ctx.stream_id(),
@@ -45,6 +48,8 @@ pub fn checkout() -> Process {
         .on::<Declined, _>(|e, ctx| {
             vec![ctx.send::<Order, crate::order::Cancel>(ctx.stream_id(), crate::order::Cancel { reason: e.reason.clone() })]
         })
+        // endregion
+        // region: tour-checkout-paid
         .on::<Paid, _>(|e, ctx| {
             let order_id = ctx.stream_id().to_owned();
             let mut out: Vec<_> = e
@@ -59,7 +64,10 @@ pub fn checkout() -> Process {
             ));
             out
         })
+        // endregion
+        // region: tour-checkout-cancelled
         .on::<Cancelled, _>(|e, ctx| vec![ctx.send::<Cart, Reopen>(e.cart_id.clone(), Reopen { reason: e.reason.clone() })])
+        // endregion
         .behaviors(|scenario| {
             let checked_out = match crate::cart::sample_checked_out() {
                 crate::cart::CartEvent::CheckedOut(e) => e,
@@ -95,6 +103,7 @@ pub fn checkout() -> Process {
 pub fn stock() -> Process {
     process("stock")
         .doc("Adding to a cart reserves stock; the product answers with the price (the line is confirmed) or a shortage (the line is dropped and anything it held goes back). Taking units out releases them.")
+        // region: tour-stock-reserve
         .on::<ItemAdded, _>(|e, ctx| {
             vec![ctx.send::<Product, Reserve>(e.sku.clone(), Reserve { cart_id: ctx.stream_id().to_owned(), qty: e.qty })]
         })
@@ -107,6 +116,7 @@ pub fn stock() -> Process {
                 ConfirmLine { sku: ctx.stream_id().to_owned(), name: e.name.clone(), unit_cents: e.unit_cents },
             )]
         })
+        // endregion
         .on::<ReservationFailed, _>(|e, ctx| {
             let sku = ctx.stream_id().to_owned();
             let mut out = vec![ctx.send::<Cart, RejectLine>(e.cart_id.clone(), RejectLine { sku: sku.clone(), available: e.available + e.held })];
@@ -141,9 +151,11 @@ pub fn stock() -> Process {
 pub fn restock() -> Process {
     process("restock")
         .doc("A received purchase order restocks its product, with the purchase order as the reference.")
+        // region: tour-restock
         .on::<Received, _>(|e, ctx| {
             vec![ctx.send::<Product, Restock>(e.sku.clone(), Restock { reference: ctx.stream_id().to_owned(), qty: e.qty })]
         })
+        // endregion
         .behaviors(|scenario| {
             vec![
                 scenario("a received purchase order restocks its product")
