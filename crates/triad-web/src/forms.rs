@@ -295,7 +295,12 @@ pub fn decode_command(
     Ok(Value::Object(outer))
 }
 
-pub(crate) fn coerce(command: &str, name: &str, field: &Field, raw: &str) -> Result<Value, FormError> {
+pub(crate) fn coerce(
+    command: &str,
+    name: &str,
+    field: &Field,
+    raw: &str,
+) -> Result<Value, FormError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() && field.nullable {
         return Ok(Value::Null);

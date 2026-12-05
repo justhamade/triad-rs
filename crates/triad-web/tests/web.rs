@@ -941,3 +941,122 @@ async fn deposit(store: &Arc<MemoryStore>, cents: u64) {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn a_binary_asset_is_cached_and_never_gzipped() {
+    static FONT: &[u8] = b"wOF2 not really a font";
+    let app = web()
+        .asset("/assets/fonts/paw-1.woff2", FONT, "font/woff2")
+        .build();
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get("/assets/fonts/paw-1.woff2")
+                .header(header::ACCEPT_ENCODING, "gzip")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "font/woff2");
+    assert!(!response.headers().contains_key(header::CONTENT_ENCODING));
+    assert!(
+        response.headers()[header::CACHE_CONTROL]
+            .to_str()
+            .unwrap()
+            .contains("immutable")
+    );
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(&bytes[..], FONT);
+}
+
+#[tokio::test]
+async fn pages_are_gzipped_for_browsers_that_accept_it() {
+    let app = web().build();
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get("/accounts/acc-1")
+                .header(header::ACCEPT_ENCODING, "gzip")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_ENCODING], "gzip");
+}
+
+mod gallery {
+    use serde::{Deserialize, Serialize};
+    use triad_web::gallery::{Component, Gallery};
+
+    use super::*;
+
+    #[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+    struct BadgeProps {
+        label: String,
+        warn: bool,
+    }
+
+    fn badge(props: &BadgeProps) -> Markup {
+        html! { span.badge.warn[props.warn] { (props.label) } }
+    }
+
+    fn gallery() -> Gallery {
+        Gallery::new().component(
+            Component::new("badge", badge)
+                .example(
+                    "ok",
+                    BadgeProps {
+                        label: "In stock".into(),
+                        warn: false,
+                    },
+                )
+                .example(
+                    "warn",
+                    BadgeProps {
+                        label: "Low".into(),
+                        warn: true,
+                    },
+                ),
+        )
+    }
+
+    #[tokio::test]
+    async fn debug_builds_serve_the_gallery_with_its_own_framing_policy() {
+        let app = web().gallery(gallery()).build();
+        let (status, index) = send(
+            &app,
+            Request::get("/_triad/components")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        if cfg!(debug_assertions) {
+            assert_eq!(status, StatusCode::OK);
+            assert!(index.contains("badge"));
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::get("/_triad/components/badge/frame?example=warn&p.label=Out")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let csp = response.headers()[header::CONTENT_SECURITY_POLICY]
+                .to_str()
+                .unwrap()
+                .to_owned();
+            assert!(csp.contains("frame-ancestors 'self'"), "{csp}");
+            let bytes = response.into_body().collect().await.unwrap().to_bytes();
+            let html = String::from_utf8_lossy(&bytes);
+            assert!(html.contains(r#"class="badge warn""#), "{html}");
+            assert!(html.contains(">Out<"), "the props override wins: {html}");
+        } else {
+            assert_eq!(status, StatusCode::NOT_FOUND);
+        }
+    }
+}

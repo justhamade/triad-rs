@@ -36,7 +36,7 @@
 //!         .example("ok", BadgeProps { label: "In stock".into(), tone: Tone::Ok })
 //! }
 //!
-//! let gallery = Gallery::new().add(component());
+//! let gallery = Gallery::new().component(component());
 //! let rendered = gallery.examples();
 //! assert_eq!(rendered.len(), 2);
 //! assert!(rendered[1].html.contains("In stock"));
@@ -51,6 +51,10 @@
 //! The same declarations drive tests: [`Gallery::examples`] renders every example for snapshot
 //! tests, and [`Gallery::frame_html`] gives the exact document a browser loads, for page-weight
 //! and accessibility checks.
+
+// The page renderers below are reached only from the debug-only routes; release builds keep the
+// public API (examples, snapshots, page weight) and drop the rest.
+#![cfg_attr(not(debug_assertions), allow(dead_code))]
 
 use std::collections::BTreeSet;
 use std::fmt::Debug;
@@ -280,7 +284,7 @@ impl Gallery {
     /// name. These are mistakes in the declarations; the first test that builds the gallery
     /// reports them.
     #[must_use]
-    pub fn add<P: Props>(mut self, component: Component<P>) -> Self {
+    pub fn component<P: Props>(mut self, component: Component<P>) -> Self {
         assert!(
             !self.entries.iter().any(|e| e.name() == component.name),
             "the gallery already has a component called `{}`",
@@ -597,7 +601,11 @@ fn sidebar(gallery: &Gallery, current: Option<&str>) -> Markup {
 }
 
 fn index_page(gallery: &Gallery) -> Markup {
-    let examples: usize = gallery.entries.iter().map(|e| e.example_names().len()).sum();
+    let examples: usize = gallery
+        .entries
+        .iter()
+        .map(|e| e.example_names().len())
+        .sum();
     chrome_document(
         "Components",
         &html! {
@@ -1003,7 +1011,7 @@ mod tests {
     }
 
     fn gallery() -> Gallery {
-        Gallery::new().brand("Shop", "brand-shop").add(
+        Gallery::new().brand("Shop", "brand-shop").component(
             Component::new("button", button)
                 .group("Base")
                 .example(
@@ -1070,14 +1078,24 @@ mod tests {
             ("p.count".to_owned(), "3".to_owned()),
         ];
         let html = frame_page(&g, entry, &pairs).into_string();
-        assert!(html.contains(r#"<button class="Danger" disabled>Go (3)</button>"#), "{html}");
-        assert!(html.contains(r#"data-theme="light" class="brand-shop""#), "{html}");
+        assert!(
+            html.contains(r#"<button class="Danger" disabled>Go (3)</button>"#),
+            "{html}"
+        );
+        assert!(
+            html.contains(r#"data-theme="light" class="brand-shop""#),
+            "{html}"
+        );
 
         let bad = vec![("p.count".to_owned(), "lots".to_owned())];
         let html = frame_page(&g, entry, &bad).into_string();
         assert!(html.contains("must be a whole number"), "{html}");
         let unknown = vec![("p.colour".to_owned(), "red".to_owned())];
-        assert!(frame_page(&g, entry, &unknown).into_string().contains("has no prop `colour`"));
+        assert!(
+            frame_page(&g, entry, &unknown)
+                .into_string()
+                .contains("has no prop `colour`")
+        );
     }
 
     #[test]
@@ -1085,7 +1103,11 @@ mod tests {
         let g = gallery();
         let html = component_page(&g, g.entries[0].as_ref()).into_string();
         assert!(html.contains("data-bind=\"p_label\""), "{html}");
-        assert!(html.contains("encodeURIComponent(String($p_label ?? &#39;&#39;))") || html.contains("encodeURIComponent(String($p_label ?? ''))"), "{html}");
+        assert!(
+            html.contains("encodeURIComponent(String($p_label ?? &#39;&#39;))")
+                || html.contains("encodeURIComponent(String($p_label ?? ''))"),
+            "{html}"
+        );
         assert!(html.contains("Edit in playground"));
         assert!(!html.contains("p_tags"), "lists are not editable: {html}");
     }
@@ -1101,7 +1123,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "two examples called `a`")]
     fn duplicate_examples_are_refused() {
-        let _ = Gallery::new().add(
+        let _ = Gallery::new().component(
             Component::new("x", button)
                 .example("a", ButtonProps::default())
                 .example("a", ButtonProps::default()),
@@ -1111,6 +1133,6 @@ mod tests {
     #[test]
     #[should_panic(expected = "has no examples")]
     fn a_component_needs_an_example() {
-        let _ = Gallery::new().add(Component::<ButtonProps>::new("x", button));
+        let _ = Gallery::new().component(Component::<ButtonProps>::new("x", button));
     }
 }
