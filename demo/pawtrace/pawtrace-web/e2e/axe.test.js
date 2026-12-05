@@ -9,6 +9,9 @@ const GALLERY = `${BASE}/_triad/components`;
 const PAGES = [
   '/', '/c/dog', '/search?q=kibble', '/search?q=zzzz', '/products/SKU-1042', '/products/SKU-3002',
   '/cart', '/checkout', '/orders/ord_1001', '/orders/ord_1010', '/account/orders',
+  '/admin', '/admin/orders', '/admin/orders/ord_1001', '/admin/orders/ord_1064', '/admin/customers',
+  '/admin/customers/cus_maya', '/admin/inventory', '/admin/inventory?low=true', '/admin/inventory/SKU-3002',
+  '/admin/purchase-orders', '/admin/purchase-orders/PO-2303', '/admin/suppliers', '/admin/analytics',
 ];
 
 test('every gallery example passes axe in light and dark', { timeout: 600_000 }, () => withBrowser(async (b) => {
@@ -34,17 +37,35 @@ test('every gallery example passes axe in light and dark', { timeout: 600_000 },
   }
   console.log(`axe: ${components.length} component pages, ${frames} example frames`);
   assert.deepStrictEqual(problems, []);
+  assert.deepStrictEqual(page.errors, [], 'no script errors on any gallery page');
 }));
 
 for (const theme of ['light', 'dark']) {
-  test(`every shop page passes axe (${theme})`, { timeout: 600_000 }, () => withBrowser(async (b) => {
+  test(`every shop and back office page passes axe (${theme})`, { timeout: 600_000 }, () => withBrowser(async (b) => {
     const page = await open(b, { theme, axe: true });
     const problems = [];
     for (const path of PAGES) {
       const response = await page.goto(BASE + path);
       assert.ok(response.status() < 500, `${path}: ${response.status()}`);
+      // Panels below the fold load as they scroll in: check them too.
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.waitForFunction(() => !document.querySelector('.lazy-panel[aria-busy=true]'), null, { timeout: 5000 });
       for (const line of await violations(page)) problems.push(`${path}: ${line}`);
     }
     assert.deepStrictEqual(problems, []);
+    assert.deepStrictEqual(page.errors, [], 'no script errors on any page');
   }));
 }
+
+test('the playground starts from the example and renders each change', { timeout: 60_000 }, () => withBrowser(async (b) => {
+  const page = await open(b);
+  await page.goto(`${GALLERY}/stat_tile`);
+  assert.strictEqual(await page.inputValue('#prop-label'), 'Revenue today');
+  assert.strictEqual(await page.inputValue('#prop-format'), 'Money');
+  await page.fill('#prop-label', 'Orders today');
+  const frame = page.frameLocator('iframe.g-frame').first();
+  await frame.locator('text=Orders today').waitFor();
+  await page.selectOption('select[data-bind=ex]', 'plain');
+  await page.waitForFunction(() => document.querySelector('#prop-label').value === 'Open follow-ups');
+  assert.deepStrictEqual(page.errors, []);
+}));

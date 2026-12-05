@@ -16,6 +16,8 @@ pub enum InputKind {
     Search,
     Tel,
     Date,
+    /// A `<textarea>`: notes and other text of more than one line.
+    Multiline,
 }
 
 impl InputKind {
@@ -27,6 +29,7 @@ impl InputKind {
             InputKind::Search => "search",
             InputKind::Tel => "tel",
             InputKind::Date => "date",
+            InputKind::Multiline => "textarea",
         }
     }
 }
@@ -84,6 +87,16 @@ impl InputProps {
 /// Renders the input.
 #[must_use]
 pub fn input(props: &InputProps) -> Markup {
+    if props.kind == InputKind::Multiline {
+        return html! {
+            textarea.input.input-multiline id=(props.dom_id()) name=(props.name) rows="3"
+                placeholder=[props.placeholder.as_deref()]
+                required[props.required] disabled[props.disabled]
+                aria-invalid=[props.invalid.then_some("true")]
+                aria-describedby=[props.described_by.as_deref()]
+                aria-label=[props.aria_label.as_deref()] { (props.value.as_deref().unwrap_or_default()) }
+        };
+    }
     html! {
         input.input id=(props.dom_id()) name=(props.name) type=(props.kind.as_str())
             value=[props.value.as_deref()] placeholder=[props.placeholder.as_deref()]
@@ -107,6 +120,7 @@ pub fn component() -> Component<InputProps> {
         .example("email", InputProps { name: "email".into(), kind: InputKind::Email, aria_label: Some("Email".into()), placeholder: Some("you@example.com".into()), ..InputProps::default() })
         .example("number", InputProps { name: "quantity".into(), kind: InputKind::Number, aria_label: Some("Quantity".into()), value: Some("1".into()), min: Some(1), max: Some(10), ..InputProps::default() })
         .example("search", InputProps { name: "q".into(), kind: InputKind::Search, aria_label: Some("Search products".into()), placeholder: Some("Search 4,200 products".into()), ..InputProps::default() })
+        .example("multiline", InputProps { name: "body".into(), kind: InputKind::Multiline, aria_label: Some("Note".into()), placeholder: Some("What did you talk about?".into()), ..InputProps::default() })
         .example("invalid", InputProps { name: "postal_code".into(), aria_label: Some("Postal code".into()), value: Some("V5K".into()), invalid: true, ..InputProps::default() })
         .example("disabled", InputProps { name: "card".into(), aria_label: Some("Card number".into()), value: Some("4242 4242 4242 4242".into()), disabled: true, ..InputProps::default() })
 }

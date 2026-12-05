@@ -61,6 +61,16 @@ pub async fn get(app: &Router, uri: &str) -> (StatusCode, String) {
     send(app, request).await
 }
 
+/// A Datastar `@get` (a table's sort, a lazy panel): answered with a patch.
+pub async fn datastar_get(app: &Router, uri: &str) -> (StatusCode, String) {
+    let request = Request::get(uri)
+        .header(header::COOKIE, format!("pt_session={VISITOR}"))
+        .header("datastar-request", "true")
+        .body(Body::empty())
+        .unwrap();
+    send(app, request).await
+}
+
 /// A form post from Datastar, as the test visitor.
 pub async fn post(app: &Router, uri: &str, body: &str) -> (StatusCode, String) {
     let request = Request::post(uri)

@@ -674,6 +674,15 @@ fn frame_src(name: &str, example: Option<&str>, controls: &[Control]) -> String 
 
 /// Datastar statements that load an example's values into the playground's signals.
 fn load_example(example: &str, values: &Map<String, Value>, controls: &[Control]) -> String {
+    example_assignments(example, values, controls).join("; ")
+}
+
+/// `$ex = …` and one `$p_… = …` per editable prop.
+fn example_assignments(
+    example: &str,
+    values: &Map<String, Value>,
+    controls: &[Control],
+) -> Vec<String> {
     let mut statements = vec![format!("$ex = {}", js(example))];
     for control in controls {
         if matches!(control.kind, Kind::Unsupported(_)) {
@@ -682,7 +691,22 @@ fn load_example(example: &str, values: &Map<String, Value>, controls: &[Control]
         let value = values.get(&control.field).cloned().unwrap_or(Value::Null);
         statements.push(format!("${} = {}", control.signal(), value));
     }
-    statements.join("; ")
+    statements
+}
+
+/// One Datastar expression for the "Start from" select: loads the chosen example's values.
+fn pick_example(entry: &dyn Entry, examples: &[&str], controls: &[Control]) -> String {
+    let mut branches = String::new();
+    for example in examples {
+        let values = entry.example_json(example).unwrap_or_default();
+        let assignments = example_assignments(example, &values, controls).join(", ");
+        branches.push_str(&format!(
+            "el.value === {} ? ({assignments}) : ",
+            js(example)
+        ));
+    }
+    branches.push_str("null");
+    branches
 }
 
 fn component_page(gallery: &Gallery, entry: &dyn Entry) -> Markup {
@@ -760,10 +784,10 @@ fn component_page(gallery: &Gallery, entry: &dyn Entry) -> Markup {
                                     data-attr:src=(frame_src(name, None, &controls)) {}
                             }
                         }
-                        form class="g-props" aria-label="Props" data-on:submit__prevent="" {
+                        form class="g-props" aria-label="Props" data-on:submit__prevent="el.reportValidity()" {
                             label class="g-field" {
                                 span { "Start from" }
-                                select data-bind="ex" {
+                                select data-bind="ex" data-on:change=(pick_example(entry, &examples, &controls)) {
                                     @for example in &examples { option value=(example) { (example) } }
                                 }
                             }
@@ -1118,6 +1142,18 @@ mod tests {
         );
         assert!(html.contains("Edit in playground"));
         assert!(!html.contains("p_tags"), "lists are not editable: {html}");
+        assert!(
+            html.contains("data-on:change=\"el.value === &quot;"),
+            "choosing an example loads its values: {html}"
+        );
+        // Datastar stops at an attribute with no expression, and nothing after it binds.
+        for chunk in html.split(" data-").skip(1) {
+            let attribute = chunk.split([' ', '>']).next().unwrap_or_default();
+            assert!(
+                !attribute.ends_with("=\"\""),
+                "an empty Datastar expression: data-{attribute}"
+            );
+        }
     }
 
     #[test]

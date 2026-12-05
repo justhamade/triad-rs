@@ -78,7 +78,7 @@ pub fn admin_shell_with(props: &AdminShellProps, body: Markup) -> Markup {
                 }
             }
             div.admin-main {
-                div.topbar {
+                header.topbar {
                     (theme_toggle(&ThemeToggleProps { current: props.theme }))
                     (dropdown_menu(&DropdownProps {
                         label: "SA".into(),
@@ -112,6 +112,6 @@ pub fn component() -> Component<AdminShellProps> {
     Component::new("admin_shell", admin_shell)
         .group("Admin")
         .layout(Layout::Fullscreen)
-        .notes("A labelled sidebar `nav` with `aria-current` on this section, a top bar, and the page's `main`.")
+        .notes("A labelled sidebar `nav` with `aria-current` on this section, a top bar `header` (the banner landmark), and the page's `main`.")
         .example("customers", AdminShellProps { current: "/admin/customers".into(), theme: ThemeChoice::System, body: "Page content goes here.".into() })
 }

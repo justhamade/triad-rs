@@ -122,6 +122,38 @@ A block command also has its own JSON route, for example `POST /accounts/{id}/wi
 `.at("/todo")` mounts the feature under another path. Forms then use
 `CommandForm::new::<Task>(id, "Create").at("/todo")`.
 
+## More than one view of an aggregate
+
+A page often shows one aggregate in several places, for example a cart badge in the header
+and the cart itself. `Feature::view(name, f)` adds a named view next to the main one:
+
+```rust
+Feature::new(views::cart)
+    .view("badge", views::badge)
+    .example("empty", Cart::default())
+```
+
+| Piece | What it does |
+|---|---|
+| `live_view::<A>(base, id, view, version, markup)` | Puts a view on a page you render yourself, kept live at `GET {base}/{id}/live?view={name}` |
+| `view_frame::<A>(id, view, version, markup)` | The same frame with no stream. The view changes only when a form asks for it back |
+| `named_view_id::<A>(id, view)` | The frame's element id (`cart-c1--badge`) |
+| `CommandForm::view(name)` | The form gets that named view back instead of the main one. Use it for a form outside the view it changes, such as "Add to cart" on a product page |
+| `CommandForm::instance(name)` | Separates forms for the same command on one page (a "Remove" button on every cart line). Each gets its own element id, error slot and idempotency key |
+
+Each `live_view` keeps one SSE connection open. Over HTTP/1.1 a browser allows six
+connections per site, so a page with many views should use `view_frame` for the views that
+only their own forms change. `demo/pawtrace` follows this rule: the order page keeps the
+order's actions live and renders the rest as frames.
+
+A form can also create a record that is not on the page yet. Give it a fresh id, ask for
+a view (say `created`), and embed an empty `view_frame` of that view for the same id. The
+answer fills the frame in.
+
+A field whose schema is a `oneOf` of string constants becomes a `<select>`. This is how a
+unit enum with doc comments on its variants comes through `schemars`. A `null` member makes
+the choice optional.
+
 ## The app
 
 ```rust

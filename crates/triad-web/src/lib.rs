@@ -134,8 +134,33 @@ pub fn live_view<A: triad_core::Aggregate>(
     let open = url.replace('\\', "\\\\").replace('\'', "\\'");
     maud::html! {
         div class="triad-live" data-init=(format!("@get('{open}')")) {
-            div id=(named_view_id::<A>(id, view)) class="triad-view" data-version=(version) { (markup) }
+            (view_frame::<A>(id, view, version, markup))
         }
+    }
+}
+
+/// Puts an aggregate's view on a page without a live stream: the view changes only when a form
+/// on the page asks for it back ([`CommandForm::view`]). Use it where nothing else changes the
+/// aggregate while the page is open, or where many views share a page: each [`live_view`] holds
+/// a connection open, and a browser allows six per site over HTTP/1.1.
+///
+/// ```
+/// use triad_web::view_frame;
+/// use triad_web::maud::html;
+///
+/// let id = "acc-1".to_owned();
+/// let html = view_frame::<bank::Account>(&id, "summary", 3, html! { p { "$5.00" } }).into_string();
+/// assert_eq!(html, r#"<div id="account-acc-1--summary" class="triad-view" data-version="3"><p>$5.00</p></div>"#);
+/// ```
+#[must_use]
+pub fn view_frame<A: triad_core::Aggregate>(
+    id: &A::Id,
+    view: &str,
+    version: u64,
+    markup: maud::Markup,
+) -> maud::Markup {
+    maud::html! {
+        div id=(named_view_id::<A>(id, view)) class="triad-view" data-version=(version) { (markup) }
     }
 }
 

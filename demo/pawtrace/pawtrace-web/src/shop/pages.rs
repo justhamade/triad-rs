@@ -13,7 +13,6 @@ use pawtrace::payment::PaymentStatus;
 use pawtrace::queries::{Keyed, OrderSummary};
 use pawtrace::views::{CatalogRow, OrderRow};
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use triad_http::{QueryRoute, Shared};
 use triad_runtime::Store;
@@ -42,6 +41,7 @@ use crate::components::stock_card::{StockCardProps, stock_card};
 use crate::components::timeline::{TimelineItem, TimelineProps, timeline};
 use crate::components::{Size, Tone};
 use crate::format::{date, date_time, money, plural};
+use crate::read::{parse, query};
 use crate::session::Session;
 use crate::shell::{ShopNav, live_query, respond, shop_page};
 
@@ -72,23 +72,6 @@ pub fn routes<S: Store + 'static>(runtime: Shared<S>) -> Router {
         .route("/orders/{id}", get(order::<S>))
         .route("/account/orders", get(history::<S>))
         .with_state(runtime)
-}
-
-fn parse<T: DeserializeOwned>(value: Option<Value>) -> Option<T> {
-    value.and_then(|v| serde_json::from_value(v).ok())
-}
-
-async fn query<T: DeserializeOwned, S: Store + 'static>(
-    runtime: &Shared<S>,
-    name: &str,
-    params: Value,
-) -> Option<T> {
-    match runtime.query(name, &params).await {
-        Ok(value) => serde_json::from_value(value)
-            .map_err(|e| tracing::warn!(query = name, %e, "query result did not parse"))
-            .ok(),
-        Err(_) => None,
-    }
 }
 
 /// The live cart button for the header.
@@ -304,7 +287,9 @@ async fn search<S: Store + 'static>(
     )
 }
 
-fn stock_panel(row: Option<&CatalogRow>) -> Markup {
+/// The stock card for a product row, shared with the back office.
+#[must_use]
+pub fn stock_panel(row: Option<&CatalogRow>) -> Markup {
     match row {
         Some(r) => stock_card(&StockCardProps {
             on_hand: r.on_hand,

@@ -4,11 +4,36 @@ Pawtrace is the triad-rs demo: a pet shop, its back office (CRM, ERP, analytics)
 inspector. It is built on `triad-rs-web` ([ADR 0001](../../docs/adr/0001-web-adapter-axum-maud-datastar.md)):
 pages are rendered on the server, and the browser runs Datastar and nothing else.
 
-**Status: approved 2026-12-05, being built.** The Leptos mock from the earlier commit is deleted
-in the first build step. The design files in [design/project](design/project)
-stay as the visual reference.
+**Status: built (2026-12-05).** The sections from "Crate layout" on are the plan as it was
+approved. Where the build went another way, [As built](#as-built) below says so, and that
+section wins. How to run it: [pawtrace-web/README.md](pawtrace-web/README.md).
 
 Build order: **1 gallery → 2 tokens and base components → 3 shop → 4 admin**.
+
+## As built
+
+| Planned | Built |
+|---|---|
+| `Policy` + `drive_policy` + a saga aggregate | ADR 0005 merged first, so the domain uses its blocks. `aggregate::<A>()`, `query::<R>()` with `.optional_param` and `.live`, and three `Process` blocks (`checkout`, `stock`, `restock`) whose `react` returns command intents. `pawtrace-web/src/driver.rs` runs them with idempotency keys `{process}:{event_id}:{index}` |
+| 13 aggregates | 8: `Product` (stock lives on it), `Cart`, `Order`, `Payment`, `Customer`, `FollowUp`, `Supplier`, `PurchaseOrder`. `Shipment` became an `Order` state with a carrier. `SupportCase` and the ticket queue were left out, and so were the general ledger and `/admin/finance` |
+| `src/features/`, `src/layout.rs` | `src/shop/` and `src/admin/` (pages and the features their forms post to), `src/shell.rs` (both shells), `src/read.rs` (typed query reads) |
+| Order replay at version *n* | Not built. The order page shows its steps and the events behind them. The dev dashboard at `/_triad` already shows every stream |
+| Admin traffic toggle | Not built. Live queries are fed by real commands: place an order in the shop and the admin KPIs, funnel and tables follow |
+| Admin overview activity feed | The overview has the live KPIs and a revenue chart, then panels that load as they scroll in: orders by status, the reorder queue, follow-ups and the latest orders |
+| `modal` for PO actions | PO actions are plain buttons by status. The `modal` component is in the gallery but no page uses it |
+| `donut` | A `share_bar` (one stacked bar plus a legend and a table) replaces it: easier to read and to label |
+
+Components in the gallery (36, in 31 files): `button`, `link`, `breadcrumb`, `input` (with a
+multiline textarea), `select`, `checkbox`, `form_field`, `card`, `badge`, `alert`, `modal`,
+`tabs`, `dropdown_menu`, `data_table`, `pagination`, `empty_state`, `stat_tile`, `page_header`,
+`icon`, `icon_sheet`, `theme_toggle`, `drawer`, `timeline`, `sparkline`, `line_chart`,
+`bar_chart`, `share_bar`, and the composites `shop_header`, `shop_footer`, `admin_shell`,
+`category_tile`, `product_card`, `stock_card`, `cart_line`, `order_steps`, `order_totals`.
+
+Framework gaps that were fixed in `triad-rs-web` along the way: gzip for pages, `WebApp::asset`,
+`QueryDecl::optional_param`, named views (`Feature::view`, `CommandForm::view` / `instance`,
+`live_view`, `view_frame`), and documented unit enums as `<select>` fields
+([web.md](../../docs/web.md#more-than-one-view-of-an-aggregate)).
 
 ## Crate layout
 

@@ -5,11 +5,15 @@
 //!   main.rs          starts the server
 //!   lib.rs           this file: the stylesheet, fonts, gallery, features and pages
 //!   components/      every component, with its gallery examples
+//!   shop/            the storefront: pages and the cart feature
+//!   admin/           the back office: pages and one feature per aggregate
 //! ```
 
+pub mod admin;
 pub mod components;
 pub mod driver;
 pub mod format;
+pub mod read;
 pub mod seed;
 pub mod session;
 pub mod shell;
@@ -64,7 +68,8 @@ pub fn web<S: Store + 'static>(runtime: Shared<S>) -> WebApp<S> {
         web = web.asset(path, bytes, "font/woff2");
     }
     let web = shop::pages::live(web);
-    web.merge(shop::pages::routes(runtime))
+    let web = web.merge(shop::pages::routes(runtime.clone()));
+    admin::mount(web, runtime)
 }
 
 /// The UI plus the JSON API under `/api` and, in debug builds, the dev dashboard at `/_triad`.

@@ -104,7 +104,7 @@ expression: example.pretty()
     </div>
   </nav>
   <div class="admin-main">
-    <div class="topbar">
+    <header class="topbar">
       <div class="theme-toggle" role="group" aria-label="Theme" data-signals="{_theme: 'system'}">
         <button class="icon-button" type="button" aria-label="Light theme" aria-pressed="false" data-attr:aria-pressed="$_theme === 'light'" data-on:click="$_theme = 'light'; document.cookie = 'pt_theme=light; path=/; max-age=31536000; samesite=lax'; (el.closest('.app') || document.documentElement).dataset.theme = 'light'">
           <svg class="icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -143,7 +143,7 @@ expression: example.pretty()
           </li>
         </ul>
       </details>
-    </div>
+    </header>
     <main class="admin-content" id="main" tabindex="-1">
       <h1 class="page-title">
         Overview

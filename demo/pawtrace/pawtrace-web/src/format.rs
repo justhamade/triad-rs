@@ -34,6 +34,13 @@ pub fn date(ms: i64) -> String {
     format!("{} {d}, {y}", MONTHS[m - 1])
 }
 
+/// "2026-12-05", as date inputs and follow-ups write days.
+#[must_use]
+pub fn iso_date(ms: i64) -> String {
+    let (y, m, d) = civil(ms.div_euclid(86_400_000));
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
 /// "14:05".
 #[must_use]
 pub fn time(ms: i64) -> String {
@@ -74,6 +81,7 @@ mod tests {
         let ms = 1_796_479_500_000;
         assert_eq!(date(ms), "Dec 5, 2026");
         assert_eq!(date_time(ms), "Dec 5, 14:05");
+        assert_eq!(iso_date(ms), "2026-12-05");
         assert_eq!(iso_day("2026-03-01"), "Mar 1, 2026");
         assert_eq!(plural(1, "item", "items"), "1 item");
     }

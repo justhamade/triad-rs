@@ -102,13 +102,20 @@ pub struct DataTableProps {
 
 impl DataTableProps {
     /// The table's URL for a sort, keeping the filter (and going back to page 1).
+    ///
+    /// ```
+    /// use pawtrace_web::components::data_table::{DataTableProps, SortDir};
+    ///
+    /// let table = DataTableProps { href: "/admin/orders?status=Paid".into(), ..DataTableProps::default() };
+    /// assert_eq!(table.sort_href("total", SortDir::Desc), "/admin/orders?status=Paid&sort=total&dir=desc");
+    /// ```
     #[must_use]
     pub fn sort_href(&self, key: &str, dir: SortDir) -> String {
         let mut q = vec![format!("sort={key}"), format!("dir={}", dir.as_str())];
         if let Some(f) = self.filter.as_deref().filter(|f| !f.is_empty()) {
             q.push(format!("q={}", encode(f)));
         }
-        format!("{}?{}", self.href, q.join("&"))
+        join(&self.href, &q)
     }
 
     fn page_base(&self) -> String {
@@ -120,11 +127,25 @@ impl DataTableProps {
         if let Some(f) = self.filter.as_deref().filter(|f| !f.is_empty()) {
             q.push(format!("q={}", encode(f)));
         }
-        if q.is_empty() {
-            self.href.clone()
-        } else {
-            format!("{}?{}", self.href, q.join("&"))
-        }
+        join(&self.href, &q)
+    }
+}
+
+/// `href` plus more query pairs. `href` may carry its own (a fixed filter such as
+/// `?status=Paid`), which sorting and paging keep.
+fn join(href: &str, pairs: &[String]) -> String {
+    if pairs.is_empty() {
+        return href.to_owned();
+    }
+    let sep = if href.contains('?') { '&' } else { '?' };
+    format!("{href}{sep}{}", pairs.join("&"))
+}
+
+/// The path of `href` and its own query pairs (decoded), which the filter form sends again.
+fn split_href(href: &str) -> (&str, Vec<(String, String)>) {
+    match href.split_once('?') {
+        Some((path, query)) => (path, serde_urlencoded::from_str(query).unwrap_or_default()),
+        None => (href, Vec::new()),
     }
 }
 
@@ -151,8 +172,10 @@ pub fn data_table_with(props: &DataTableProps, rows: Vec<Vec<Markup>>) -> Markup
     html! {
         div.data-table id=(props.id) {
             @if let Some(filter) = &props.filter {
-                form.table-toolbar role="search" action=(props.href) method="get"
-                    data-on:submit__prevent=(format!("@get('{}', {{contentType: 'form'}})", props.href)) {
+                @let (path, fixed) = split_href(&props.href);
+                form.table-toolbar role="search" action=(path) method="get"
+                    data-on:submit__prevent=(format!("@get('{path}', {{contentType: 'form'}})")) {
+                    @for (name, value) in &fixed { input type="hidden" name=(name) value=(value); }
                     label.sr-only for=(format!("{}-q", props.id)) { "Filter " (props.caption.to_lowercase()) }
                     span.input-icon { (svg(Icon::Search, 16)) }
                     input.input.input-search id=(format!("{}-q", props.id)) type="search" name="q" value=(filter) placeholder="Filter";
