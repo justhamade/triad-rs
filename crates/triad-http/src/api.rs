@@ -442,12 +442,26 @@ fn mounted_only(catalog: &Catalog, mounted: &[(String, String)], queries: &[Stri
 }
 
 const DASHBOARD_HTML: &str = include_str!("dashboard.html");
+/// The dashboard's script, a file of its own so a `script-src 'self'` policy allows it.
+const DASHBOARD_JS: &str = include_str!("dashboard.js");
 
 fn dashboard_routes<S: Store + 'static>(mounted: Arc<Vec<(String, String)>>) -> Router<Shared<S>> {
     Router::new()
         .route(
             "/_triad",
             get(|| async { ([(header::CACHE_CONTROL, "no-store")], Html(DASHBOARD_HTML)) }),
+        )
+        .route(
+            "/_triad/dashboard.js",
+            get(|| async {
+                (
+                    [
+                        (header::CONTENT_TYPE, "text/javascript; charset=utf-8"),
+                        (header::CACHE_CONTROL, "no-store"),
+                    ],
+                    DASHBOARD_JS,
+                )
+            }),
         )
         .route(
             "/_triad/routes",

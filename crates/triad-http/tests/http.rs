@@ -480,10 +480,23 @@ async fn dev_dashboard_shows_streams_and_the_log() {
     let html = String::from_utf8_lossy(&html);
     assert!(html.contains("triad dev dashboard"));
     assert!(
-        html.contains("waiting at position"),
+        !html.contains("<script>"),
+        "no inline script: a web app's `script-src 'self'` policy would block it"
+    );
+    assert!(html.contains("Components"), "the gallery tab, shown when the app has one");
+    let request = Request::builder()
+        .uri("/_triad/dashboard.js")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let script = response.into_body().collect().await.unwrap().to_bytes();
+    let script = String::from_utf8_lossy(&script);
+    assert!(
+        script.contains("waiting at position"),
         "the log tab should be able to show a reader stopped on a gap"
     );
-    assert!(html.contains("projection lag"));
+    assert!(script.contains("projection lag"));
 
     let (_, _, routes) = send(&app, "GET", "/_triad/routes", None).await;
     assert_eq!(

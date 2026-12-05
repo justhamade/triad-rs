@@ -278,6 +278,50 @@ does not declare is rejected.
 - Templates escape every value. `PreEscaped` is the only way around that; keep it for markup
   you control.
 
+## Component gallery
+
+A component is a plain function from a typed props struct to `Markup`. Its examples sit next to
+it, and a `Gallery` lists the components. Debug builds serve it at `/_triad/components`, and the
+`/_triad` dashboard shows a **Components** tab when it is there. Release builds mount nothing.
+
+```rust
+use triad_web::gallery::{Component, Gallery};
+
+pub fn component() -> Component<BadgeProps> {
+    Component::new("badge", badge)
+        .group("Base")
+        .notes("Short status text. Pair the colour with words.")
+        .example("ok", BadgeProps { label: "In stock".into(), tone: Tone::Ok })
+        .example("warn", BadgeProps { label: "Low stock".into(), tone: Tone::Warn })
+}
+
+WebApp::new(runtime).gallery(Gallery::new().component(component()))
+```
+
+Each component page renders every example in its own `<iframe>`. That gives real media queries
+and no style leaks. The page also has:
+
+- a props panel whose controls come from the props' JSON Schema, so the server renders the
+  component again on every change;
+- light and dark themes, and mobile, tablet and desktop widths;
+- a Rust usage snippet and the notes.
+
+The props derive `Serialize`, `Deserialize`, `JsonSchema`, `Debug` and `Clone`.
+
+The same declarations drive tests:
+
+- `Gallery::examples()` renders every example for `insta` snapshots (`snapshot_name()`,
+  `pretty()`);
+- `Gallery::frame_html(..)` returns the exact document a browser loads, for page-weight and
+  accessibility checks.
+
+`cargo triad add component <name>` writes a component with two examples and a snapshot test
+([cli.md](cli.md#cargo-triad-add-component)).
+
+Fonts and images go through `WebApp::asset(path, bytes, content_type)`, which caches them for a
+year. Put a version in the path. Pages, JSON and problem+json are gzipped when the browser accepts
+it.
+
 ## Writing your own events
 
 `triad_web::sse` writes Datastar's `datastar-patch-elements` and `datastar-patch-signals`
