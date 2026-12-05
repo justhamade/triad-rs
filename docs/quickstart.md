@@ -94,7 +94,7 @@ TaskEvent::Reopened => {
 }
 ```
 
-Append the declaration after the commands that are already there:
+Put the new command declaration after `Complete` and before the events, the new event after `Completed`, and the new error after `task.already_done`. A different order changes the model hash. The names and the coverage do not.
 
 ```rust
 .command(
@@ -144,16 +144,21 @@ Self::scenario("Reopening a task that was never created is rejected")
     .then_error("task.not_created"),
 ```
 
-```sh
-cargo triad check --strict
-cargo triad describe
-```
-
 ```text
+$ cargo triad check --strict
 9 scenarios, 0 failed, PASS
 ```
 
-`describe` now lists commands `Create`, `Complete`, `Reopen` and events `Created`, `Completed`, `Reopened`, with scenario coverage `3/3`. The hash changes with the model. Do not copy a hash from this page. The same edit is replayed by `crates/cargo-triad/tests/e2e.rs`. `cargo test` runs the scenarios as Rust tests.
+```text
+$ cargo triad describe
+my-app (fnv1a64:4ac2cab8951f82c4)
+- Task [state_stored]: A to-do task that can be completed.
+    commands: Create, Complete, Reopen
+    events:   Created, Completed, Reopened
+scenario coverage: 3/3
+```
+
+That hash is this edit, replayed by `crates/cargo-triad/tests/e2e.rs`. `cargo test` runs the scenarios as Rust tests.
 
 ## 3. Use your coding agent
 
