@@ -32,9 +32,10 @@ rotated. A decline reopens that cart so the shopper can retry; a timeout release
 and clears the cart.
 
 The shop cookie (`pt_session`) and the staff cookie (`pt_admin`) are separate. A shopper
-session cannot open `/admin`. Both are `Secure` when the request is HTTPS: the URI scheme
-is `https`, or `PAWTRACE_TRUST_PROXY=1` and the proxy set `x-forwarded-proto: https`.
-Local `http://127.0.0.1` leaves the flag off so the browser still stores the cookie.
+session cannot open `/admin`. The server listens on plain HTTP. `Secure` is set when
+`PAWTRACE_TRUST_PROXY=1` and the proxy sends `x-forwarded-proto: https`. A browser request
+does not carry a URI scheme, and a client-supplied header without that flag is ignored, so
+local `http://127.0.0.1` still stores the cookie.
 Passwords are Argon2id hashes in the web process, not on the
 event log. These seeded passwords are fake demo values:
 

@@ -165,9 +165,10 @@ async fn login_returns_to_next_and_rejects_off_site_urls() {
 }
 
 #[tokio::test]
-async fn a_guest_cookie_is_secure_only_for_https() {
+async fn a_guest_cookie_stays_plain_on_the_origin_form_the_server_sees() {
     let app = router(&seeded().await);
 
+    // `axum::serve` delivers `GET /`, not an absolute `https://` URI.
     let http = Request::get("/").body(Body::empty()).unwrap();
     let response = app.clone().oneshot(http).await.unwrap();
     let cookie = set_cookie_header(&response);
@@ -179,20 +180,12 @@ async fn a_guest_cookie_is_secure_only_for_https() {
         .header("x-pawtrace-https", "1")
         .body(Body::empty())
         .unwrap();
-    let response = app.clone().oneshot(spoofed).await.unwrap();
+    let response = app.oneshot(spoofed).await.unwrap();
     let cookie = set_cookie_header(&response);
     assert!(
         !cookie.contains("Secure"),
         "a client header does not make the cookie Secure: {cookie}"
     );
-
-    let https = Request::builder()
-        .uri("https://127.0.0.1/")
-        .body(Body::empty())
-        .unwrap();
-    let response = app.oneshot(https).await.unwrap();
-    let cookie = set_cookie_header(&response);
-    assert!(cookie.contains("Secure"), "{cookie}");
 }
 
 #[tokio::test]

@@ -76,6 +76,9 @@ pub async fn run<S: Store + 'static>(runtime: Shared<S>, shutdown: Shutdown) {
     let processes = pawtrace::processes::all();
     let mut changes = runtime.store().changes();
     let mut payments = PaymentWatch::default();
+    // Starts at 0 in this process. `pawtrace.processes` is already past older events after a
+    // restart, and a staff role must still be read from those events.
+    let mut roles = StaffRoleWatch::default();
     loop {
         if shutdown.is_triggered() {
             return;
@@ -83,9 +86,10 @@ pub async fn run<S: Store + 'static>(runtime: Shared<S>, shutdown: Shutdown) {
         let config = payment_config();
         let stepped = step(&runtime, &processes, &now_ms).await;
         let settled = settle_due(&runtime, &now_ms, &config, &mut payments).await;
-        match (stepped, settled) {
-            (Ok(n), Ok(p)) if n > 0 || p > 0 => continue,
-            (Err(error), _) | (_, Err(error)) => {
+        let synced = sync_staff_roles(&runtime, Accounts::shared(), &mut roles).await;
+        match (stepped, settled, synced) {
+            (Ok(n), Ok(p), Ok(r)) if n > 0 || p > 0 || r > 0 => continue,
+            (Err(error), _, _) | (_, Err(error), _) | (_, _, Err(error)) => {
                 tracing::warn!(%error, "process driver could not read the log; retrying")
             }
             _ => {}
@@ -123,7 +127,6 @@ pub async fn step<S: Store + 'static>(
     };
     // region: tour-driver
     for record in &records {
-        apply_staff_event(Accounts::shared(), record);
         for process in processes {
             let intents = process.react(&record.aggregate, &record.stream_id, &record.payload);
             for (index, intent) in intents.into_iter().enumerate() {
@@ -149,10 +152,12 @@ pub async fn settle<S: Store + 'static>(
     let processes = pawtrace::processes::all();
     let config = payment_config();
     let mut payments = PaymentWatch::default();
+    let mut roles = StaffRoleWatch::default();
     loop {
         let stepped = step(runtime, &processes, clock).await?;
         let settled = settle_due(runtime, clock, &config, &mut payments).await?;
-        if stepped == 0 && settled == 0 {
+        let synced = sync_staff_roles(runtime, Accounts::shared(), &mut roles).await?;
+        if stepped == 0 && settled == 0 && synced == 0 {
             break;
         }
     }
@@ -250,10 +255,46 @@ impl PaymentWatch {
     }
 }
 
+/// How far this process has read staff roles. It is not [`CHECKPOINT`]: that cursor is already
+/// past a `RoleChanged` from a previous process, and the credential map was just reseeded.
+#[derive(Debug, Default)]
+pub struct StaffRoleWatch {
+    after: u64,
+}
+
+/// Applies `RoleChanged` from records after `watch`, which starts at 0 in a new process.
+///
+/// # Errors
+/// The store could not be read.
+pub async fn sync_staff_roles<S: Store + 'static>(
+    runtime: &Shared<S>,
+    accounts: &Accounts,
+    watch: &mut StaffRoleWatch,
+) -> Result<usize, triad_runtime::StoreError> {
+    let mut applied = 0;
+    loop {
+        let records = runtime.store().read_all(watch.after, BATCH).await?;
+        let Some(last) = records.last().map(|record| record.position) else {
+            break;
+        };
+        for record in &records {
+            if apply_staff_event(accounts, record) {
+                applied += 1;
+            }
+        }
+        watch.after = last;
+        if records.len() < usize::try_from(BATCH).unwrap_or(usize::MAX) {
+            break;
+        }
+    }
+    Ok(applied)
+}
+
 /// A `Staff.RoleChanged` event updates the credential and every open session for that person.
-fn apply_staff_event(accounts: &Accounts, record: &LogRecord) {
+/// Returns whether this record was a role change.
+fn apply_staff_event(accounts: &Accounts, record: &LogRecord) -> bool {
     if record.aggregate != pawtrace::staff::Staff::NAME || record.event_type != "RoleChanged" {
-        return;
+        return false;
     }
     let Some(role) = record
         .payload
@@ -261,9 +302,10 @@ fn apply_staff_event(accounts: &Accounts, record: &LogRecord) {
         .and_then(|body| body.get("role"))
         .and_then(Value::as_str)
     else {
-        return;
+        return false;
     };
     accounts.set_staff_role_by_id(&record.stream_id, role);
+    true
 }
 
 /// Milliseconds since the Unix epoch.

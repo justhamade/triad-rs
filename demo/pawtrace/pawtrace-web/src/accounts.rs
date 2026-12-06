@@ -122,7 +122,8 @@ impl Accounts {
         ACCOUNTS.get_or_init(Accounts::new)
     }
 
-    /// Stores the seeded hashes. Safe to call more than once.
+    /// Stores the seeded hashes and demo roles. A second call does nothing, so a role
+    /// already taken from the log is left as it is.
     pub fn seed_demo_credentials(&self) {
         let mut inner = self.inner.lock().expect("accounts");
         if inner.staff.contains_key(DEMO_STAFF[0].email) {
@@ -237,14 +238,19 @@ impl Accounts {
     /// caller does, after merging carts.
     pub fn check_customer(&self, email: &str, password: &str) -> Result<ShopView, String> {
         let email = email.trim().to_ascii_lowercase();
-        let inner = self.inner.lock().expect("accounts");
-        let hash = inner
-            .customers
-            .get(&email)
-            .map(|cred| cred.password_hash.clone());
-        if !password_matches(hash.as_deref(), password) {
+        // Copy the hash and drop the lock before Argon2. `shop` and `admin` take the same
+        // lock on every request, so a verify must not hold it.
+        let stored = {
+            let inner = self.inner.lock().expect("accounts");
+            inner
+                .customers
+                .get(&email)
+                .map(|cred| cred.password_hash.clone())
+        };
+        if !password_matches(stored.as_deref(), password) {
             return Err("That email and password do not match.".into());
         }
+        let inner = self.inner.lock().expect("accounts");
         let Some(cred) = inner.customers.get(&email) else {
             return Err("That email and password do not match.".into());
         };
@@ -260,14 +266,17 @@ impl Accounts {
     /// Checks a staff password.
     pub fn check_staff(&self, email: &str, password: &str) -> Result<AdminView, String> {
         let email = email.trim().to_ascii_lowercase();
-        let inner = self.inner.lock().expect("accounts");
-        let hash = inner
-            .staff
-            .get(&email)
-            .map(|cred| cred.password_hash.clone());
-        if !password_matches(hash.as_deref(), password) {
+        let stored = {
+            let inner = self.inner.lock().expect("accounts");
+            inner
+                .staff
+                .get(&email)
+                .map(|cred| cred.password_hash.clone())
+        };
+        if !password_matches(stored.as_deref(), password) {
             return Err("That email and password do not match.".into());
         }
+        let inner = self.inner.lock().expect("accounts");
         let Some(cred) = inner.staff.get(&email) else {
             return Err("That email and password do not match.".into());
         };
@@ -405,8 +414,8 @@ impl AdminView {
 
 /// `Set-Cookie` for a shop or staff session.
 ///
-/// `Secure` when the session middleware marked the request HTTPS. That mark is the URI
-/// scheme, or `x-forwarded-proto` only when `PAWTRACE_TRUST_PROXY` is set. A client-supplied
+/// `Secure` when the session middleware marked the request HTTPS. On this server that mark
+/// comes from `PAWTRACE_TRUST_PROXY=1` and `x-forwarded-proto: https`. A client-supplied
 /// header on its own does not turn the flag on, so local `http://127.0.0.1` still works.
 pub fn set_cookie(headers: &HeaderMap, name: &str, token: &str) -> String {
     cookie_value(name, token, session::https_marked(headers))
@@ -485,6 +494,31 @@ fn dummy_hash() -> &'static str {
         .as_str()
 }
 
+/// Copies each seeded staff member's role off the `Staff` aggregate onto `accounts`.
+///
+/// Call this after [`Accounts::seed_demo_credentials`]. The seed writes the demo role into
+/// an empty map; this replaces it when the log already has a different one, and leaves the
+/// demo role when the person has not been hired yet.
+///
+/// # Errors
+/// The store could not load a staff stream.
+pub async fn restore_staff_roles<S: triad_runtime::Store + 'static>(
+    accounts: &Accounts,
+    runtime: &triad_http::Shared<S>,
+) -> Result<(), String> {
+    use pawtrace::staff::Staff;
+    for staff in DEMO_STAFF {
+        let loaded = runtime
+            .load::<Staff>(&staff.id.to_owned())
+            .await
+            .map_err(|error| error.to_string())?;
+        if loaded.state.active {
+            accounts.set_staff_role_by_id(staff.id, &loaded.state.role);
+        }
+    }
+    Ok(())
+}
+
 /// Hires the seeded staff and registers Maya, ignoring "already hired".
 pub async fn ensure_staff<S: triad_runtime::Store + 'static>(
     runtime: &triad_http::Shared<S>,
@@ -558,6 +592,85 @@ mod tests {
         assert!(
             accounts.admin(&token).is_none(),
             "an unknown role ends the session instead of keeping admin"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_restart_keeps_a_demotion_the_process_checkpoint_already_passed() {
+        use std::sync::Arc;
+
+        use pawtrace::staff::{ChangeRole, Staff, StaffCommand};
+        use triad_core::Ctx;
+        use triad_runtime::{MemoryStore, Runtime, Store};
+
+        let store = Arc::new(MemoryStore::new());
+        let runtime = Arc::new(Runtime::new(&pawtrace::app(), Arc::clone(&store)));
+        ensure_staff(&runtime).await.expect("hire");
+        let mut ctx = Ctx::new(1);
+        ctx.actor = Some("Sam Rivera".into());
+        ctx.tenant = Some("admin".into());
+        runtime
+            .execute::<Staff>(
+                &"staff_sam".to_owned(),
+                &StaffCommand::ChangeRole(ChangeRole {
+                    role: "support".into(),
+                }),
+                &ctx,
+            )
+            .await
+            .expect("demote");
+        let head = store
+            .read_all(0, 100)
+            .await
+            .expect("log")
+            .last()
+            .expect("events")
+            .position;
+        store
+            .write_checkpoint(crate::driver::CHECKPOINT, head)
+            .await
+            .expect("checkpoint");
+        let processes = pawtrace::processes::all();
+        let read = crate::driver::step(&runtime, &processes, &|| 1)
+            .await
+            .expect("step");
+        assert_eq!(
+            read, 0,
+            "the process checkpoint is already past RoleChanged"
+        );
+
+        let restarted = Accounts::new();
+        restarted.seed_demo_credentials();
+        assert_eq!(
+            restarted
+                .check_staff("sam@pawtrace.demo", "demo-admin")
+                .expect("seed login")
+                .role,
+            "admin"
+        );
+        let mut watch = crate::driver::StaffRoleWatch::default();
+        let applied = crate::driver::sync_staff_roles(&runtime, &restarted, &mut watch)
+            .await
+            .expect("scan from the start of the log");
+        assert!(applied >= 1, "RoleChanged is not skipped");
+        assert_eq!(
+            restarted
+                .check_staff("sam@pawtrace.demo", "demo-admin")
+                .expect("login")
+                .role,
+            "support"
+        );
+        // Seeding again must not put the demo admin role back over the log.
+        restarted.seed_demo_credentials();
+        restore_staff_roles(&restarted, &runtime)
+            .await
+            .expect("restore");
+        assert_eq!(
+            restarted
+                .check_staff("sam@pawtrace.demo", "demo-admin")
+                .expect("login after restore")
+                .role,
+            "support"
         );
     }
 

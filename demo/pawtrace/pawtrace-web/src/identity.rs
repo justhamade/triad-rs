@@ -79,8 +79,12 @@ fn scrub(headers: &mut HeaderMap) {
     }
 }
 
-/// HTTPS when the server's own URI is `https`, or when this process was told to trust a
-/// proxy and that proxy set `x-forwarded-proto: https`.
+/// Whether the cookie should be `Secure`.
+///
+/// `axum::serve` delivers origin-form targets (`/`), so a live request has no URI scheme.
+/// On this server `Secure` comes from `trust_proxy` and `x-forwarded-proto: https`
+/// (`PAWTRACE_TRUST_PROXY=1`). A URI that already carries an `https` scheme also counts;
+/// the listener does not produce one.
 #[must_use]
 pub fn request_is_https(headers: &HeaderMap, uri: &Uri, trust_proxy: bool) -> bool {
     if uri
@@ -371,13 +375,19 @@ mod tests {
         let mut headers = axum::http::HeaderMap::new();
         let http: Uri = "/".parse().unwrap();
         let https: Uri = "https://pawtrace.example/".parse().unwrap();
-        assert!(!request_is_https(&headers, &http, false));
+        assert!(
+            !request_is_https(&headers, &http, false),
+            "an origin-form request, which is what axum::serve delivers, is not HTTPS"
+        );
         assert!(request_is_https(&headers, &https, false));
         headers.insert("x-forwarded-proto", "https".parse().unwrap());
         assert!(
             !request_is_https(&headers, &http, false),
             "a client-supplied header is not the connection"
         );
-        assert!(request_is_https(&headers, &http, true));
+        assert!(
+            request_is_https(&headers, &http, true),
+            "the live HTTPS path is a trusted proxy on an origin-form request"
+        );
     }
 }
