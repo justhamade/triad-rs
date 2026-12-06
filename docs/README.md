@@ -77,5 +77,6 @@ Architecture decision records in [adr/](adr/):
 - [0003](adr/0003-the-read-side.md) records declared projections, the runner and declared queries. Those are in this repository and unreleased (0.2.0). `Lifecycle::Inline` is refused. Live queries are built (`QueryDecl::live`). See [patterns.md](patterns.md).
 - [0004](adr/0004-migrations.md) sets who migrates what: triad-rs's tables, your tables, projection tables, and why stored events are never rewritten.
 - [0005](adr/0005-self-contained-ddd-blocks.md) is accepted and built: self-contained blocks for aggregates, commands, events, projections, queries and processes. The long samples are in [design/adr-0005-blocks.md](../design/adr-0005-blocks.md). Ledger, tasks and dunning stay on the legacy trait through 0.3.
+- [0006](adr/0006-one-dev-explorer.md) is **proposed**: keep one dev explorer (`/_triad` or `/_triad/x`) or both. The options are written down; the owner decides.
 
 [CONTRIBUTING.md](../CONTRIBUTING.md) is how to work on triad-rs itself. [AGENTS.md](../AGENTS.md) and [CLAUDE.md](../CLAUDE.md) are the short files agents read.
