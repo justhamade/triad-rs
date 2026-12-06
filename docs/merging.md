@@ -1,8 +1,8 @@
 # Merging pull requests
 
-**Works today:** the rules on this page. The order and the base-branch decision are covered by [`.github/pr-hygiene.test.cjs`](../.github/pr-hygiene.test.cjs).
+**Works today:** the rules on this page. The order and the base-branch decision are covered by [`.github/pr-hygiene.test.cjs`](../.github/pr-hygiene.test.cjs). What those words mean is in [status.md](status.md).
 
-**Written, not yet run:** the comments, labels, and failing check from [`.github/workflows/pr-hygiene.yml`](../.github/workflows/pr-hygiene.yml), until GitHub has run that workflow.
+**Written, not yet run:** a push to `main` and the daily schedule of [`.github/workflows/pr-hygiene.yml`](../.github/workflows/pr-hygiene.yml) have not been observed on GitHub yet. The pull-request path has run ([run 47589051545](https://github.com/justhamade/triad-rs/actions/runs/47589051545)).
 
 **Planned:** nothing on this page.
 
@@ -30,6 +30,13 @@ That is how #47 and #50 were lost. #36 was squash-merged into `main`. #50 and th
 
 `.github/workflows/pr-hygiene.yml` runs on each pull request. When the base is a branch other than `main`, it adds the `stacked` label and posts one warning comment (the same comment is updated, not repeated). When that base branch is the head of a pull request that is already merged or closed, the check fails and names the retarget command.
 
+A push to `main`, the daily schedule, a manual run, a closed pull request, and the end of the `check`, `commitlint`, or `supply-chain` workflow repeat that label and comment for every open pull request whose base is not `main`. That refresh does not fail the push to `main`. Merging the parent does not push to the child, so the refresh is what replaces a comment that still says the parent is open. The failing check itself runs when the child's pull request workflow runs. The labels `stacked` and `needs-rebase` have to exist already:
+
+```sh
+gh label create stacked --color FBCA04 --description "Base branch is not main. Retarget to main after the parent merges."
+gh label create needs-rebase --color D93F0B --description "GitHub reports this pull request as CONFLICTING."
+```
+
 ## Squash merges
 
 This repository squash-merges. GitHub adds one new commit on `main`. That commit's parent is the previous tip of `main`. The commits on the pull request branch stay on the branch. They are not ancestors of the squash commit, so Git does not treat the branch as already merged.
@@ -44,8 +51,10 @@ Rebase, when the parent branch still exists:
 
 ```sh
 git fetch origin
-git rebase --onto origin/main <parent-branch> <branch>
+git rebase --onto origin/main origin/<parent-branch> <branch>
 ```
+
+`origin/<parent-branch>` is the upstream after the fetch. A local branch of that name can be behind, and the rebase would then replay the wrong commits.
 
 Cherry-pick, when the parent branch is gone. `<first>` is the first commit that is missing from `main`, and `<last>` is the last:
 
@@ -64,7 +73,7 @@ For an add/add path, keep the file that has the work `main` is missing. If `main
 3. Otherwise merge older pull requests first.
 4. After each merge to `main`, rebase the open pull requests onto `main` before merging the next one.
 
-On every pull request, on every push to `main`, and every day at 07:23 UTC, the workflow posts one **Merge order** comment on each open pull request and writes the same list to the job summary. The comment lists each open pull request with its base, conflict state, and CI state, in the order above. Run the workflow by hand with `workflow_dispatch` to refresh it sooner.
+On every pull request, on every push to `main`, every day at 07:23 UTC, when a pull request is closed, and when `check`, `commitlint`, or `supply-chain` finishes, the workflow posts one **Merge order** comment on each open pull request and writes the same list to the job summary. The comment lists each open pull request with its base, conflict state, and CI state, in the order above. Run the workflow by hand with `workflow_dispatch` to refresh it sooner. The `needs-rebase` label still changes only on a push to `main`, on the daily schedule, and on a manual run.
 
 ## Conflicts
 
@@ -80,15 +89,15 @@ Checklist:
    ```
 
 2. Resolve `Cargo.toml` before the lockfile when both conflict.
-3. Regenerate `Cargo.lock`. Check out the base copy, then let Cargo rewrite it. During a rebase, `--ours` means the base you are rebasing onto, so name the ref instead:
+3. Restore `Cargo.lock` from the base, then let Cargo update only the entries the manifest no longer satisfies. `cargo generate-lockfile` and a bare `cargo update` rebuild the lockfile at the newest version of every dependency, so the restored file is thrown away. During a rebase, `--ours` means the base you are rebasing onto, so name the ref:
 
    ```sh
    git checkout origin/main -- Cargo.lock
-   cargo generate-lockfile
+   cargo metadata --format-version 1 >/dev/null
    git add Cargo.lock
    ```
 
-   Use the parent ref in place of `origin/main` when the base is still a stack parent.
+   When one crate's requirement changed and that crate should move, name it: `cargo update -p <crate>`. Use the parent ref in place of `origin/main` when the base is still a stack parent (`git checkout origin/<parent-branch> -- Cargo.lock`).
 
 4. Run the full gate. The last line is `ALL CHECKS PASSED`.
 

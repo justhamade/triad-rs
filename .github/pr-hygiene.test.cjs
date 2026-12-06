@@ -26,6 +26,13 @@ test('conflict labels are refreshed on push, schedule, and manual runs', () => {
   assert.equal(hygiene.updatesConflictLabels('schedule'), true)
   assert.equal(hygiene.updatesConflictLabels('workflow_dispatch'), true)
   assert.equal(hygiene.updatesConflictLabels('pull_request'), false)
+  assert.equal(hygiene.updatesConflictLabels('workflow_run'), false)
+  assert.equal(hygiene.refreshesStackedBases('push'), true)
+  assert.equal(hygiene.refreshesStackedBases('schedule'), true)
+  assert.equal(hygiene.refreshesStackedBases('workflow_dispatch'), true)
+  assert.equal(hygiene.refreshesStackedBases('workflow_run'), true)
+  assert.equal(hygiene.refreshesStackedBases('pull_request', 'closed'), true)
+  assert.equal(hygiene.refreshesStackedBases('pull_request', 'opened'), false)
 })
 
 test('dependency and CI pulls come before older features', () => {
@@ -207,24 +214,29 @@ test('classifyMergeable maps dirty and null the way the GitHub API does', () => 
   assert.equal(hygiene.ciRollup([{ status: 'in_progress', conclusion: null }]), 'pending')
 })
 
-test('commentPlan updates one comment and drops duplicates', () => {
+function botComment(id, body) {
+  return { id, body, user: { login: hygiene.BOT_LOGIN } }
+}
+
+test('commentPlan updates one bot comment and leaves a human quote alone', () => {
   const marker = hygiene.MARKERS.order
   const created = hygiene.commentPlan([], marker, 'hello')
   assert.equal(created.action, 'create')
   assert.equal(created.body, `${marker}\nhello\n`)
-  const again = hygiene.commentPlan([{ id: 7, body: created.body }], marker, 'hello')
+  const again = hygiene.commentPlan([botComment(7, created.body)], marker, 'hello')
   assert.equal(again.action, 'keep')
+  const human = { id: 3, body: `${marker}\nquoted\n`, user: { login: 'octocat' } }
   const changed = hygiene.commentPlan(
-    [
-      { id: 7, body: created.body },
-      { id: 8, body: `${marker}\nold\n` },
-    ],
+    [human, botComment(7, created.body), botComment(8, `${marker}\nold\n`)],
     marker,
     'next',
   )
   assert.equal(changed.action, 'update')
   assert.equal(changed.commentId, 7)
   assert.deepEqual(changed.deleteIds, [8])
+  const quoted = hygiene.commentPlan([human], marker, 'hello')
+  assert.equal(quoted.action, 'create')
+  assert.deepEqual(quoted.deleteIds, [])
 })
 
 function apiPull(fields) {
@@ -259,7 +271,12 @@ function fakeGitHub(seed) {
     deleted: [],
   }
   for (const [number, bodies] of Object.entries(seed.comments || {})) {
-    state.comments[number] = bodies.map((body) => ({ id: state.nextCommentId++, body }))
+    state.comments[number] = bodies.map((body) => {
+      if (typeof body === 'string') {
+        return { id: state.nextCommentId++, body, user: { login: 'github-actions[bot]' } }
+      }
+      return { id: state.nextCommentId++, body: body.body, user: body.user || { login: 'github-actions[bot]' } }
+    })
   }
   for (const [number, names] of Object.entries(seed.labels || {})) {
     state.labels[number] = names.slice()
@@ -288,7 +305,7 @@ function fakeGitHub(seed) {
         return { data: state.comments[params.issue_number] || [] }
       },
       async createComment(params) {
-        const comment = { id: state.nextCommentId++, body: params.body }
+        const comment = { id: state.nextCommentId++, body: params.body, user: { login: 'github-actions[bot]' } }
         if (!state.comments[params.issue_number]) state.comments[params.issue_number] = []
         state.comments[params.issue_number].push(comment)
         state.created.push(params.issue_number)
@@ -447,7 +464,7 @@ test('a stacked pull request whose parent is already merged fails and comments o
   assert.equal(second.state.created.length, 0)
 })
 
-test('a missing label definition is created, then applied', async () => {
+test('a missing label definition fails with the create command', async () => {
   const child = apiPull({
     number: 50,
     title: 'feat: accounts',
@@ -466,14 +483,68 @@ test('a missing label definition is created, then applied', async () => {
     mergeable: true,
     mergeableState: 'clean',
   })
-  const { state } = await runWith(
-    { opens: [child, parent], heads: { 'claude/happy-turing-xoxq1r': [parent] }, definedLabels: [] },
-    { name: 'pull_request', payload: { pull_request: { number: 50, base: { ref: 'claude/happy-turing-xoxq1r' } } } },
+  await assert.rejects(
+    () =>
+      runWith(
+        { opens: [child, parent], heads: { 'claude/happy-turing-xoxq1r': [parent] }, definedLabels: [] },
+        {
+          name: 'pull_request',
+          payload: { pull_request: { number: 50, base: { ref: 'claude/happy-turing-xoxq1r' } } },
+        },
+      ),
+    /gh label create stacked/,
   )
-  assert.deepEqual(state.labels[50], ['stacked'])
-  assert.equal(state.createdLabels.length, 1)
-  assert.equal(state.createdLabels[0].name, 'stacked')
-  assert.equal(state.createdLabels[0].color, 'FBCA04')
+})
+
+test('a push to main rewrites the stacked comment after the parent is merged', async () => {
+  const child = apiPull({
+    number: 47,
+    title: 'feat: explorer',
+    createdAt: '2026-12-05T22:00:00Z',
+    baseRef: 'claude/happy-turing-xoxq1r',
+    headRef: 'cursor/triad-explorer-41',
+    mergeable: true,
+    mergeableState: 'clean',
+  })
+  const parent = apiPull({
+    number: 36,
+    title: 'feat: pawtrace',
+    createdAt: '2026-12-05T20:00:00Z',
+    baseRef: 'main',
+    headRef: 'claude/happy-turing-xoxq1r',
+    state: 'closed',
+    merged_at: '2026-12-05T21:15:53Z',
+    mergeable: true,
+    mergeableState: 'clean',
+  })
+  const quote = `${hygiene.MARKERS.stacked}\nI am quoting the bot.\n`
+  const { state, core } = await runWith(
+    {
+      opens: [child],
+      heads: { 'claude/happy-turing-xoxq1r': [parent] },
+      labels: { 47: ['stacked'] },
+      comments: {
+        47: [
+          `${hygiene.MARKERS.stacked}\nThe parent pull request is #36, and it is still open.\n`,
+          { body: quote, user: { login: 'octocat' } },
+        ],
+      },
+    },
+    { name: 'push' },
+  )
+  assert.deepEqual(core.failures, [])
+  assert.equal(core.warnings.length, 1)
+  assert.match(core.warnings[0], /already merged/)
+  const stacked = state.comments[47].filter((comment) => comment.user.login === hygiene.BOT_LOGIN && comment.body.includes(hygiene.MARKERS.stacked))
+  assert.equal(stacked.length, 1)
+  assert.match(stacked[0].body, /already merged/)
+  assert.match(stacked[0].body, /gh pr edit 47 --base main/)
+  assert.doesNotMatch(stacked[0].body, /still open/)
+  const human = state.comments[47].find((comment) => comment.user.login === 'octocat')
+  assert.equal(human.body, quote)
+  assert.deepEqual(state.labels[47], ['stacked'])
+  const order = state.comments[47].find((comment) => comment.body.includes(hygiene.MARKERS.order))
+  assert.match(order.body, /child of #36 \(merged\)/)
 })
 
 test('an open parent is a warning, and base main clears the stacked label', async () => {

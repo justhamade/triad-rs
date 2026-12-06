@@ -24,8 +24,30 @@ const LABEL_SPEC = {
   },
 }
 
+const BOT_LOGIN = 'github-actions[bot]'
+
 function updatesConflictLabels(eventName) {
   return eventName === 'push' || eventName === 'schedule' || eventName === 'workflow_dispatch'
+}
+
+// A push to main does not open a new pull_request run on a child, so the
+// stacked comment and label have to be refreshed from here. workflow_run and
+// a closed pull request refresh them too, so a closed parent is not left
+// looking open.
+function refreshesStackedBases(eventName, action) {
+  if (
+    eventName === 'push' ||
+    eventName === 'schedule' ||
+    eventName === 'workflow_dispatch' ||
+    eventName === 'workflow_run'
+  ) {
+    return true
+  }
+  return eventName === 'pull_request' && action === 'closed'
+}
+
+function isBotComment(comment) {
+  return Boolean(comment && comment.user && comment.user.login === BOT_LOGIN)
 }
 
 function httpStatus(error) {
@@ -221,7 +243,7 @@ function renderStacked({ number, baseRef, decision, docUrl }) {
   if (decision.fail) {
     const how = decision.how === 'merged' ? 'already merged' : 'already closed'
     return [
-      `**Check failed.** Base \`${baseRef}\` is the head of #${decision.parent.number}, which is ${how}.`,
+      `**Retarget this pull request.** Base \`${baseRef}\` is the head of #${decision.parent.number}, which is ${how}.`,
       '',
       'Retarget this pull request to `main`:',
       '',
@@ -269,7 +291,7 @@ function renderConflict({ baseRef, mergeableState, docUrl, resolved }) {
   return [
     `**This pull request conflicts with \`${baseRef}\`.** GitHub reports \`CONFLICTING\` (\`mergeable_state\`: \`${mergeableState}\`).`,
     '',
-    'Rebase onto the base. When `Cargo.lock` conflicts, regenerate it, then run `scripts/check.sh` and `cargo deny --locked check`.',
+    'Rebase onto the base. When `Cargo.lock` conflicts, restore the base lockfile and run `cargo metadata --format-version 1` so only unsatisfied entries move. Then run `scripts/check.sh` and `cargo deny --locked check`.',
     '',
     `Checklist: [docs/merging.md](${docUrl}).`,
   ].join('\n')
@@ -301,7 +323,8 @@ function renderMergeOrder(ordered, docUrl) {
   for (const pull of ordered) {
     const title = escapeCell(pull.title).slice(0, 80)
     const notes = []
-    if (pull.parent) notes.push(`child of #${pull.parent}`)
+    if (pull.stackNote) notes.push(pull.stackNote)
+    else if (pull.parent) notes.push(`child of #${pull.parent}`)
     notes.push(pull.infra ? 'dependency/CI' : 'feature')
     if (pull.draft) notes.push('draft')
     const link = `[#${pull.number} ${title}](${pull.url})`
@@ -318,7 +341,9 @@ function renderMergeOrder(ordered, docUrl) {
 
 function commentPlan(comments, marker, body) {
   const full = `${marker}\n${body.trim()}\n`
-  const matches = (comments || []).filter((comment) => typeof comment.body === 'string' && comment.body.includes(marker))
+  const matches = (comments || []).filter(
+    (comment) => isBotComment(comment) && typeof comment.body === 'string' && comment.body.includes(marker),
+  )
   if (matches.length === 0) {
     return { action: 'create', body: full, deleteIds: [] }
   }
@@ -349,18 +374,13 @@ async function syncComment(github, { owner, repo, issueNumber, marker, body, cre
 async function addLabel(github, owner, repo, issueNumber, name) {
   try {
     await github.rest.issues.addLabels({ owner, repo, issue_number: issueNumber, labels: [name] })
-    return
   } catch (error) {
     if (httpStatus(error) !== 404) throw error
+    const spec = LABEL_SPEC[name] || { color: 'FBCA04', description: name }
+    throw new Error(
+      `Label '${name}' does not exist. Create it once: gh label create ${name} --color ${spec.color} --description ${JSON.stringify(spec.description)}`,
+    )
   }
-  const spec = LABEL_SPEC[name]
-  try {
-    await github.rest.issues.createLabel({ owner, repo, name, color: spec.color, description: spec.description })
-  } catch (error) {
-    // 422: another run created the label between the 404 and this call.
-    if (httpStatus(error) !== 422) throw error
-  }
-  await github.rest.issues.addLabels({ owner, repo, issue_number: issueNumber, labels: [name] })
 }
 
 async function removeLabel(github, owner, repo, issueNumber, name) {
@@ -406,19 +426,8 @@ function docUrl(owner, repo) {
   return `${server}/${owner}/${repo}/blob/${TRUNK}/docs/merging.md`
 }
 
-async function checkBase({ github, context, core, owner, repo, docs }) {
-  const current = context.payload && context.payload.pull_request
-  if (!current) throw new Error('pull_request payload is missing')
-  const baseRef = current.base.ref
-  const number = current.number
-  const candidates = await listAll(github.rest.pulls.list, {
-    owner,
-    repo,
-    state: 'all',
-    head: `${owner}:${baseRef}`,
-  })
-  const decision = decideBase({ baseRef, trunk: TRUNK, candidates })
-  if (!decision.stacked) {
+async function applyStacked({ github, core, owner, repo, docs, number, baseRef, failOnMerged }) {
+  if (baseRef === TRUNK) {
     await removeLabel(github, owner, repo, number, LABELS.stacked)
     await syncComment(github, {
       owner,
@@ -429,8 +438,15 @@ async function checkBase({ github, context, core, owner, repo, docs }) {
       create: false,
     })
     core.info(`#${number} base is ${TRUNK}`)
-    return null
+    return { failure: null, stackNote: null, number }
   }
+  const candidates = await listAll(github.rest.pulls.list, {
+    owner,
+    repo,
+    state: 'all',
+    head: `${owner}:${baseRef}`,
+  })
+  const decision = decideBase({ baseRef, trunk: TRUNK, candidates })
   await addLabel(github, owner, repo, number, LABELS.stacked)
   await syncComment(github, {
     owner,
@@ -440,13 +456,32 @@ async function checkBase({ github, context, core, owner, repo, docs }) {
     body: renderStacked({ number, baseRef, decision, docUrl: docs }),
     create: true,
   })
+  const stackNote = decision.parent
+    ? `child of #${decision.parent.number}${decision.how && decision.how !== 'open' ? ` (${decision.how})` : ''}`
+    : null
   if (!decision.fail) {
     core.info(`#${number} is stacked on ${baseRef}`)
-    return null
+    return { failure: null, stackNote, number }
   }
   const message = failMessage({ number, baseRef, decision })
-  core.setFailed(message)
-  return message
+  if (failOnMerged) core.setFailed(message)
+  else core.warning(message)
+  return { failure: failOnMerged ? message : null, stackNote, number }
+}
+
+async function checkBase({ github, context, core, owner, repo, docs }) {
+  const current = context.payload && context.payload.pull_request
+  if (!current) throw new Error('pull_request payload is missing')
+  return applyStacked({
+    github,
+    core,
+    owner,
+    repo,
+    docs,
+    number: current.number,
+    baseRef: current.base.ref,
+    failOnMerged: true,
+  })
 }
 
 async function applyConflictState({ github, core, owner, repo, docs, pull }) {
@@ -488,9 +523,12 @@ async function run(options) {
   const owner = context.repo.owner
   const repo = context.repo.repo
   const docs = docUrl(owner, repo)
+  const action = context.payload && context.payload.action
   let failure = null
-  if (context.eventName === 'pull_request') {
-    failure = await checkBase({ github, context, core, owner, repo, docs })
+  let currentStack = null
+  if (context.eventName === 'pull_request' && action !== 'closed') {
+    currentStack = await checkBase({ github, context, core, owner, repo, docs })
+    failure = currentStack.failure
   }
 
   const listed = await listAll(github.rest.pulls.list, { owner, repo, state: 'open' })
@@ -506,6 +544,25 @@ async function run(options) {
       }),
     )
   })
+
+  if (refreshesStackedBases(context.eventName, action)) {
+    for (const pull of detailed) {
+      const stacked = await applyStacked({
+        github,
+        core,
+        owner,
+        repo,
+        docs,
+        number: pull.number,
+        baseRef: pull.baseRef,
+        failOnMerged: false,
+      })
+      pull.stackNote = stacked.stackNote
+    }
+  } else if (currentStack && currentStack.stackNote) {
+    const current = detailed.find((pull) => pull.number === currentStack.number)
+    if (current) current.stackNote = currentStack.stackNote
+  }
 
   if (updatesConflictLabels(context.eventName)) {
     for (const pull of detailed) {
@@ -540,6 +597,8 @@ module.exports = {
   MARKERS,
   LABELS,
   updatesConflictLabels,
+  refreshesStackedBases,
+  BOT_LOGIN,
   isInfra,
   suggestOrder,
   decideBase,
