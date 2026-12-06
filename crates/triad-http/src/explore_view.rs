@@ -200,6 +200,8 @@ pub struct StreamDetail<'a> {
     pub from: &'a str,
     pub to: &'a str,
     pub more_href: Option<&'a str>,
+    /// Open log hole: position, and how long it has been noticed, in milliseconds.
+    pub waiting: Option<(u64, u64)>,
 }
 
 pub fn stream_detail(detail: &StreamDetail<'_>) -> Markup {
@@ -214,6 +216,7 @@ pub fn stream_detail(detail: &StreamDetail<'_>) -> Markup {
     let from = detail.from;
     let to = detail.to;
     let more_href = detail.more_href;
+    let waiting = detail.waiting;
     let base = format!("/_triad/x/streams/{}/{}", enc(aggregate), enc(id));
     page(
         id,
@@ -225,7 +228,12 @@ pub fn stream_detail(detail: &StreamDetail<'_>) -> Markup {
                 (id, None),
             ]))
             h2 { (aggregate) " / " (id) }
-            p class="doc" { (persistence) " · version " (version) }
+            p class="doc" {
+                (persistence) " · version " (version)
+                @if let Some((position, waited_ms)) = waiting {
+                    " · waiting at position " (position) " for " (waited_ms / 1000) "s"
+                }
+            }
             form class="row" method="get" action=(base) data-on:change="el.requestSubmit()" {
                 select name="type" aria-label="Event type" {
                     option value="" selected[selected_type.is_empty()] { "every event type" }

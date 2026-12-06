@@ -165,10 +165,18 @@ async fn a_long_stream_pages_and_keeps_its_real_version() {
         !first.contains("<td>52</td>"),
         "the newest event stays on the next page: {first}"
     );
-    let (status, next) = text(&app, "GET", "/_triad/x/streams/Account/long?after=50", None).await;
+    let next_href = href_of(&first, "Next page");
+    let (status, next) = text(&app, "GET", &next_href, None).await;
     assert_eq!(status, StatusCode::OK, "{next}");
     assert!(next.contains("version 52"), "{next}");
     assert!(next.contains("<td>52</td>"), "{next}");
+}
+
+fn href_of(html: &str, label: &str) -> String {
+    let at = html.find(label).expect("link label");
+    let start = html[..at].rfind("href=\"").expect("href") + 6;
+    let end = start + html[start..].find('"').expect("end of href");
+    html[start..end].replace("&amp;", "&")
 }
 
 #[tokio::test]
@@ -194,6 +202,12 @@ async fn a_process_filter_wins_over_an_actor_filter() {
     assert!(
         !page.contains("value=\"ada\" selected"),
         "the ignored actor filter still looked selected: {page}"
+    );
+    let rows = page.split("id=\"log-rows\"").nth(1).unwrap_or("");
+    assert!(rows.contains("Deposited"), "{rows}");
+    assert!(
+        !rows.contains("Opened"),
+        "ada's event was still listed: {rows}"
     );
 }
 

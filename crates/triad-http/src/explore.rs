@@ -194,16 +194,21 @@ async fn stream_detail<S: Store>(
     };
     let more = events.len() > PAGE as usize;
     let events: Vec<_> = events.into_iter().take(PAGE as usize).collect();
-    let listed = match stream_version(rt.store(), &aggregate, &id).await {
-        Ok(version) => version,
-        Err(error) => return store_down(error),
-    };
-    // The page is a slice. The version is the stream's own, including events on later pages.
+    // A state row already has the version. An event-sourced stream reads that one id.
     let version = if version_from_state > 0 {
         version_from_state
     } else {
-        listed
+        match rt.store().stream_version(&aggregate, &id).await {
+            Ok(version) => version,
+            Err(error) => return store_down(error),
+        }
     };
+    let waiting = rt.store().gap_wait().map(|(position, waited)| {
+        (
+            position,
+            u64::try_from(waited.as_millis()).unwrap_or(u64::MAX),
+        )
+    });
     let preserved = view::preserved(&[
         ("type", form.event_type.as_deref().unwrap_or("")),
         ("from", form.from.as_deref().unwrap_or("")),
@@ -242,6 +247,7 @@ async fn stream_detail<S: Store>(
         from: form.from.as_deref().unwrap_or(""),
         to: form.to.as_deref().unwrap_or(""),
         more_href: more_href.as_deref(),
+        waiting,
     })
     .into_response()
 }
@@ -1124,33 +1130,6 @@ fn snake(name: &str) -> String {
         out.extend(ch.to_lowercase());
     }
     out
-}
-
-/// Latest version of one stream, from the stream list. `0` when the id is absent.
-///
-/// The event page is paged, so the version cannot be taken from the last row on screen.
-async fn stream_version<S: Store>(store: &S, aggregate: &str, id: &str) -> Result<u64, StoreError> {
-    let mut after = String::new();
-    loop {
-        let mut query = StreamQuery::new(aggregate);
-        query.search = id.to_owned();
-        query.after_id.clone_from(&after);
-        query.limit = PAGE;
-        let rows = store.list_streams(&query).await?;
-        if let Some(row) = rows.iter().find(|row| row.id == id) {
-            return Ok(row.version);
-        }
-        if (rows.len() as u32) < PAGE {
-            return Ok(0);
-        }
-        let Some(last) = rows.last() else {
-            return Ok(0);
-        };
-        if last.id == after {
-            return Ok(0);
-        }
-        after.clone_from(&last.id);
-    }
 }
 
 fn blank(value: Option<String>) -> Option<String> {
