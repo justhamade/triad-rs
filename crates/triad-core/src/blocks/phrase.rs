@@ -61,10 +61,9 @@ pub fn format_phrase_value(value: &Value) -> Option<String> {
         Value::Bool(true) => Some("true".to_owned()),
         Value::Bool(false) => Some("false".to_owned()),
         Value::Number(number) => Some(number.to_string()),
-        Value::String(text) => Some(format!(
-            "\"{}\"",
-            text.replace('\\', "\\\\").replace('"', "\\\"")
-        )),
+        // Escape quotes only. `parse_value` turns `\"` back into `"`. A backslash is
+        // stored as itself; escaping it to `\\` would assert two backslashes.
+        Value::String(text) => Some(format!("\"{}\"", text.replace('"', "\\\""))),
         _ => None,
     }
 }
@@ -496,6 +495,22 @@ mod tests {
                 value: json!(-70)
             }
         );
+        for text in ["a\\b", "say \"hi\"", "a\\\"b", "plain"] {
+            let rendered = format_phrase_value(&json!(text)).unwrap();
+            assert_eq!(
+                parse_value(&rendered),
+                Some(json!(text)),
+                "phrase value {rendered}"
+            );
+            let phrase = format!("event has note {rendered}");
+            assert_eq!(
+                parse(&phrase).unwrap(),
+                Phrase::EventHas {
+                    path: "note".into(),
+                    value: json!(text)
+                }
+            );
+        }
     }
 
     #[test]

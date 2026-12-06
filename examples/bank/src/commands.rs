@@ -269,9 +269,11 @@ pub(crate) fn withdraw() -> Command<Account, Withdraw> {
                     .when(Withdraw {
                         amount_cents: nz(51),
                     })
+                    // `then_rejected` records `AccountError::code()` only. These cent
+                    // fields construct the error; they are not part of the assertion.
                     .then_rejected(AccountError::InsufficientFunds {
-                        requested_cents: 51,
-                        available_cents: 50,
+                        requested_cents: 1,
+                        available_cents: 0,
                     })
                     .and_status(422)
                     .and(r#"response body has code "account.insufficient_funds""#),

@@ -382,8 +382,6 @@ impl PostgresStore {
 
     /// Every transaction that was running when the hole was first seen has finished.
     ///
-    /// Every transaction that was running when the hole was first seen has finished.
-    ///
     /// `noted` is the fresh id from [`Self::current_xid`]. That id has finished. Once the
     /// oldest open transaction (`xmin`) is newer than `noted`, every transaction that could
     /// hold the hole is done. The comparison stays false while the holder is still open.
