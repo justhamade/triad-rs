@@ -51,10 +51,17 @@ details > summary { cursor:pointer; color:var(--accent); }
 .tree li { border-left:2px solid var(--line); padding:.35rem 0 .35rem .75rem; }
 .tree li.focus { border-left-color:var(--accent); background:var(--panel); }
 .finder input { min-width:16rem; }
+.walkthrough { display:grid; gap:.75rem; margin:0 0 1.5rem; }
+.walkthrough ol { list-style:decimal; padding-left:1.25rem; display:grid; gap:.85rem; margin:0; }
+.walkthrough li h3 { font-size:1rem; margin:0; }
+.walkthrough p { margin:.15rem 0; }
+.tour-flow { margin:.25rem 0; --flow-box:var(--panel); --flow-line:var(--line); --flow-ink:var(--fg);
+  --flow-muted:var(--muted); --flow-accent:var(--accent); --flow-on:#dbeafe; }
+@media (prefers-color-scheme: dark) { .tour-flow { --flow-on:#1e3a8a; } }
 "#;
 
 const TABS: &[(&str, &str, &str)] = &[
-    ("guide", "Guide", "/_triad#guide"),
+    ("guide", "Guide", crate::chrome::GUIDE_PATH),
     ("model", "Model", "/_triad#model"),
     ("queries", "Queries", "/_triad/x/queries"),
     ("projections", "Projections", "/_triad/x/projections"),
@@ -65,6 +72,74 @@ const TABS: &[(&str, &str, &str)] = &[
 ];
 
 pub fn page(title: &str, active: &str, body: Markup) -> Markup {
+    document(title, active, &crate::chrome::current(), body)
+}
+
+/// The explorer bar, with the styles an app page needs when it does not use [`page`].
+#[must_use]
+pub fn explorer_banner(active: &str, chrome: &crate::chrome::ExplorerChrome) -> Markup {
+    html! {
+        style { (PreEscaped(crate::chrome::BANNER_CSS)) (PreEscaped(crate::flow::CSS)) }
+        (explorer_header(active, chrome))
+    }
+}
+
+/// The guide half of the walkthrough: the flow, and where this app's model sits on it.
+#[must_use]
+pub fn guide_body(catalog: &Catalog) -> Markup {
+    let picture = crate::flow::svg_with_id("guide-flow", &[]);
+    html! {
+        section class="walkthrough" id="guide" {
+            h2 { "How this app works" }
+            p class="doc" {
+                "Every change in a triad-rs app takes the same path. A request becomes a typed command; "
+                code { "decide" }
+                " turns it into events; the events are appended to one log; and everything else (processes, read tables, queries, live pages) is fed from that log."
+            }
+            figure class="tour-flow" { (PreEscaped(picture)) }
+            ol {
+                @for stage in crate::flow::Stage::ALL {
+                    li id=(format!("stage-{}", stage.id())) {
+                        h3 { (stage.title()) }
+                        p class="doc" { (stage.caption()) }
+                        p { (stage.explain()) }
+                        p class="doc" { "In this app: " (in_this_app(catalog, stage)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn guide_page(catalog: &Catalog) -> Markup {
+    page(
+        "Guide",
+        "guide",
+        html! {
+            (crumbs(&[("Guide", None)]))
+            (guide_body(catalog))
+            section class="walkthrough" id="tour" {
+                h2 { "Tour" }
+                p class="doc" {
+                    "This guide is the walkthrough. An app can add its own journeys at "
+                    code { "/_triad/tour" }
+                    "; this page then sends you there, and "
+                    code { "/_triad#guide" }
+                    " and "
+                    code { "/_triad#tour" }
+                    " open the same place."
+                }
+            }
+        },
+    )
+}
+
+fn document(
+    title: &str,
+    active: &str,
+    chrome: &crate::chrome::ExplorerChrome,
+    body: Markup,
+) -> Markup {
     html! {
         (maud::DOCTYPE)
         html lang="en" {
@@ -72,24 +147,108 @@ pub fn page(title: &str, active: &str, body: Markup) -> Markup {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 title { "triad · " (title) }
-                style { (PreEscaped(STYLE)) }
+                style { (PreEscaped(STYLE)) (PreEscaped(crate::flow::CSS)) }
                 script type="module" src="/_triad/datastar-1.0.4.js" {}
             }
             body {
-                header {
-                    h1 { a href="/_triad/x/streams" { "triad" } }
-                    nav {
-                        @for (id, label, href) in TABS {
-                            a href=(href) class=(if *id == active { "on" } else { "" }) { (label) }
-                        }
-                    }
-                    form class="finder row" method="get" action="/_triad/x/find" {
-                        input name="q" placeholder="stream, event, position, correlation";
-                        button { "Find" }
-                    }
-                    span class="warn" { "dev only: unauthenticated" }
-                }
+                (explorer_header(active, chrome))
                 main { (body) }
+            }
+        }
+    }
+}
+
+fn explorer_header(active: &str, chrome: &crate::chrome::ExplorerChrome) -> Markup {
+    let guide = chrome.guide_href.as_str();
+    html! {
+        header class="xshell" {
+            h1 { a href=(guide) { "triad" } }
+            nav aria-label="Explorer" {
+                @for (id, label, fallback) in TABS {
+                    @let href = if *id == "guide" { guide } else { *fallback };
+                    @let on = *id == active;
+                    a href=(href) class=(if on { "on" } else { "" }) aria-current=[on.then_some("page")] { (label) }
+                }
+            }
+            @if !chrome.surfaces.is_empty() {
+                nav aria-label="App" {
+                    @for link in &chrome.surfaces {
+                        a href=(link.href) { (link.label) }
+                    }
+                }
+            }
+            form class="finder row" method="get" action="/_triad/x/find" {
+                input name="q" placeholder="stream, event, position, correlation";
+                button { "Find" }
+            }
+            span class="warn" { "dev only: unauthenticated" }
+        }
+    }
+}
+
+fn in_this_app(catalog: &Catalog, stage: crate::flow::Stage) -> String {
+    let aggregates = &catalog.aggregates;
+    let commands: Vec<String> = aggregates
+        .iter()
+        .flat_map(|aggregate| {
+            aggregate
+                .commands
+                .iter()
+                .map(move |command| format!("{}.{}", aggregate.name, command.name))
+        })
+        .collect();
+    let scenarios: usize = aggregates
+        .iter()
+        .map(|aggregate| aggregate.scenarios.len())
+        .sum();
+    let joined = |items: &[String]| -> String {
+        const MAX: usize = 8;
+        if items.len() <= MAX {
+            items.join(", ")
+        } else {
+            format!("{} and {} more", items[..MAX].join(", "), items.len() - MAX)
+        }
+    };
+    match stage {
+        crate::flow::Stage::Request => format!("{} aggregates", aggregates.len()),
+        crate::flow::Stage::Command => {
+            format!("{} commands: {}", commands.len(), joined(&commands))
+        }
+        crate::flow::Stage::Decide => {
+            format!("{scenarios} scenarios test decide with no server")
+        }
+        crate::flow::Stage::Log => "the Log and Trace tabs show each event in order".into(),
+        crate::flow::Stage::Process => {
+            let names: Vec<String> = catalog.processes.iter().map(|p| p.name.clone()).collect();
+            format!("{} processes: {}", names.len(), joined(&names))
+        }
+        crate::flow::Stage::Projection => {
+            let names: Vec<String> = catalog.projections.iter().map(|p| p.name.clone()).collect();
+            format!("{} projections: {}", names.len(), joined(&names))
+        }
+        crate::flow::Stage::Read => {
+            let names: Vec<String> = catalog
+                .projections
+                .iter()
+                .map(|p| format!("{} ({})", p.name, p.storage))
+                .collect();
+            format!("rows: {}", joined(&names))
+        }
+        crate::flow::Stage::Query => {
+            let names: Vec<String> = catalog.queries.iter().map(|q| q.name.clone()).collect();
+            format!("{} queries: {}", names.len(), joined(&names))
+        }
+        crate::flow::Stage::Live => {
+            let names: Vec<String> = catalog
+                .queries
+                .iter()
+                .filter(|query| query.live)
+                .map(|query| query.name.clone())
+                .collect();
+            if names.is_empty() {
+                "no live queries; pages read once".into()
+            } else {
+                format!("{} live queries: {}", names.len(), joined(&names))
             }
         }
     }

@@ -171,9 +171,20 @@ function setTab(tab) {
     if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
 }
+function guideHref() {
+  const tab = document.querySelector("[data-tab=guide]");
+  return tab ? tab.getAttribute("href") : "/_triad/x/guide";
+}
+// `#guide` and `#tour`, and a bare `/_triad`, are the one walkthrough. Old links land on it.
+function redirectWalkthrough() {
+  const name = location.hash.replace(/^#/, "").split(/[/?]/)[0];
+  if (name !== "" && name !== "guide" && name !== "tour") return false;
+  location.replace(guideHref().split("#")[0] + "#" + (name === "tour" ? "tour" : "guide"));
+  return true;
+}
 function crumbs(items, url) {
   const nav = $("crumbs");
-  const parts = [link("#guide", "lk", "Explorer")];
+  const parts = [link(guideHref(), "lk", "Explorer")];
   items.forEach(([label, href, mono], i) => {
     parts.push(el("span", { class: "sep", "aria-hidden": "true" }, "/"));
     if (i === items.length - 1) parts.push(el("span", { class: "cur" + (mono ? " mono" : ""), "aria-current": "page" }, label));
@@ -236,6 +247,7 @@ function replaceParams(params) {
 }
 
 async function route() {
+  if (redirectWalkthrough()) return;
   for (const fn of cleanups) fn();
   cleanups = [];
   const mine = ++token;
@@ -1428,6 +1440,7 @@ function frameView(name) {
 // Start.
 
 (async () => {
+  if (redirectWalkthrough()) return;
   let m = await getJson("/_triad/model");
   if (!m.ok) m = await getJson("/model");
   const [r, log, web] = await Promise.all([getJson("/_triad/routes"), getJson("/_triad/log?limit=1"), getJson("/_triad/web/features")]);
@@ -1439,11 +1452,6 @@ function frameView(name) {
   document.title = `triad · ${S.model.app}`;
   route();
 })();
-
-// The Tour tab appears when the app serves a guided tour of its own (debug builds).
-fetch("/_triad/tour", { method: "HEAD" })
-  .then((response) => { if (response.ok) $("tour-tab").hidden = false; })
-  .catch(() => {});
 
 // The Components tab appears when the app serves a triad-rs-web component gallery (debug builds).
 fetch("/_triad/components", { method: "HEAD" })

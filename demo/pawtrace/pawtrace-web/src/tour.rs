@@ -1,5 +1,6 @@
-//! The guided tour at `/_triad/tour`: five journeys through Pawtrace, each told step by step
-//! beside the code that does it. Debug builds only, like the dev dashboard that links to it.
+//! The walkthrough at `/_triad/tour`: the explorer's guide, then five journeys through Pawtrace,
+//! each told step by step beside the code that does it. Debug builds only. The page uses the
+//! explorer's nav, not the shop's header and footer. `/_triad#guide` and `/_triad#tour` open it.
 //!
 //! The code is not copied into this file. Each piece is marked in its own file with
 //! `// region: tour-…` and `// endregion`, read here with `include_str!`, and cut out with
@@ -8,11 +9,10 @@
 
 use axum::Router;
 use axum::extract::{Path, State};
-use axum::http::header::CONTENT_SECURITY_POLICY;
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
-use triad_http::Shared;
+use triad_http::{DashboardLink, ExplorerChrome, Shared, explorer_banner, guide_body};
 use triad_runtime::Store;
 use triad_web::maud::{Markup, html};
 use triad_web::teach::{self, Stage};
@@ -23,11 +23,39 @@ use crate::components::link::BreadcrumbProps;
 use crate::components::page_header::{PageHeaderProps, page_header};
 use crate::components::tour_step::{TourStepProps, prose, tour_step};
 use crate::session::Session;
-use crate::shell::{ShopNav, respond, shop_page};
-use crate::shop::pages::cart_badge;
+use crate::shell::respond;
 
-/// The tour's index.
+/// The tour's index. It is also the explorer's walkthrough: the guide, then these journeys.
 pub const TOUR: &str = "/_triad/tour";
+
+/// Links the explorer shows for Pawtrace. A plain triad-rs app names none of these.
+#[must_use]
+pub fn surfaces() -> Vec<DashboardLink> {
+    vec![
+        DashboardLink::new("/", "Storefront"),
+        DashboardLink::new("/admin", "Back office"),
+    ]
+}
+
+fn chrome() -> ExplorerChrome {
+    ExplorerChrome {
+        guide_href: TOUR.into(),
+        surfaces: surfaces(),
+    }
+}
+
+/// The walkthrough document: explorer nav, then `body`. No shop header or footer.
+fn tour_document(title: &str, session: &Session, body: Markup) -> Markup {
+    triad_web::page(
+        &format!("{title} · triad"),
+        html! {
+            div.app data-theme=(session.theme.as_str()) {
+                (explorer_banner("guide", &chrome()))
+                main.xmain id="main" { (body) }
+            }
+        },
+    )
+}
 
 /// Every file the tour quotes: its path from the repository root, and its text.
 const SOURCES: &[(&str, &str)] = &[
@@ -426,14 +454,10 @@ async fn latest<S: Store + 'static>(
     found
 }
 
-/// A tour page. The dev dashboard shows the tour in a frame, so it may be framed by this site.
+/// A walkthrough page. It is the explorer, not a frame inside the shop, so it uses the
+/// default policy (`frame-ancestors 'none'`).
 fn tour_page(session: &Session, status: StatusCode, page: Markup) -> Response {
-    let mut response = respond(session, status, page);
-    response.headers_mut().insert(
-        CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(triad_web::FRAMEABLE_CONTENT_SECURITY_POLICY),
-    );
-    response
+    respond(session, status, page)
 }
 
 /// Links open at the top level, so from inside the dashboard they leave the frame.
@@ -537,17 +561,14 @@ async fn index<S: Store + 'static>(
     headers: HeaderMap,
 ) -> Response {
     let session = Session::from_headers(&headers);
-    let cart = cart_badge(&runtime, &session).await;
+    let body = html! {
+        (guide_body(runtime.catalog()))
+        section id="tour" { (index_body()) }
+    };
     tour_page(
         &session,
         StatusCode::OK,
-        shop_page(
-            "Guided tour",
-            &session,
-            &ShopNav::default(),
-            cart,
-            index_body(),
-        ),
+        tour_document("Guide", &session, body),
     )
 }
 
@@ -557,7 +578,6 @@ async fn journey<S: Store + 'static>(
     headers: HeaderMap,
 ) -> Response {
     let session = Session::from_headers(&headers);
-    let cart = cart_badge(&runtime, &session).await;
     let Some((index, journey)) = JOURNEYS.iter().enumerate().find(|(_, j)| j.slug == slug) else {
         let body = html! {
             (page_header(&PageHeaderProps { title: "No such journey".into(), ..PageHeaderProps::default() }))
@@ -566,18 +586,16 @@ async fn journey<S: Store + 'static>(
         return tour_page(
             &session,
             StatusCode::NOT_FOUND,
-            shop_page("Guided tour", &session, &ShopNav::default(), cart, body),
+            tour_document("Guide", &session, body),
         );
     };
     let traced = latest(&runtime, journey.trace.0, journey.trace.1).await;
     tour_page(
         &session,
         StatusCode::OK,
-        shop_page(
-            &format!("{} · Guided tour", journey.title),
+        tour_document(
+            journey.title,
             &session,
-            &ShopNav::default(),
-            cart,
             journey_body(index, journey, traced),
         ),
     )
