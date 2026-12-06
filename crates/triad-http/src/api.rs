@@ -190,12 +190,16 @@ impl<S: Store + 'static> Api<S> {
     pub fn dashboard_link(mut self, href: impl Into<String>, label: impl Into<String>) -> Self {
         let href = href.into();
         let label = label.into();
-        if is_app_path(&href) && !label.is_empty() && !label.chars().any(char::is_control) {
-            self.links
-                .push(crate::chrome::DashboardLink { href, label });
-        } else {
+        if !is_app_path(&href) {
             tracing::warn!(href = %href, "dashboard link ignored; href must be a same-origin path");
+            return self;
         }
+        if label.is_empty() || label.chars().any(char::is_control) {
+            tracing::warn!("dashboard link ignored; the label must be non-empty text");
+            return self;
+        }
+        self.links
+            .push(crate::chrome::DashboardLink { href, label });
         self
     }
 
@@ -523,7 +527,16 @@ fn dashboard_routes<S: Store + 'static>(
                 }
             }),
         )
-        .route("/_triad/x/guide", get(guide_page::<S>))
+        .route(
+            "/_triad/x/guide",
+            get({
+                let mounted = Arc::clone(&mounted);
+                move |state| {
+                    let mounted = Arc::clone(&mounted);
+                    async move { guide_page(state, mounted).await }
+                }
+            }),
+        )
         .route(
             "/_triad/dashboard.js",
             get(|| async {
@@ -592,14 +605,21 @@ fn dashboard_routes<S: Store + 'static>(
         }))
 }
 
-async fn guide_page<S: Store>(State(rt): State<Shared<S>>) -> Response {
+async fn guide_page<S: Store>(
+    State(rt): State<Shared<S>>,
+    routes: Arc<Vec<(String, String)>>,
+) -> Response {
     let chrome = crate::chrome::current();
     if chrome.guide_href != crate::chrome::GUIDE_PATH {
         return Redirect::to(&chrome.guide_href).into_response();
     }
+    let pairs: Vec<(&str, &str)> = routes
+        .iter()
+        .map(|(name, base)| (name.as_str(), base.as_str()))
+        .collect();
     (
         [(header::CACHE_CONTROL, "no-store")],
-        crate::explore_view::guide_page(rt.catalog()),
+        crate::explore_view::guide_page(rt.catalog(), &pairs),
     )
         .into_response()
 }

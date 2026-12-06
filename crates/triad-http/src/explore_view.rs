@@ -16,7 +16,7 @@ const STYLE: &str = r#"
 body { margin:0; font:14px/1.45 system-ui,sans-serif; color:var(--fg); background:var(--bg); }
 header { display:flex; gap:1rem; align-items:center; flex-wrap:wrap; padding:.75rem 1.25rem;
   border-bottom:1px solid var(--line); }
-header h1 { font-size:1rem; margin:0; }
+header h1, header .brand { font-size:1rem; margin:0; font-weight:600; }
 header .warn { color:var(--err); font-size:.8rem; }
 nav a, nav span.tab { padding:.25rem .5rem; color:var(--muted); text-decoration:none;
   border-bottom:2px solid transparent; }
@@ -87,6 +87,12 @@ pub fn explorer_banner(active: &str, chrome: &crate::chrome::ExplorerChrome) -> 
 /// The guide half of the walkthrough: the flow, and where this app's model sits on it.
 #[must_use]
 pub fn guide_body(catalog: &Catalog) -> Markup {
+    guide_body_with(catalog, &[])
+}
+
+/// [`guide_body`] plus the JSON routes the dashboard mounted, so the request step can name them.
+#[must_use]
+pub fn guide_body_with(catalog: &Catalog, routes: &[(&str, &str)]) -> Markup {
     let picture = crate::flow::svg_with_id("guide-flow", &[]);
     html! {
         section class="walkthrough" id="guide" {
@@ -103,7 +109,7 @@ pub fn guide_body(catalog: &Catalog) -> Markup {
                         h3 { (stage.title()) }
                         p class="doc" { (stage.caption()) }
                         p { (stage.explain()) }
-                        p class="doc" { "In this app: " (in_this_app(catalog, stage)) }
+                        p class="doc" { "In this app: " (in_this_app(catalog, routes, stage)) }
                     }
                 }
             }
@@ -111,13 +117,13 @@ pub fn guide_body(catalog: &Catalog) -> Markup {
     }
 }
 
-pub fn guide_page(catalog: &Catalog) -> Markup {
+pub fn guide_page(catalog: &Catalog, routes: &[(&str, &str)]) -> Markup {
     page(
         "Guide",
         "guide",
         html! {
             (crumbs(&[("Guide", None)]))
-            (guide_body(catalog))
+            (guide_body_with(catalog, routes))
             section class="walkthrough" id="tour" {
                 h2 { "Tour" }
                 p class="doc" {
@@ -162,7 +168,7 @@ fn explorer_header(active: &str, chrome: &crate::chrome::ExplorerChrome) -> Mark
     let guide = chrome.guide_href.as_str();
     html! {
         header class="xshell" {
-            h1 { a href=(guide) { "triad" } }
+            p class="brand" { a href=(guide) { "triad" } }
             nav aria-label="Explorer" {
                 @for (id, label, fallback) in TABS {
                     @let href = if *id == "guide" { guide } else { *fallback };
@@ -170,10 +176,12 @@ fn explorer_header(active: &str, chrome: &crate::chrome::ExplorerChrome) -> Mark
                     a href=(href) class=(if on { "on" } else { "" }) aria-current=[on.then_some("page")] { (label) }
                 }
             }
-            @if !chrome.surfaces.is_empty() {
+            @if chrome.surfaces.iter().any(|link| crate::chrome::is_app_path(&link.href)) {
                 nav aria-label="App" {
                     @for link in &chrome.surfaces {
-                        a href=(link.href) { (link.label) }
+                        @if crate::chrome::is_app_path(&link.href) {
+                            a href=(link.href) { (link.label) }
+                        }
                     }
                 }
             }
@@ -186,7 +194,7 @@ fn explorer_header(active: &str, chrome: &crate::chrome::ExplorerChrome) -> Mark
     }
 }
 
-fn in_this_app(catalog: &Catalog, stage: crate::flow::Stage) -> String {
+fn in_this_app(catalog: &Catalog, routes: &[(&str, &str)], stage: crate::flow::Stage) -> String {
     let aggregates = &catalog.aggregates;
     let commands: Vec<String> = aggregates
         .iter()
@@ -210,7 +218,28 @@ fn in_this_app(catalog: &Catalog, stage: crate::flow::Stage) -> String {
         }
     };
     match stage {
-        crate::flow::Stage::Request => format!("{} aggregates", aggregates.len()),
+        crate::flow::Stage::Request => {
+            if routes.is_empty() {
+                format!("{} aggregates", aggregates.len())
+            } else {
+                let json: Vec<String> = routes
+                    .iter()
+                    .map(|(name, base)| format!("{name} at {base}"))
+                    .collect();
+                let mounted: std::collections::BTreeSet<&str> =
+                    routes.iter().map(|(name, _)| *name).collect();
+                let rest: Vec<String> = aggregates
+                    .iter()
+                    .filter(|aggregate| !mounted.contains(aggregate.name.as_str()))
+                    .map(|aggregate| aggregate.name.clone())
+                    .collect();
+                let mut text = format!("JSON: {}", joined(&json));
+                if !rest.is_empty() {
+                    text.push_str(&format!(". no JSON route: {}", joined(&rest)));
+                }
+                text
+            }
+        }
         crate::flow::Stage::Command => {
             format!("{} commands: {}", commands.len(), joined(&commands))
         }

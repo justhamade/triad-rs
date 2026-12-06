@@ -460,9 +460,8 @@ fn tour_page(session: &Session, status: StatusCode, page: Markup) -> Response {
     respond(session, status, page)
 }
 
-/// Links open at the top level, so from inside the dashboard they leave the frame.
 fn top_link(label: &str, href: &str) -> Markup {
-    html! { a.link href=(href) target="_top" { (label) } }
+    html! { a.link href=(href) { (label) } }
 }
 
 fn stage_list(stages: &[Stage]) -> Markup {
@@ -548,8 +547,8 @@ fn journey_body(index: usize, journey: &Journey, traced: Option<u64>) -> Markup 
                 }))
             } @else {
                 (card_with(&CardProps::titled("That's the tour", "tour-next").action("Back to the start", TOUR), None, html! {
-                    p { "The dev dashboard has the rest: every aggregate, scenario, projection and query, with its source." }
-                    p { (top_link("Open the dev dashboard", "/_triad")) }
+                    p { "The Model tab has every aggregate, scenario, projection and query, with its source." }
+                    p { (top_link("Open the model", "/_triad#model")) }
                 }))
             }
         }
@@ -729,5 +728,11 @@ mod tests {
                 journey.slug
             );
         }
+        let last = JOURNEYS.len() - 1;
+        let end = journey_body(last, &JOURNEYS[last], None).into_string();
+        assert!(
+            end.contains("/_triad#model"),
+            "the last journey opens the model, not the walkthrough again"
+        );
     }
 }

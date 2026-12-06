@@ -243,8 +243,8 @@ async fn the_guided_tour_follows_each_journey_through_real_code() {
     let (_, html) = get(&app, "/_triad/tour/declined").await;
     assert!(html.contains("/_triad#trace="), "{html}");
     assert!(
-        html.contains(r#"target="_top""#),
-        "links leave the dashboard's frame"
+        !html.contains("target=\"_top\""),
+        "the tour is the page, not a frame"
     );
 
     // The walkthrough is the explorer, so it is not framed. The shop is not either.

@@ -175,11 +175,19 @@ function guideHref() {
   const tab = document.querySelector("[data-tab=guide]");
   return tab ? tab.getAttribute("href") : "/_triad/x/guide";
 }
-// `#guide` and `#tour`, and a bare `/_triad`, are the one walkthrough. Old links land on it.
+// begin:walkthrough-target
+// `#guide` and `#tour`, and a bare `/_triad`, are the one walkthrough. Anything else stays.
+function walkthroughTarget(hash, guideHref) {
+  const name = String(hash || "").replace(/^#/, "").split(/[/?]/)[0];
+  if (name !== "" && name !== "guide" && name !== "tour") return null;
+  const base = String(guideHref || "/_triad/x/guide").split("#")[0];
+  return base + "#" + (name === "tour" ? "tour" : "guide");
+}
+// end:walkthrough-target
 function redirectWalkthrough() {
-  const name = location.hash.replace(/^#/, "").split(/[/?]/)[0];
-  if (name !== "" && name !== "guide" && name !== "tour") return false;
-  location.replace(guideHref().split("#")[0] + "#" + (name === "tour" ? "tour" : "guide"));
+  const target = walkthroughTarget(location.hash, guideHref());
+  if (!target) return false;
+  location.replace(target);
   return true;
 }
 function crumbs(items, url) {
@@ -257,7 +265,7 @@ async function route() {
   window.scrollTo(0, 0);
   const views = { guide: guideView, model: modelView, queries: queriesView, projections: projectionsView,
     streams: streamsView, stream: streamView, event: eventView, events: (r, p, l) => eventsView("events", p, l),
-    log: (r, p, l) => eventsView("log", p, l), trace: traceView, tour: frameView("tour"), components: frameView("components") };
+    log: (r, p, l) => eventsView("log", p, l), trace: traceView, components: frameView("components") };
   const render = views[name] || guideView;
   try { await render(rest, params, live); } catch (error) {
     if (live()) put(view(), el("div", { class: "box emp" }, el("span", { class: "er b" }, "This view failed"), el("span", { class: "mono" }, String(error))));
@@ -1425,14 +1433,13 @@ async function projectionsView(rest, params, live) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Tour and Components: debug pages the app serves itself, in a frame.
+// Components: the gallery the app serves itself, in a frame. The tour is a real page now.
 
 function frameView(name) {
   return () => {
     setTab(name);
-    const path = name === "tour" ? "/_triad/tour" : "/_triad/components";
-    crumbs([[name === "tour" ? "Tour" : "Components"]], path);
-    put(view(), el("iframe", { class: "gallery", title: name === "tour" ? "Guided tour" : "Component gallery", src: path }));
+    crumbs([["Components"]], "/_triad/components");
+    put(view(), el("iframe", { class: "gallery", title: "Component gallery", src: "/_triad/components" }));
   };
 }
 

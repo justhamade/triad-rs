@@ -80,12 +80,20 @@ pub fn surfaces_markup(links: &[DashboardLink]) -> String {
         return String::new();
     }
     let mut out = String::from(r#"<nav class="surfaces" aria-label="App">"#);
+    let mut any = false;
     for link in links {
+        if !is_app_path(&link.href) {
+            continue;
+        }
+        any = true;
         out.push_str("<a href=\"");
         out.push_str(&escape_html(&link.href));
         out.push_str("\">");
         out.push_str(&escape_html(&link.label));
         out.push_str("</a>");
+    }
+    if !any {
+        return String::new();
     }
     out.push_str("</nav>");
     out
@@ -97,7 +105,7 @@ pub const BANNER_CSS: &str = "\
 .xshell{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem 1rem;padding:.75rem 1.25rem;\
 border-bottom:1px solid var(--line,#d2d2d7);background:var(--bg,#fff);color:var(--ink,#1d1d1f);\
 font:14px/1.45 system-ui,sans-serif;flex:none}\
-.xshell h1{font-size:1rem;margin:0;font-weight:600}\
+.xshell .brand{font-size:1rem;margin:0;font-weight:600}\
 .xshell a{color:inherit;text-decoration:none}\
 .xshell nav[aria-label=Explorer]{display:flex;flex-wrap:wrap}\
 .xshell nav[aria-label=Explorer] a{padding:.25rem .5rem;color:var(--ink-3,#6e6e73);\
@@ -149,6 +157,51 @@ mod tests {
         assert!(html.contains("aria-label=\"App\""));
         assert!(html.contains("A &amp; B"));
         assert!(html.contains("href=\"/admin\""));
-        assert!(!html.contains("A & B<"));
+    }
+
+    #[test]
+    fn a_script_href_is_not_rendered() {
+        let html = surfaces_markup(&[
+            DashboardLink::new("javascript:alert(1)", "Run"),
+            DashboardLink::new("/admin", "Back office"),
+        ]);
+        assert!(!html.contains("javascript:"));
+        assert!(html.contains("href=\"/admin\""));
+    }
+
+    /// The hash redirect is client-side. Run the function from `dashboard.js`, not a copy.
+    #[test]
+    fn old_guide_and_tour_hashes_redirect() {
+        let js = include_str!("dashboard.js");
+        let start = js
+            .find("// begin:walkthrough-target")
+            .expect("start marker");
+        let end = js.find("// end:walkthrough-target").expect("end marker");
+        let function = &js[start..end];
+        let program = format!(
+            "{function}\nconst cases = [\n\
+             ['', '/_triad/x/guide', '/_triad/x/guide#guide'],\n\
+             ['#guide', '/_triad/x/guide', '/_triad/x/guide#guide'],\n\
+             ['#tour', '/_triad/x/guide', '/_triad/x/guide#tour'],\n\
+             ['#tour/add-to-cart', '/_triad/tour', '/_triad/tour#tour'],\n\
+             ['#model', '/_triad/x/guide', null],\n\
+             ['#trace=7', '/_triad/tour', null],\n\
+             ['#streams/Account', '/_triad/x/guide', null],\n\
+             ];\n\
+             for (const [hash, href, want] of cases) {{\n\
+               const got = walkthroughTarget(hash, href);\n\
+               if (got !== want) {{ console.error(JSON.stringify({{hash, got, want}})); process.exit(1); }}\n\
+             }}\n"
+        );
+        let output = std::process::Command::new("node")
+            .arg("-e")
+            .arg(&program)
+            .output()
+            .expect("node runs the walkthrough redirect");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
 }

@@ -678,6 +678,7 @@ async fn dev_dashboard_has_one_guide_and_no_dead_app_links() {
     let guide = String::from_utf8_lossy(&response.into_body().collect().await.unwrap().to_bytes())
         .into_owned();
     assert!(guide.contains("How this app works"));
+    assert!(guide.contains("Account at /accounts"), "{guide}");
     assert!(guide.contains("id=\"guide\""));
     assert!(guide.contains("id=\"tour\""));
     assert!(guide.contains("aria-label=\"Explorer\""));
