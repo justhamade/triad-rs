@@ -507,7 +507,8 @@ function showQuery(box, query) {
       el("span", { class: "q" }, "reads"), link(H.model(query.projection, "projection"), "mono pj lk", query.projection), query.live ? el("span", { class: "live" }, "live") : "",
       el("span", { style: "margin-left:auto" }, link(H.query(query.name), "btn", "Run it"))),
     el("p", { class: "doc" }, query.doc || "", query.live ? " Live: an open page receives the row again over server-sent events whenever it changes." : ""),
-    (query.params || []).length ? el("p", { class: "q2" }, "Parameters: ", query.params.map((p) => el("span", { class: "mono", style: "margin-right:8px" }, p.name))) : "",
+    (query.params || []).length ? el("p", { class: "q2" }, "Parameters: ", query.params.map((p) => el("span", { class: "mono", style: "margin-right:8px", title: p.doc || null },
+      p.name, p.required ? "" : "?", ": ", el("span", { class: "q" }, paramLabel(p))))) : "",
     el("h3", {}, `Scenarios · ${query.scenarios.length}`),
     query.scenarios.map((sc) => scenarioCard(sc.name, sc.source, [
       ["given", sc.given.length ? sc.given.map((g) => el("span", { class: "mono ev", title: pretty(g) }, variant(g))) : el("span", { class: "q" }, "no events")],
@@ -1267,6 +1268,7 @@ async function traceView(rest, params, live) {
 // like `order_id` or `order`; else the path segment before it (`/products/{sku}` is Product).
 function paramAggregate(query, param) {
   const aggs = S.model.aggregates.map((a) => a.name);
+  if (param.id_of && aggs.includes(param.id_of)) return param.id_of;
   const snake = (name) => name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
   const kebabPlural = (name) => { const k = snake(name).replace(/_/g, "-"); return k.endsWith("y") ? k.slice(0, -1) + "ies" : k.endsWith("s") ? k + "es" : k + "s"; };
   const token = "{" + param.name + "}";
@@ -1282,6 +1284,23 @@ function paramAggregate(query, param) {
   const owners = new Set((projection ? projection.reads : []).map((r) => r.split(".")[0]));
   if (owners.size === 1 && param.name === "id") return [...owners][0];
   return null;
+}
+
+// A typed parameter's schema (`QueryDecl::param_type`), read for the input and the label.
+function paramKind(param) {
+  const schema = param.schema || {};
+  const choices = Array.isArray(schema.enum) ? schema.enum.filter((v) => typeof v === "string")
+    : Array.isArray(schema.oneOf) ? schema.oneOf.map((v) => v.const).filter((v) => typeof v === "string") : [];
+  if (choices.length) return { kind: "choice", choices };
+  const type = Array.isArray(schema.type) ? schema.type.find((t) => t !== "null") : schema.type;
+  return { kind: type || "text", format: schema.format };
+}
+function paramLabel(param) {
+  if (param.id_of) return `id of ${param.id_of}`;
+  if (!param.schema) return "text";
+  const k = paramKind(param);
+  if (k.kind === "choice") return "one of " + k.choices.join(", ");
+  return k.format ? `${k.kind} (${k.format})` : k.kind;
 }
 
 async function queriesView(rest, params, live) {
@@ -1308,9 +1327,15 @@ async function queriesView(rest, params, live) {
       if (!values[param.name]) values[param.name] = ids[ids.length - 1].id;
       return idPicker(param, aggregate, ids, values);
     }
-    const input = el("input", { class: "inp", style: "width:180px", value: values[param.name], placeholder: param.required ? "required" : "optional", "aria-label": param.name,
-      oninput: (e) => { values[param.name] = e.target.value; } });
-    return el("label", { class: "fld" }, el("span", { class: "lbl" }, param.name, el("span", { class: "mono" }, param.required ? "" : " · optional")), input);
+    const k = paramKind(param);
+    const set = (e) => { values[param.name] = e.target.value; };
+    const choices = k.kind === "choice" ? k.choices : k.kind === "boolean" ? ["true", "false"] : null;
+    const input = choices
+      ? el("select", { class: "inp", style: "width:180px", "aria-label": param.name, onchange: set },
+        el("option", { value: "" }, param.required ? "pick one" : "any"), choices.map((c) => el("option", { value: c, selected: c === values[param.name] }, c)))
+      : el("input", { class: "inp", style: "width:180px", value: values[param.name], placeholder: param.required ? "required" : "optional", "aria-label": param.name,
+        type: k.kind === "integer" || k.kind === "number" ? "number" : null, step: k.kind === "integer" ? "1" : k.kind === "number" ? "any" : null, oninput: set });
+    return el("label", { class: "fld", title: param.doc || null }, el("span", { class: "lbl" }, param.name, el("span", { class: "mono" }, param.required ? "" : " · optional", " · ", paramLabel(param))), input);
   });
   const out = el("div");
   const run = async () => {

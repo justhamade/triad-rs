@@ -200,7 +200,14 @@ The declaration is in the catalog and the gate whether or not HTTP serves it. `d
 `QueryRoute::scope` rewrites parameters (a tenant-scoped id, the same job as
 `AggregateRoute::map_id` for commands). The server's `/openapi.json` lists only the queries
 that were mounted. The dev dashboard has a form for each declared query, and a parameter that
-is an id is a picker of streams or projection rows. The gate fails a
+is an id is a picker of streams or projection rows.
+
+Give a parameter a type so the catalog, OpenAPI and the dashboard know it, instead of guessing
+from its name: `.param_type::<u32>("page")` (its JSON Schema; the dashboard shows a number box,
+or a choice for a unit enum), `.param_id_of("customer", "Customer")` (a picker of that
+aggregate's streams; `check` refuses an aggregate the app does not register) and
+`.param_doc("page", "1-based page")`. The block `query::<R>(..)` has the same three methods.
+The value still reaches `select` as a JSON string. The gate fails a
 query that has no scenario. The scenario folds the events through the projection and runs the
 function, with no database.
 

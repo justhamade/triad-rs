@@ -94,6 +94,8 @@ const document = {
   },
   querySelector: () => null,
   querySelectorAll: () => [],
+  addEventListener() {},
+  removeEventListener() {},
 };
 const hashListeners = [];
 const window = {
@@ -164,7 +166,15 @@ const model = {
     name: "Account", doc: "", persistence: "event_sourced", commands: [],
     events: [{ name: "Opened" }, { name: "Deposited" }], invariants: [], scenarios: [],
   }],
-  projections: [], queries: [], processes: [],
+  projections: [], processes: [],
+  queries: [{
+    name: "Orders", doc: "", projection: "OrderList", route: "/orders/{acct}", live: false, scenarios: [],
+    params: [
+      { name: "acct", doc: "", required: true, id_of: "Account" },
+      { name: "page", doc: "1-based page", required: false, schema: { type: "integer", format: "uint32" } },
+      { name: "status", doc: "", required: false, schema: { type: "string", enum: ["open", "closed"] } },
+    ],
+  }],
 };
 
 const errors = [];
@@ -186,6 +196,7 @@ globalThis.fetch = (url, options = {}) => {
   if (options.method === "HEAD") return Promise.resolve({ ok: false, status: 404 });
   if (path === "/_triad/model" || path === "/model") return respond(model);
   if (path === "/_triad/routes") return respond([]);
+  if (path === "/_triad/streams") return respond({ head: 3, aggregates: [{ name: "Account", streams: [{ id: "a1", version: 2, position: 1 }] }] });
   if (path === "/_triad/web/features") return respond([]);
   if (path === "/_triad/log") return respond({ records: [], head: 3, position: 3, lag: 0, waiting_at: null, waiting_ms: null });
   if (path === "/_triad/trace/2") return respond(trace);
@@ -256,4 +267,27 @@ const pagedText = vm.runInContext("__viewText()", context);
 if (!pagedText.includes("Notified")) fail(`second page not appended: ${pagedText}`);
 if (pagedText.includes("Load the events after")) fail(`button stayed after the last page: ${pagedText}`);
 if (errors.length) fail(errors.join("\n"));
-console.log("event view rendered; stream view names the open hole; time travel replays v1; a long trace pages");
+
+// Typed query parameters: the catalog's id_of and schema choose the input and the label.
+vm.runInContext("__go('#queries/Orders')", context);
+await settle();
+const queryText = vm.runInContext("__viewText()", context);
+if (queryText.includes("This view failed")) fail(`queries view crashed: ${queryText}`);
+for (const want of ["Account id", "integer (uint32)", "one of open, closed"]) {
+  if (!queryText.includes(want)) fail(`query parameter label "${want}" missing: ${queryText}`);
+}
+const inputs = vm.runInContext(`(() => {
+  const found = { number: 0, select: 0 };
+  const visit = (node) => {
+    if (node.tagName === "INPUT" && node.attrs.type === "number") found.number++;
+    if (node.tagName === "SELECT" && node.textContent.includes("closed")) found.select++;
+    (node.children || []).forEach(visit);
+  };
+  visit(document.getElementById("view"));
+  return found;
+})()`, context);
+if (inputs.number !== 1) fail(`the integer parameter is not a number box: ${JSON.stringify(inputs)}`);
+if (inputs.select !== 1) fail(`the enum parameter is not a select: ${JSON.stringify(inputs)}`);
+if (!queryText.includes("a1")) fail(`id_of did not give a stream picker: ${queryText}`);
+if (errors.length) fail(errors.join("\n"));
+console.log("event view rendered; stream view names the open hole; time travel replays v1; a long trace pages; typed query parameters");

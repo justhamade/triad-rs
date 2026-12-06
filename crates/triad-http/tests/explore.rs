@@ -110,6 +110,19 @@ async fn a_visitor_reaches_a_stream_and_a_query_without_typing_an_id() {
     let (status, form) = text(&app, "GET", "/_triad/x/queries/Balance", None).await;
     assert_eq!(status, StatusCode::OK, "{form}");
     assert!(form.contains("<select"), "the id is a picker: {form}");
+    assert!(
+        form.contains("id of Account"),
+        "the declared type shows: {form}"
+    );
+    assert!(
+        form.contains("The account id."),
+        "the parameter doc shows: {form}"
+    );
+    let (_, home) = text(&app, "GET", "/_triad/x/queries", None).await;
+    assert!(
+        home.contains("id of Account"),
+        "the catalog lists typed parameters: {home}"
+    );
     assert!(form.contains(">a1</option>"), "{form}");
 
     let (status, denied) = text(&app, "GET", "/_triad/x/queries/Balance?id=a1", None).await;

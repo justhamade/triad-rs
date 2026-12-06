@@ -315,6 +315,8 @@ async fn query_page<S: Store>(
             required: param.required,
             value,
             options,
+            kind: view::ParamKind::of(&param.schema),
+            label: view::param_label(param),
         });
     }
     // The field values above borrow `raw` and `model`. Build the result first so the
@@ -355,6 +357,19 @@ enum Picker {
 }
 
 fn picker_for(catalog: &Catalog, query: &triad_core::QueryModel, param: &str) -> Picker {
+    // A declared `param_id_of` wins over every guess below.
+    if let Some(aggregate) = query
+        .params
+        .iter()
+        .find(|candidate| candidate.name == param)
+        .and_then(|candidate| candidate.id_of.as_ref())
+        .filter(|aggregate| catalog.aggregate(aggregate).is_some())
+    {
+        return Picker::Ids {
+            aggregates: vec![aggregate.clone()],
+            projection: None,
+        };
+    }
     let placeholders = placeholders(&query.route);
     let key =
         query.by_key && (placeholders.iter().any(|name| name == param) || query.params.len() == 1);
