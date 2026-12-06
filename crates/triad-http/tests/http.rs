@@ -535,7 +535,7 @@ async fn dev_dashboard_shows_streams_and_the_log() {
     let (status, _, streams) = send(&app, "GET", "/_triad/streams", None).await;
     assert_eq!(status, StatusCode::OK, "{streams}");
     assert_eq!(streams["head"], 2);
-    assert_eq!(streams["truncated"], false);
+    assert_eq!(streams["aggregates"][0]["truncated"], false);
     assert_eq!(streams["aggregates"][0]["name"], "Account");
     assert_eq!(streams["aggregates"][0]["persistence"], "event_sourced");
     let listed = &streams["aggregates"][0]["streams"];
@@ -787,6 +787,10 @@ async fn projections_endpoint_lists_position_lag_and_stale_versions() {
         .append_events("Item", "a", 0, &[noted()])
         .await
         .unwrap();
+    store
+        .append_events("Item", "b", 0, &[noted()])
+        .await
+        .unwrap();
     ProjectionRunner::new(&shape_app(1), Arc::clone(&store))
         .catch_up()
         .await
@@ -810,6 +814,38 @@ async fn projections_endpoint_lists_position_lag_and_stale_versions() {
     )
     .await;
     assert_eq!(old["rows"][0]["row"]["label"], "old", "{old}");
+    // Keyset pages in key order: a full page names the key to read after.
+    let (_, _, page) = send(
+        &app,
+        "GET",
+        "/_triad/projections/HttpShape/rows?limit=1",
+        None,
+    )
+    .await;
+    assert_eq!(page["rows"].as_array().unwrap().len(), 1, "{page}");
+    assert_eq!(page["next_after"], "a", "{page}");
+    let (_, _, next) = send(
+        &app,
+        "GET",
+        "/_triad/projections/HttpShape/rows?limit=1&after=a",
+        None,
+    )
+    .await;
+    assert_eq!(next["rows"][0]["key"], "b", "{next}");
+    let (_, _, all) = send(&app, "GET", "/_triad/projections/HttpShape/rows", None).await;
+    assert_eq!(all["rows"].as_array().unwrap().len(), 2, "{all}");
+    assert!(
+        all["next_after"].is_null(),
+        "a short page is the last: {all}"
+    );
+    let (_, _, none) = send(
+        &app,
+        "GET",
+        "/_triad/projections/HttpShape/rows?q=nothing-like-this",
+        None,
+    )
+    .await;
+    assert_eq!(none["rows"].as_array().unwrap().len(), 0, "{none}");
     let (status, _, _) = send(&app, "GET", "/_triad/projections/Nope/rows", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _, body) = send(&app, "GET", "/_triad/projections", None).await;
@@ -900,4 +936,27 @@ async fn a_mounted_query_uses_its_authorize_and_scope_hooks() {
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     let body: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(body["label"], "old");
+}
+
+#[tokio::test]
+async fn dev_dashboard_reads_a_stream_longer_than_one_log_page() {
+    let app = api(true);
+    let open = json!({"Open": {"owner": "alice", "overdraft_limit_cents": 0}});
+    let (status, _, out) = send(&app, "POST", "/accounts/long/commands", Some(open)).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    for _ in 1..600 {
+        let deposit = json!({"Deposit": {"amount_cents": 1}});
+        let (status, _, out) = send(&app, "POST", "/accounts/long/commands", Some(deposit)).await;
+        assert_eq!(status, StatusCode::OK, "{out}");
+    }
+    let (status, _, body) = send(&app, "GET", "/_triad/streams/Account/long", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let records = body["records"].as_array().unwrap();
+    assert_eq!(records.len(), 600, "every record, across two log pages");
+    assert_eq!(records[599]["position"], 600);
+    let (_, _, streams) = send(&app, "GET", "/_triad/streams", None).await;
+    assert_eq!(
+        streams["aggregates"][0]["streams"][0]["version"], 600,
+        "{streams}"
+    );
 }

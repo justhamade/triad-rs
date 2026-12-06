@@ -83,7 +83,7 @@ function idTime(id) {
   const ms = parseInt(hex.slice(0, 12), 16);
   return Number.isFinite(ms) ? ms : null;
 }
-const at = (r) => r && r.recorded_at_ms ? r.recorded_at_ms : idTime(r && r.event_id);
+const timeOf = (r) => r && r.recorded_at_ms ? r.recorded_at_ms : idTime(r && r.event_id);
 const clock = (ms) => ms == null ? "—" : new Date(ms).toISOString().slice(11, 23);
 const minute = (ms) => new Date(ms).toISOString().slice(11, 16);
 const stamp = (ms) => ms == null ? "—" : new Date(ms).toISOString().replace("T", " ").slice(0, 23) + "Z";
@@ -607,7 +607,7 @@ async function streamsView(rest, params, live) {
       el("span", { class: "ah" }, el("span", { class: "mono b", style: "font-size:13px" }, a.name), el("span", { class: "tag" }, modeLabel(a.persistence)),
         el("span", { class: "mono q2", style: "margin-left:auto" }, plural(counts[a.name] || 0, "stream"))),
       el("span", { class: "q", style: "font-size:12px" }, a.doc || via(a.name).short))));
-  if (!index.body.head) return put(view(), hd, cards, noEvents());
+  if (!index.body.aggregates.some((a) => a.streams.length)) return put(view(), hd, cards, noEvents());
   if (!agg) return put(view(), hd, el("div", { class: "box emp" }, "This model declares no aggregate."));
   let q = params.get("q") || "", page = Number(params.get("page")) || 0;
   const all = streamsOf(index, agg);
@@ -634,7 +634,7 @@ async function streamsView(rest, params, live) {
         !all.length ? el("div", { style: "padding:14px 12px", class: "q" }, `No ${agg} stream has been written yet.`) : ""]),
       el("div", { style: "display:flex;align-items:center;gap:8px;padding:8px 12px", class: "q" },
         el("span", { class: "mono" }, rows.length ? `${page * PAGE + 1}–${Math.min(rows.length, page * PAGE + PAGE)} of ${rows.length}` : "0 of 0"),
-        index.body.truncated ? el("span", {}, `· listed the first ${index.body.limit} streams only`) : "",
+        (index.body.aggregates.find((a) => a.name === agg) || {}).truncated ? el("span", {}, `· listed the first ${index.body.limit} streams only`) : "",
         el("span", { style: "margin-left:auto" }),
         el("button", { class: "btn sm", type: "button", disabled: page === 0, onclick: () => { page--; draw(); } }, "Previous"),
         el("button", { class: "btn sm", type: "button", disabled: page >= pages - 1, onclick: () => { page++; draw(); } }, `Next ${PAGE}`)));
@@ -663,7 +663,7 @@ async function streamView(rest, params, live) {
   const agg = S.model.aggregates.find((a) => a.name === aggName) || { events: [] };
   const records = b.records || [];
   const first = records[0], last = records[records.length - 1];
-  const lastTime = last ? at(last) : null;
+  const lastTime = last ? timeOf(last) : null;
   const state = { types: new Set(params.getAll("type")), order: params.get("order") === "old" ? "old" : "new", open: new Set(last ? [last.position] : []), from: null, to: null };
   const head = [
     el("div", { class: "mono q", style: "font-size:12px;margin-bottom:2px" }, aggName),
@@ -682,7 +682,7 @@ async function streamView(rest, params, live) {
   const catalog = agg.events.map((e) => e.name);
   for (const r of records) if (!catalog.includes(r.event_type)) catalog.push(r.event_type);
   const pills = el("span", { style: "display:contents" });
-  const from = el("input", { id: "sfrom", class: "inp", style: "width:150px", placeholder: first ? stamp(at(first)).slice(0, 16) : "2026-01-01 00:00" });
+  const from = el("input", { id: "sfrom", class: "inp", style: "width:150px", placeholder: first ? stamp(timeOf(first)).slice(0, 16) : "2026-01-01 00:00" });
   const to = el("input", { id: "sto", class: "inp", style: "width:150px", placeholder: "now" });
   const summary = el("span", { class: "q" });
   const seg = el("div", { class: "seg", role: "group", "aria-label": "Order", style: "margin-left:auto" });
@@ -693,7 +693,7 @@ async function streamView(rest, params, live) {
         onclick: () => { state.types.has(name) ? state.types.delete(name) : state.types.add(name); draw(); } }, name, el("span", { class: "n" }, String(n))); }));
     put(seg, [["new", "Newest first"], ["old", "Oldest first"]].map(([k, label]) =>
       el("button", { type: "button", "aria-pressed": String(state.order === k), onclick: () => { state.order = k; draw(); } }, label)));
-    let rows = records.filter((r) => (!state.types.size || state.types.has(r.event_type)) && inRange(at(r), state.from, state.to));
+    let rows = records.filter((r) => (!state.types.size || state.types.has(r.event_type)) && inRange(timeOf(r), state.from, state.to));
     if (state.order === "new") rows = rows.slice().reverse();
     summary.textContent = `${rows.length} of ${plural(records.length, "event")} · ${state.order === "new" ? "newest at the top" : "oldest at the top"}`;
     const p = new URLSearchParams(); for (const t of state.types) p.append("type", t); if (state.order === "old") p.set("order", "old"); replaceParams(p);
@@ -714,7 +714,7 @@ async function streamView(rest, params, live) {
 const inRange = (t, from, to) => (from == null || (t != null && t >= from)) && (to == null || (t != null && t <= to));
 
 function metaList(r, extra = []) {
-  const t = at(r);
+  const t = timeOf(r);
   const proc = processOf(r.meta);
   return el("dl", { class: "meta" },
     el("dt", {}, "event id"), el("dd", {}, link(H.event(r.position), "lk", r.event_id)),
@@ -738,7 +738,7 @@ function timelineRow(r, state, draw) {
       el("button", { type: "button", class: "chev", "aria-expanded": String(open), "aria-label": `${open ? "Collapse" : "Expand"} event #${r.position}`, onclick: toggle }, svg(CHEVRON)),
       el("span", { class: "dot", "aria-hidden": "true" }),
       el("span", { class: "mono q" }, "v" + r.stream_version), link(H.event(r.position), "mono lk q2", "#" + r.position),
-      el("span", { class: "mono q" }, clock(at(r))), link(H.event(r.position), "mono ev b", r.event_type),
+      el("span", { class: "mono q" }, clock(timeOf(r))), link(H.event(r.position), "mono ev b", r.event_type),
       el("span", { class: "mono q pv" }, preview(r.payload)), link(H.trace(r.position), "lk q", "trace")),
     open ? el("div", { class: "tld open" },
       el("div", {}, el("div", { class: "lbl" }, `Payload · schema v${r.schema_version}`), jsonView(r.payload)),
@@ -765,7 +765,7 @@ async function eventView(rest, params, live) {
   const cause = e.meta.causation_id ? byId[e.meta.causation_id] : null;
   const effects = [];
   for (let i = at + 1; i < events.length && events[i].depth > e.depth; i++) effects.push(events[i]);
-  const time = at(e);
+  const time = timeOf(e);
   crumbs([["Events", "#events"], [e.event_type, H.log({ type: e.event_type })], ["#" + e.position, null, true]], `/_triad/trace/${position}`);
   const proc = e.process;
   put(view(),
@@ -794,7 +794,7 @@ async function eventView(rest, params, live) {
           e.projections.length ? [el("span", { class: "q" }, "updated"), e.projections.map((p) => link(H.projection(p.name), "pj mono lk", p.name))] : el("span", { class: "q" }, "· no projection reads it"),
           e.queries.length ? [el("span", { class: "q" }, "read by"), e.queries.map((q) => [link(H.query(q.name), "mono lk", q.name), q.live ? el("span", { class: "live" }, "live") : ""])] : ""))),
     el("h2", { id: "effects", style: "margin:24px 0 8px" }, "Caused by this event ", el("span", { class: "q", style: "font-weight:400" }, `${plural(effects.length, "event")}, by causation`)),
-    effects.length ? el("div", { class: "box" }, effects.map((x) => { const dt = at(x);
+    effects.length ? el("div", { class: "box" }, effects.map((x) => { const dt = timeOf(x);
       return el("div", { class: "eff" }, el("span", { class: "mono q2" }, "#" + x.position),
         el("span", { class: "mono q" }, dt != null && time != null ? `+${dt - time} ms` : ""),
         el("span", { class: "mono ev b", style: { paddingLeft: (x.depth - e.depth - 1) * 18 + "px" } }, x.event_type),
@@ -884,7 +884,7 @@ async function eventsView(kind, params, live) {
       if (!hay.includes(needle)) return false;
     }
     if (withRange && st.r0 >= 0 && buckets) {
-      const t = at(r);
+      const t = timeOf(r);
       const lo = Math.min(st.r0, st.r1 < 0 ? st.r0 : st.r1), hi = Math.max(st.r0, st.r1);
       const start = buckets.start + lo * buckets.width, end = buckets.start + (hi + 1) * buckets.width;
       if (t == null || t < start || t >= end) return false;
@@ -939,7 +939,7 @@ async function eventsView(kind, params, live) {
   const per = (w) => w === 60000 ? "minute" : w < 60000 ? `${w / 1000} s` : w < 3600000 ? `${w / 60000} minutes` : w < 86400000 ? `${w / 3600000} h` : `${w / 86400000} d`;
   const tick = (ms) => buckets && buckets.width < 60000 ? new Date(ms).toISOString().slice(11, 19) : buckets && buckets.width >= 86400000 ? new Date(ms).toISOString().slice(5, 10) : minute(ms);
   const drawHistogram = () => {
-    const times = st.records.map((r) => at(r)).filter((t) => t != null);
+    const times = st.records.map((r) => timeOf(r)).filter((t) => t != null);
     if (!times.length) { buckets = null; hist.hidden = true; return; }
     hist.hidden = false;
     const max = Math.max(...times), min = Math.min(...times);
@@ -950,7 +950,7 @@ async function eventsView(kind, params, live) {
     const counts = new Array(BUCKETS).fill(0);
     for (const r of st.records) {
       if (!matches(r, false)) continue;
-      const t = at(r);
+      const t = timeOf(r);
       if (t == null || t < buckets.start) continue;
       counts[Math.min(BUCKETS - 1, Math.floor((t - buckets.start) / width))]++;
     }
@@ -1027,22 +1027,27 @@ async function eventsView(kind, params, live) {
     if (records) merge(records, false);
     draw();
   };
+  // At most four pages a call: a busy log is followed, not downloaded whole.
   const loadNewer = async (markFresh) => {
-    let more = true;
-    while (more) {
+    for (let pages = 0; pages < 4; pages++) {
       const records = await load(st.high, 500);
       if (!records) return;
       merge(records, markFresh);
-      more = records.length === 500;
+      if (records.length < 500) return;
     }
   };
-  let timer = null;
+  // The tail stops itself after two quiet minutes, like the /_triad/x tail.
+  const QUIET_MS = 120000;
+  let timer = null, quietSince = 0;
   const toggleLive = () => {
     st.live = !st.live;
     if (timer) { clearInterval(timer); timer = null; }
+    quietSince = Date.now();
     if (st.live) timer = setInterval(async () => {
       const before = st.records.length;
       await loadNewer(true);
+      if (st.records.length !== before) quietSince = Date.now();
+      else if (Date.now() - quietSince > QUIET_MS) { toggleLive(); return; }
       const p = await getJson("/_triad/projections");
       if (p.ok) st.projections = p.body;
       if (st.records.length !== before) draw(); else { drawControls(); drawStatus(st.records.filter((r) => matches(r)).length); }
@@ -1080,7 +1085,7 @@ function logRow(r, isLog, st, draw) {
   const pos = el("span", { class: "mono q2" + (isLog ? " b" : "") }, "#" + r.position);
   const trace = link(H.trace(r.position), "lk q", "trace");
   trace.setAttribute("aria-label", `Trace for #${r.position}`);
-  const time = el("span", { class: "mono q" }, clock(at(r)));
+  const time = el("span", { class: "mono q" }, clock(timeOf(r)));
   const stream = link(H.stream(r.aggregate, r.stream_id), "mono lk", streamName(r));
   const type = link(H.event(r.position), "mono ev" + (isLog ? "" : " b"), r.event_type);
   const pv = el("span", { class: "mono q", style: "font-size:11.5px" }, preview(r.payload));
@@ -1119,7 +1124,7 @@ async function traceView(rest, params, live) {
   const t = result.body;
   const events = t.events;
   const root = events[0];
-  const times = events.map((e) => at(e));
+  const times = events.map((e) => timeOf(e));
   const t0 = times[0];
   const span = t0 == null ? 0 : Math.max(0, ...times.map((x) => (x == null ? 0 : x - t0)));
   const streams = new Set(events.map(streamName));
@@ -1356,44 +1361,50 @@ async function projectionsView(rest, params, live) {
   const waiting = log.ok && log.body.waiting_at != null;
   const rowsBox = el("div");
   put(view(), hd, status, rowsBox);
-  const rowsUrl = `/_triad/projections/${enc(selected.name)}/rows?version=${selected.version}`;
-  setCrumbUrl(rowsUrl);
-  const rows = await getJson(rowsUrl);
+  const rowsBase = `/_triad/projections/${enc(selected.name)}/rows?version=${selected.version}&limit=${PAGE}`;
+  setCrumbUrl(rowsBase);
   const index = await streamIndex();
   if (!live()) return;
   const declared = (S.model.projections || []).find((p) => p.name === selected.name);
   const readsFrom = new Set((declared ? declared.reads : []).map((r) => r.split(".")[0]));
   const owner = (key) => { for (const a of readsFrom) if (streamsOf(index, a).some((s) => s.id === key)) return a; return ownerOf(index, key); };
-  const list = rows.ok ? rows.body.rows : [];
-  const sample = list.slice(0, 50);
-  const scalar = (c) => sample.every((r) => !r.row || typeof r.row !== "object" || r.row[c] === null || typeof r.row[c] !== "object");
-  const cols = [...new Set(sample.flatMap((r) => r.row && typeof r.row === "object" ? Object.keys(r.row) : ["value"]))]
-    .sort((a, b) => Number(scalar(b)) - Number(scalar(a))).slice(0, 6);
-  let page = 0;
+  const show = (v) => v === null || v === undefined ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v);
+  // Keyset pages from the store: `starts` holds the key each page read after, so Previous goes back.
+  const starts = [""];
+  let q = "", rows = null;
   const body = el("div");
-  const draw = () => {
-    const pages = Math.max(1, Math.ceil(list.length / PAGE));
-    const shown = list.slice(page * PAGE, page * PAGE + PAGE);
-    const show = (v) => v === null || v === undefined ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v);
+  const filter = el("input", { class: "inp", style: "width:200px", placeholder: "key or value", "aria-label": `Search ${selected.name} rows` });
+  const draw = async () => {
+    const after = starts[starts.length - 1];
+    rows = await getJson(rowsBase + (after ? "&after=" + enc(after) : "") + (q ? "&q=" + enc(q) : ""));
+    if (!live()) return;
+    const list = rows.ok ? rows.body.rows : [];
+    const scalar = (c) => list.every((r) => !r.row || typeof r.row !== "object" || r.row[c] === null || typeof r.row[c] !== "object");
+    const cols = [...new Set(list.flatMap((r) => r.row && typeof r.row === "object" ? Object.keys(r.row) : ["value"]))]
+      .sort((a, b) => Number(scalar(b)) - Number(scalar(a))).slice(0, 6);
+    const first = (starts.length - 1) * PAGE;
     put(body,
       table(`${selected.name} rows`, `minmax(140px,1fr) ${cols.map(() => "minmax(90px,1fr)").join(" ")}`, "640px", ["key", ...cols],
-        [shown.map((r) => { const a = owner(r.key); return el("div", { class: "gr", role: "row" },
+        [list.map((r) => { const a = owner(r.key); return el("div", { class: "gr", role: "row" },
           a ? el("a", { role: "cell", class: "mono lk b", href: H.stream(a, r.key) }, r.key) : cell("mono b", r.key),
           cols.map((c) => cell("mono", show(r.row && typeof r.row === "object" ? r.row[c] : r.row)))); }),
-        list.length ? "" : el("div", { class: "q", style: "padding:14px 12px" }, rows.ok ? "No rows yet." : ((rows.body && rows.body.detail) || "Rows are not available."))]),
+        list.length ? "" : el("div", { class: "q", style: "padding:14px 12px" },
+          rows.ok ? (q ? `No row contains “${q}”.` : "No rows yet.") : ((rows.body && rows.body.detail) || "Rows are not available."))]),
       el("div", { style: "display:flex;align-items:center;gap:8px;padding:8px 12px", class: "q" },
-        el("span", { class: "mono" }, list.length ? `${page * PAGE + 1}–${Math.min(list.length, page * PAGE + PAGE)} of ${list.length}` : "0 of 0"),
+        el("span", { class: "mono" }, list.length ? `rows ${first + 1}–${first + list.length}` : ""),
         el("span", { style: "margin-left:auto" }),
-        el("button", { class: "btn sm", type: "button", disabled: page === 0, onclick: () => { page--; draw(); } }, "Previous"),
-        el("button", { class: "btn sm", type: "button", disabled: page >= pages - 1, onclick: () => { page++; draw(); } }, `Next ${PAGE}`)));
+        el("button", { class: "btn sm", type: "button", disabled: starts.length === 1, onclick: () => { starts.pop(); draw(); } }, "Previous"),
+        el("button", { class: "btn sm", type: "button", disabled: !(rows.ok && rows.body.next_after), onclick: () => { starts.push(rows.body.next_after); draw(); } }, `Next ${PAGE}`)));
   };
+  let typing = null;
+  filter.addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => { q = filter.value.trim(); starts.length = 1; draw(); }, 200); });
   draw();
   put(rowsBox,
     el("div", { class: "hd", style: "margin:22px 0 8px" }, el("h2", { class: "mono pj" }, selected.name), el("span", { class: "tag" }, "v" + selected.version),
-      el("span", { class: "q" }, `${plural(list.length, "row")} · ${selected.storage || "document"} · each key links to the stream that owns it`),
+      el("span", { class: "q" }, `${selected.storage || "document"} · in key order · each key links to the stream that owns it`),
       waiting ? el("span", { class: "pj mono", style: "display:flex;align-items:center;gap:6px;font-size:12px" }, el("span", { class: "dotp", "aria-hidden": "true" }),
         `waiting at position ${log.body.waiting_at} for ${((log.body.waiting_ms || 0) / 1000).toFixed(1)}s`) : "",
-      el("span", { style: "margin-left:auto" }, link(H.model(selected.name, "projection"), "btn sm", "Model and scenarios"))),
+      el("span", { style: "margin-left:auto;display:flex;gap:8px" }, filter, link(H.model(selected.name, "projection"), "btn sm", "Model and scenarios"))),
     el("div", { class: "box" }, body),
     selected.set_aside.length ? [el("h2", { style: "margin:22px 0 8px" }, "Set aside ", el("span", { class: "q", style: "font-weight:400" }, "events this version could not fold; later events of the same stream wait behind them")),
       el("div", { class: "box" }, table("Set aside", "80px minmax(140px,1fr) minmax(140px,1fr) 90px minmax(200px,2fr)", "720px", ["position", "stream", "event type", "status", "message"],
