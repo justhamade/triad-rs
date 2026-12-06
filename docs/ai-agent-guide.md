@@ -22,7 +22,7 @@ The short list is also in [README.md](../README.md#principles). Statements stay 
 10. **Server-rendered, minimal client code.** When in doubt, build the page on the server. The browser displays HTML and a small amount of script. A new screen is a template, not a separate frontend app.
 11. **Domain language first.** When in doubt, use the business's words and the command, event, query, projection and process names. Do not name a rule after the request library that delivers it.
 12. **The compiler catches it.** When in doubt, make the mistake a type error. A renamed field or a new variant should fail the build everywhere it is used, including templates.
-13. **Observable by default.** When in doubt, emit a trace and a metric from the first run. A developer should see the log, the projections and health without adding a second stack.
+13. **Observable by default.** When in doubt, record what each command did from the first run. A developer should see the log, the projections and health without adding a second stack.
 
 ### Where this shows up today
 
@@ -38,7 +38,7 @@ The short list is also in [README.md](../README.md#principles). Statements stay 
 10. **Server-rendered.** [ADR 0001](adr/0001-web-adapter-axum-maud-datastar.md) and [web.md](web.md). Forms are commands. Templates use domain types.
 11. **Domain language.** Block and catalog names follow the domain. See [ADR 0005](adr/0005-self-contained-ddd-blocks.md) and [concepts.md](concepts.md).
 12. **The compiler catches it.** Templates use domain types. `Variants` and `DomainError` derives name variants and error codes. Undeclared behaviour fails the gate and the runtime.
-13. **Observable by default.** `triad.command` and `triad.projection` tracing spans. An opt-in unauthenticated dev dashboard at `/_triad` in debug builds.
+13. **Observable by default.** `triad.command` and `triad.projection` tracing spans. There is no metrics API. The dev dashboard at `/_triad` is opt-in (`Api::dev_dashboard()`). `bank-web` mounts it only in debug builds, `tasks-server` mounts it in every build, and `bank-server` mounts it when `TRIAD_DEV_DASHBOARD=1`.
 
 **Setup.** This page is for a checkout of the repository. Inside the checkout, the commands below use `-p bank-triad` (or `cargo run -q -p bank-triad --`), which is this tree and does not need a crates.io install. To build an app without cloning, follow [quickstart.md](quickstart.md#1-install-and-create-a-project): `cargo install cargo-triad` is 0.1.0, and that release's `new` writes a git dependency you replace with `version = "=0.1.0"`. `add`, `dev`, `--with`, `describe --openapi` and `mcp` are unreleased (0.2.0). They need `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` and libraries from the same git URL. A 0.1.0 pin cannot compile `add`. See [unreleased.md](unreleased.md). `cargo triad doctor` checks the toolchain and the wiring. A vague idea: [discovery.md](discovery.md). An existing service: [migration.md](migration.md).
 
@@ -140,7 +140,7 @@ command::<Account>("Withdraw")
 
 Register with `bind_aggregate!(Account, AccountCommand, account)` and `App::aggregate::<Account>(...)`. That macro implements the legacy `Aggregate` + `Spec` traits, so the runtime, HTTP and the web UI keep one path. `App::projection_block(account_balance())` installs a projection block (`bind_projection!` implements `Projection`). `App::query(balance())` takes the query block. `App::process(...)` registers a process. Odd routes use `triad_http::endpoint` (bank-server's `/healthz`).
 
-`triad test` is `check`: it runs every behavior. Phrases are the table in ADR 0005 (`command emits`, `command is rejected with`, `event has`, `state has`, `response status is`, `response body has`, `response body is empty`, `sends …`, `sends no commands`). A routed command must mention every status it can return (200 and each rejection's status). A block query must mention 200, plus 404 when it is `by_key`, plus 401 when it has `authorize`.
+`triad test` is `check`: it runs every behavior. Phrases are the table in [design/adr-0005-blocks.md](../design/adr-0005-blocks.md) (`command emits`, `command is rejected with`, `event has`, `state has`, `response status is`, `response body has`, `response body is empty`, `sends …`, `sends no commands`). A routed command must mention every status it can return (200 and each rejection's status). A block query must mention 200, plus 404 when it is `by_key`, plus 401 when it has `authorize`.
 
 Where the code differs from the prototype in the ADR:
 

@@ -45,7 +45,10 @@ around `decide` and `evolve` instead.
 ## What
 
 Six blocks, named after the concept each one is. Here is the withdraw command, next to the
-TriadJS original. Both are complete and run as written; the Rust is copied from the prototype.
+TriadJS original. The TriadJS block is shortened from a file that runs. The Rust is the
+prototype's shape, not a sample that compiles: the command name has to be the PascalCase wire
+name (`Withdraw`, not `"withdraw"`), and bank stores `Withdrawn`, not `MoneyWithdrawn`. The
+code that runs is [`examples/bank`](../../examples/bank).
 
 **TriadJS** (`examples/petstore/src/endpoints/pets.ts`, shortened):
 
@@ -175,10 +178,10 @@ are in [design/adr-0005-blocks.md](../../design/adr-0005-blocks.md). The code th
 | aggregate | `account.rs` | state, `evolve`, invariants, events, commands | none | (through its commands) | `App::aggregate` |
 | command | `commands.rs` | input, emits, rejects, `decide` | optional `POST` | decide, state, HTTP | `.command(..)` on the aggregate |
 | event | `events.rs` | payload, version, upcasters | none | (through commands and projections) | `.event(..)` on the aggregate |
-| projection | `balance.rs` | row type, `.on::<Event>` folds, `Lifecycle` | none | rows | `App::projection` |
+| projection | `balance.rs` | row type, `.on::<Event>` folds, `Lifecycle` | none | rows | `App::projection_block` |
 | query | `balance.rs` | route, key, authorize, `live` | `GET` | HTTP | `App::query` |
-| process | `review.rs` | `.on::<Event>` reactions | none | commands sent | `App::process` |
-| endpoint | `health.rs` | anything else | any | HTTP | merged into the router |
+| process | none in bank | `.on::<Event>` reactions | none | commands sent | `App::process` (`triad-core` tests) |
+| endpoint | `bank-server` health | anything else | any | HTTP | `triad_http::endpoint` |
 
 
 ## How it works
@@ -192,10 +195,15 @@ aggregate's events, a `decide` that returns a different event, and a scenario `.
 passes another command's input.
 
 **The gate** needs a scenario for every command, every event it emits, every declared rejection,
-and (when the command has a route) every status it can return: 200 plus each rejection's status.
-A query needs 200, plus 404 when it reads by key, plus 401 when it has `authorize`. Phrases are
-the table in [design/adr-0005-blocks.md](../../design/adr-0005-blocks.md). A gap reads, for
-example: ``Account.Withdraw: no scenario checks `response status is 409` ``.
+every projection, and every process. A command with a route also needs every status it can
+return: 200 plus each rejection's status. A query needs 200, plus 404 when it reads by key,
+plus 401 when it has `authorize`. Phrases are the table in
+[design/adr-0005-blocks.md](../../design/adr-0005-blocks.md). A gap reads, for example:
+``Account.Withdraw: no scenario checks `response status is 409` ``.
+
+A block is not a `Command` until `.decide` or `.decide_with_ctx`. Registration rejects a
+duplicate command, a route without `{id}`, and a query whose projection is not registered.
+Scenarios fold each event through `evolve` and check the invariants after it.
 
 **At run time**, a rejection that `.rejects(..)` does not list is a 500 and nothing is saved.
 A block that is written but never registered with `.command(..)` is not caught; keeping the
@@ -251,8 +259,9 @@ These were open while the blocks were a proposal. The implementation answered th
 1. **Several events per command.** `.emits` can be called more than once. The first call makes
    `decide` return that event. A second call makes `decide` return `Vec<Event>`, and each event
    is checked against the list at run time, the same way undeclared behaviour is.
-2. **Event names.** Keep the stored names (`Withdrawn`). New code uses those names. Renaming a
-   stored event needs `upcast_renamed_from`. The withdraw sample above uses `MoneyWithdrawn` to
+2. **Names.** Command names and event names are the serde wire names, PascalCase (`Withdraw`,
+   `Withdrawn`). `"withdraw"` fails the name gate. Keep stored event names. Renaming one needs
+   `upcast_renamed_from`. The withdraw sample above uses `"withdraw"` and `MoneyWithdrawn` to
    show the shape; bank does not.
 3. **The legacy `Aggregate` trait.** Keep it through 0.3. Ledger, tasks and dunning still use it.
    Deprecate it once those examples are blocks. Do not remove it in 0.2.
