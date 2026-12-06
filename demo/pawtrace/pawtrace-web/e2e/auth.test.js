@@ -171,8 +171,11 @@ test('an admin sees a pending payment, and support cannot change a price', { tim
     },
   );
   assert.match(await refused.text(), /Your role cannot do that/);
-  await page.locator('button:has-text("Change price")').click();
-  await page.waitForSelector('.triad-error:has-text("Your role cannot do that")');
+  // Support reads stock, but the page offers no price, listing or stock form to change it.
+  await page.waitForSelector('#p-stock');
+  for (const label of ['Change price', 'Save listing', 'Receive stock', 'Adjust stock']) {
+    assert.strictEqual(await page.locator(`button:has-text("${label}")`).count(), 0, label);
+  }
   assert.deepStrictEqual(page.errors, []);
 }));
 
