@@ -546,6 +546,32 @@ pub fn doctor(
                      `extern crate maud`, so add `maud = \"0.27\"` to [dependencies]",
                 );
             }
+            let package_dir = Path::new(
+                package_json["manifest_path"]
+                    .as_str()
+                    .unwrap_or(".")
+                    .trim_end_matches("Cargo.toml"),
+            );
+            if sources_contain(package_dir, "assert_forms") {
+                Report::ok("web: a test calls assert_forms");
+            } else {
+                Report::warn(
+                    "web: no assert_forms() call found; add WebApp::assert_forms() in a test \
+                     so a renamed command field fails before a user sees it",
+                );
+            }
+            match dependency_path(package_json, "triad-rs-web") {
+                Some(crate_dir) => match web_crate_checks(&crate_dir) {
+                    Ok(()) => {
+                        Report::ok("web: HTTP/2 is enabled on triad-rs-web");
+                        Report::ok("web: Datastar bundle matches DATASTAR_SHA256");
+                    }
+                    Err(message) => report.fail(&format!("web: {message}")),
+                },
+                None => Report::ok(
+                    "web: HTTP/2 and the Datastar checksum are tested inside the published triad-rs-web crate",
+                ),
+            }
         }
         match package_json["rust_version"].as_str() {
             Some(declared) => {
@@ -594,6 +620,85 @@ pub fn doctor(
     Ok(finish(&report))
 }
 
+fn dependency_path(package_json: &Value, name: &str) -> Option<PathBuf> {
+    let path = package_json["dependencies"]
+        .as_array()?
+        .iter()
+        .find(|dep| dep["name"] == name)?
+        .get("path")?
+        .as_str()?;
+    Some(PathBuf::from(path))
+}
+
+fn sources_contain(dir: &Path, needle: &str) -> bool {
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(path) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&path) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                let name = path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("");
+                if name == "target" || name.starts_with('.') {
+                    continue;
+                }
+                stack.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "rs")
+                && std::fs::read_to_string(&path).is_ok_and(|text| text.contains(needle))
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// HTTP/2 is on, and the vendored Datastar file matches the checksum in its source.
+fn web_crate_checks(crate_dir: &Path) -> Result<(), String> {
+    let manifest = std::fs::read_to_string(crate_dir.join("Cargo.toml"))
+        .map_err(|error| format!("read triad-rs-web Cargo.toml: {error}"))?;
+    if !manifest.contains("http2") {
+        return Err(
+            "triad-rs-web does not enable axum's http2 feature, so a live stream can block other requests"
+                .into(),
+        );
+    }
+    let assets = std::fs::read_to_string(crate_dir.join("src/assets.rs"))
+        .map_err(|error| format!("read assets.rs: {error}"))?;
+    let expected = assets
+        .split("DATASTAR_SHA256")
+        .nth(1)
+        .and_then(|rest| rest.split('"').nth(1))
+        .filter(|hash| hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()))
+        .ok_or("DATASTAR_SHA256 is missing from triad-rs-web/src/assets.rs")?;
+    let bytes = std::fs::read(crate_dir.join("assets/datastar-1.0.4.js"))
+        .map_err(|error| format!("read Datastar bundle: {error}"))?;
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(&bytes);
+    let actual = to_hex(digest.as_ref());
+    if actual == expected {
+        Ok(())
+    } else {
+        Err(format!(
+            "Datastar bundle sha256 is {actual}, assets.rs says {expected}"
+        ))
+    }
+}
+
+fn to_hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    out
+}
+
 fn finish(report: &Report) -> u8 {
     if report.problems == 0 {
         println!("doctor: no problems");
@@ -608,6 +713,12 @@ fn finish(report: &Report) -> u8 {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_vendored_datastar_bundle_matches_and_http2_is_on() {
+        let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../triad-web");
+        web_crate_checks(&crate_dir).unwrap();
+    }
 
     fn package(name: &str, dir: &str, bins: &[&str], declared: Option<&str>) -> Value {
         let mut p = json!({
