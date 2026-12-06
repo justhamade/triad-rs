@@ -580,6 +580,58 @@ fn add_aggregate_writes_a_module_that_passes_the_gate() {
         std::fs::read_to_string(project.join("src/lib.rs")).unwrap(),
         lib
     );
+
+    // add event, then add command reusing it: it builds, and the gate names the TODO scenario.
+    let (code, stdout, stderr) = triad(&project, &["add", "event", "LineItem", "Archived"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    let (code, stdout, stderr) = triad(
+        &project,
+        &[
+            "add", "command", "LineItem", "Archive", "--emits", "Archived",
+        ],
+    );
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    assert!(stdout.contains("TODO scenario"), "{stdout}");
+    let (code, stdout, stderr) = triad(&project, &["check"]);
+    assert_eq!(code, 1, "{stdout}{stderr}");
+    assert!(stdout.contains("TODO Archive"), "{stdout}");
+    let module = project.join("src/line_item.rs");
+    let source = std::fs::read_to_string(&module).unwrap();
+    std::fs::write(
+        &module,
+        source.replace("TODO Archive: describe the behaviour", "Archive a LineItem"),
+    )
+    .unwrap();
+    let (code, stdout, stderr) = triad(&project, &["check", "--strict"]);
+    assert_eq!(
+        (code, stdout.trim()),
+        (0, "10 scenarios, 0 failed, PASS"),
+        "{stderr}"
+    );
+    let (_, stdout, _) = triad(&project, &["query", "scenarios_for", "LineItem.Archive"]);
+    assert!(stdout.contains("Archive a LineItem"), "{stdout}");
+
+    // A taken name is refused; the scaffold's Task is not in the generated layout, so the
+    // snippets are printed and nothing changes.
+    let (code, _, stderr) = triad(
+        &project,
+        &[
+            "add", "command", "LineItem", "Archive", "--emits", "Archived",
+        ],
+    );
+    assert_eq!(code, 2);
+    assert!(stderr.contains("exists already"), "{stderr}");
+    let (code, stdout, stderr) = triad(
+        &project,
+        &["add", "command", "Task", "Reopen", "--emits", "Reopened"],
+    );
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    assert!(stdout.contains("nothing was changed"), "{stdout}");
+    assert!(stdout.contains("TaskCommand::Reopen => {"), "{stdout}");
+    assert_eq!(
+        std::fs::read_to_string(project.join("src/lib.rs")).unwrap(),
+        lib
+    );
 }
 
 #[test]

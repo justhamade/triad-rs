@@ -24,6 +24,7 @@ cd my-app && cargo triad check
 |---|---|
 | `cargo triad new NAME [--with http[,postgres][,web]] [source options]` | scaffold a standalone project with a sample aggregate, six scenarios, the model binary, `AGENTS.md`, `CLAUDE.md`, the agent skills, and a supply-chain check (`deny.toml`, `SECURITY.md`, Dependabot, GitHub Actions); `--with http` adds an HTTP server, `--with web` a server-rendered UI ([web.md](web.md)) |
 | `cargo triad add aggregate NAME [--state-stored]` | write `src/<name>.rs`, an aggregate that passes the gate, and register it ([below](#cargo-triad-add-aggregate)) |
+| `cargo triad add command AGG NAME --emits EVENT` / `add event AGG NAME` | add a command (variant, `decide` arm, declaration, TODO scenario) or an event (variant, `evolve` arm) to an aggregate ([below](#cargo-triad-add-command-and-add-event)) |
 | `cargo triad [-p PKG] add component NAME` | write `src/components/<name>.rs` in the web app, with gallery examples and a snapshot test ([below](#cargo-triad-add-component)) |
 | `cargo triad dev [--no-server] [--strict]` | rerun the gate on every change and restart the web app or the server ([below](#cargo-triad-dev)) |
 | `cargo triad doctor [--build]` | check the toolchain and the project wiring (exit 1 on a failure) |
@@ -91,6 +92,10 @@ USAGE
                                          create ./<name> (a standalone project)
   cargo triad add aggregate <Name> [--state-stored]
                                          write src/<name>.rs and register it in src/lib.rs
+  cargo triad add command <Aggregate> <Command> --emits <Event>
+                                         add a command, its decide arm, declaration and a TODO scenario
+  cargo triad add event <Aggregate> <Event>
+                                         add an event and its evolve arm
   cargo triad add component <name>       write src/components/<name>.rs in the web app and list it in gallery()
   cargo triad doctor [--build]              check the toolchain and the project wiring
   cargo triad dev [--no-server] [--strict]  rerun the gate on every change; restart the web app or server
@@ -442,6 +447,21 @@ cargo triad add aggregate Settings --state-stored
 ```
 
 This writes `src/line_item.rs` with a `LineItem` aggregate: a `Create { name }` command, a `Created` event, `line_item.already_exists` (409) and `line_item.invalid_name` (422), and a scenario for each outcome. It uses the `Variants` and `DomainError` derives, so every name and HTTP status is written once. Then it adds `pub mod line_item;` and `.aggregate::<line_item::LineItem>(Persistence::EventSourced)` to `src/lib.rs`. If it cannot tell where those go, it prints them for you to paste. The project passes `cargo triad check --strict` straight away (the end-to-end tests check this). An existing file is never overwritten.
+
+## `cargo triad add command` and `add event`
+
+Unreleased (0.2.0).
+
+```sh
+cargo triad add command LineItem Archive --emits Archived
+cargo triad add event LineItem Discontinued
+```
+
+`add command` edits the aggregate's file (`src/line_item.rs`, else `src/lib.rs`). It adds a unit variant `Archive` to `LineItemCommand`, a `decide` arm that returns `Ok(vec![LineItemEvent::Archived])`, `.command(CommandDecl::new(LineItemCommand::ARCHIVE).emits([LineItemEvent::ARCHIVED]))` before `.command_docs_of`, and a scenario named `TODO Archive: describe the behaviour`. When the aggregate has no `Archived` event, it is added too: a unit variant and an `evolve` arm. An existing event is reused only when it is a unit variant, because the generator cannot fill in fields. `add event` adds only the event and its `evolve` arm.
+
+The project builds straight away, and `cargo triad check` fails on the `TODO` scenario name until you fill in the arm and the scenario and rename it. The gate is the to-do list. A command or event that exists already is refused (exit 2).
+
+Both commands expect the layout `cargo triad add aggregate` writes (the `Variants` derive, `match command {` in `decide`, `match event {` in `evolve`, `.command_docs_of` in `declaration()`, `vec![` in `scenarios()`). In any other layout, such as the `Task` that `cargo triad new` writes, nothing is changed: it prints each snippet and where it goes, and exits 0.
 
 ## `cargo triad add component`
 

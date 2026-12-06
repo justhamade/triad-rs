@@ -31,7 +31,7 @@ error: unknown command `add`
 
 | Command or feature | Notes |
 |---|---|
-| `new --version`, `new --with http\|web`, `add`, `dev`, `--workspace` | `cargo-triad` in this tree. `add` uses `Variants` and `DomainError` |
+| `new --version`, `new --with http\|web`, `add aggregate\|command\|event\|component`, `dev`, `--workspace` | `cargo-triad` in this tree. `add` uses `Variants` and `DomainError`. `add command` and `add event` edit an aggregate in the `add aggregate` layout |
 | Supply-chain files from `new` | `deny.toml`, `SECURITY.md`, Dependabot and GitHub Actions. Pull requests check licenses, bans and sources. A push to the default branch also checks RustSec advisories. The generated README has the commands |
 | `describe --openapi`, `describe --mermaid`, `check --against`, `mcp` | the per-app `triad` binary |
 | Declared projections and queries | `Lifecycle::Background` and `OnRequest`. `Inline` is refused. A version rebuild returns `503 triad.projection_rebuilding`. In-place table changes need `TRIAD_PROJECTION_AUTO_MIGRATE=1`. `check --against` uses that same switch. Each batch is a `triad.projection` span. `ProjectionRunner::stale_versions` lists leftover versions |
