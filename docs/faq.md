@@ -78,7 +78,7 @@ Set `TRIAD_EXPORT_BUCKET`.
 Check each of these:
 
 - `TRIAD_EVENTS_QUEUE_URL` is set (the log says `outbox relay: on`);
-- the queue exists (`examples/local-ministack/setup.sh`);
+- the queue exists (`examples/local-ministack/setup.sh`, which applies the local Terraform);
 - `AWS_ENDPOINT_URL` points at Ministack locally.
 
 **The AWS CLI says `InvalidClientTokenId` against Ministack**
@@ -98,21 +98,19 @@ An input does not match the command. In a debug build, the page says which field
 **Commands answer `403`**
 A command must come from Datastar on the same site: the `Datastar-Request: true` header, and an `Origin` that matches `Host`. A plain HTML form post or a cross-site request is refused. Scripts and tests send that header.
 
+**The browser console says the content security policy blocked a script**
+Datastar evaluates `data-*` expressions, so the default policy allows `'unsafe-eval'` and scripts from this origin only (`triad_web::CONTENT_SECURITY_POLICY`). A proxy or a tighter policy that drops either of those stops the page. Do not load the script from a CDN. The file is served by the app.
+
 **The page does not update live**
 The store must support `read_all`. `MemoryStore` and `PostgresStore` both do. Behind a proxy, make sure it does not buffer `text/event-stream`. The app sends `x-accel-buffering: no`, which nginx honours.
 
 ## Docker and AWS
 
 **Has the Docker setup been tested?**
-Only statically:
+Yes, once, on 2026-12-06: `make up` built the image and `make demo` succeeded. The transcript is in `examples/docker/README.md`. That run is not in CI. `scripts/check-docs.sh` still checks `docker compose config` and hadolint when those tools are installed.
 
-- `docker compose config` and hadolint pass;
-- the static musl binary was built and run outside Docker.
-
-No container has been built or started yet. Please report the first run.
-
-**Has the Terraform been applied?**
-No. It passes `terraform validate` and a `trivy config` scan whose remaining findings are accepted and documented. Read the plan carefully on the first apply.
+**Has the Terraform been applied to AWS?**
+No. `envs/dev` and `envs/prod` pass `terraform validate`. Their S3 backend is configuration only: no state bucket has been created, and no plan has been run against a real account. `.github/workflows/aws-plan.yml` only plans, and only after Justin sets the OIDC role variable. Read the plan carefully on the first apply. The local directory `examples/aws-deploy/envs/local` is applied to MiniStack by `examples/local-ministack/setup.sh`. That apply cannot target AWS: the endpoint check rejects any host that is not local, and the provider uses the dummy key `test`.
 
 **`terraform destroy` fails on the database**
 Deletion protection is on by default. Apply with `-var db_deletion_protection=false` first. See [the teardown steps](../examples/aws-deploy/README.md#teardown).

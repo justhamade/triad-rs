@@ -1,3 +1,5 @@
+# Keep this file in sync with ../modules/aws_platform/variables.tf. The module is the
+# resource root; this file exists so `terraform.tfvars` in this directory still works.
 variable "name" {
   description = "Prefix for every resource name."
   type        = string
@@ -107,4 +109,16 @@ variable "allow_destroy_with_data" {
   description = "When true, S3 force_destroy and ECR force_delete are on, so terraform destroy can remove a versioned bucket and a non-empty registry. Keep false outside throwaway demos."
   type        = bool
   default     = false
+}
+
+variable "alb_idle_timeout" {
+  description = "ALB idle timeout in seconds. Live SSE keep-alives are every 15s. 120 leaves room for one miss. The maximum is 4000."
+  type        = number
+  default     = 120
+}
+
+variable "alarm_actions" {
+  description = "SNS topic ARNs notified by the CloudWatch alarms. Empty means the alarms exist and nobody is emailed."
+  type        = list(string)
+  default     = []
 }
