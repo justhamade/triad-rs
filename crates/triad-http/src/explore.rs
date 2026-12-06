@@ -956,8 +956,12 @@ async fn trace_home<S: Store>(State(rt): State<Shared<S>>) -> Response {
     view::trace_home(&records).into_response()
 }
 
-async fn trace_page<S: Store>(State(rt): State<Shared<S>>, Path(position): Path<u64>) -> Response {
-    match api::trace_value(&rt, position).await {
+async fn trace_page<S: Store>(
+    State(rt): State<Shared<S>>,
+    Path(position): Path<u64>,
+    Query(query): Query<api::TraceQuery>,
+) -> Response {
+    match api::trace_value(&rt, position, query.from).await {
         Ok(body) => view::trace_page(&body).into_response(),
         Err(problem) => (problem.status, view::missing(&problem.detail)).into_response(),
     }
@@ -973,21 +977,30 @@ async fn event_page<S: Store>(State(rt): State<Shared<S>>, Path(id): Path<String
         Ok(caused) => caused,
         Err(error) => return store_down(error),
     };
-    let note = api::trace_value(&rt, record.position)
+    let note = api::trace_value(&rt, record.position, 0)
         .await
         .unwrap_or(Value::Null);
     view::event_page(&record, &caused, &note).into_response()
 }
 
+#[derive(Deserialize, Default)]
+struct AfterForm {
+    /// Exclusive log position. The next page starts after the last row shown.
+    after: Option<u64>,
+}
+
 async fn correlation_page<S: Store>(
     State(rt): State<Shared<S>>,
     Path(id): Path<String>,
+    Query(form): Query<AfterForm>,
 ) -> Response {
+    let after = form.after.unwrap_or(0);
     let records = match rt
         .store()
         .read_filtered(&LogFilter {
+            after_position: after,
             correlation_id: Some(id.clone()),
-            limit: 200,
+            limit: PAGE + 1,
             ..LogFilter::default()
         })
         .await
@@ -995,7 +1008,13 @@ async fn correlation_page<S: Store>(
         Ok(records) => records,
         Err(error) => return store_down(error),
     };
-    view::correlation_page(&id, &records).into_response()
+    let more = records.len() > PAGE as usize;
+    let records: Vec<_> = records.into_iter().take(PAGE as usize).collect();
+    let next = more
+        .then(|| records.last().map(|record| record.position))
+        .flatten()
+        .map(|last| format!("/_triad/x/correlation/{}?after={last}", view::enc(&id)));
+    view::correlation_page(&id, &records, next.as_deref()).into_response()
 }
 
 #[derive(Deserialize, Default)]

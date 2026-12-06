@@ -901,6 +901,18 @@ async function eventsView(kind, params, live) {
     st.high = st.records.length ? st.records[st.records.length - 1].position : after;
   };
   merge(await load(after, 200) || [], false);
+  // A correlation link names events that may be far older than the loaded page: look them up
+  // in the store, page by page, and merge them in.
+  for (const want of st.filters.filter((x) => x.f === "correlation" && x.v !== "—")) {
+    let from = 0;
+    for (;;) {
+      const page = await getJson(`/_triad/log?correlation=${enc(want.v)}&after=${from}&limit=500`);
+      if (!page.ok) break;
+      merge(page.body.records, false);
+      if (page.body.next == null) break;
+      from = page.body.next;
+    }
+  }
   const projections = await getJson("/_triad/projections");
   st.projections = projections.ok ? projections.body : [];
   if (!live()) return;
@@ -1169,71 +1181,83 @@ async function traceView(rest, params, live) {
   if (!live()) return;
   if (!result.ok) return put(view(), result.status === 503 ? storeDown(result, route) : problemBox(result));
   const t = result.body;
-  const events = t.events;
-  const root = events[0];
-  const times = events.map((e) => timeOf(e));
-  const t0 = times[0];
-  const span = t0 == null ? 0 : Math.max(0, ...times.map((x) => (x == null ? 0 : x - t0)));
-  const streams = new Set(events.map(streamName));
-  const tally = (items) => { const m = new Map(); for (const x of items) m.set(x, (m.get(x) || 0) + 1); return [...m.entries()]; };
-  const focusType = (events.find((e) => e.focus) || {}).event_type;
-  const commands = tally(events.map((e) => e.commands.join(" / ")).filter(Boolean));
-  const types = tally(events.map((e) => e.event_type));
-  const projections = [...new Set(events.flatMap((e) => e.projections.map((p) => p.name)))];
-  const processes = [...new Set(events.map((e) => e.process).filter(Boolean))];
-  const queries = new Map(); for (const e of events) for (const q of e.queries) queries.set(q.name, q);
-  const children = (e) => events.filter((x) => x.meta.causation_id === e.event_id).length;
-  let focus = Number(position);
-  const list = el("div");
-  const draw = () => put(list, events.map((e, i) => {
-    const f = e.position === focus;
-    const ms = times[i] != null && t0 != null ? times[i] - t0 : null;
-    const cause = e.meta.causation_id ? events.find((x) => x.event_id === e.meta.causation_id) : null;
-    return el("div", { class: "tn" + (f ? " f" : "") },
-      el("div", { class: "trl" + (e.depth ? " rail" : ""), style: { paddingLeft: e.depth * 22 + "px", "--gx": (e.depth * 22 - 10) + "px" } },
-        el("div", { class: "trt" },
-          el("button", { type: "button", class: "nb", "aria-pressed": String(f), "aria-label": `Focus #${e.position} ${e.event_type}`, onclick: () => { focus = e.position; draw(); } },
-            el("span", { class: "nd", "aria-hidden": "true" })),
-          link(H.event(e.position), "mono lk q2", "#" + e.position), link(H.event(e.position), "mono ev b", e.event_type),
-          link(H.stream(e.aggregate, e.stream_id), "mono lk", streamName(e)), el("span", { class: "mono q" }, "v" + e.stream_version)),
-        el("div", { class: "trd" },
-          e.commands.length ? el("span", {}, el("span", { class: "q" }, "command "), el("span", { class: "cm mono" }, e.commands.join(" / "))) : "",
-          el("span", {}, el("span", { class: "q" }, "by "), el("span", { class: "mono" }, e.process ? `process ${e.process}` : (e.meta.actor || "an anonymous request"))),
-          e.projections.length ? el("span", {}, el("span", { class: "q" }, "updated "), e.projections.map((p, j) => [j ? ", " : "", link(H.projection(p.name), "pj mono lk", p.name)]))
-            : el("span", { class: "q" }, "no projection reads it"),
-          e.queries.length ? el("span", {}, el("span", { class: "q" }, "read by "), e.queries.map((q, j) => [j ? ", " : "", link(H.query(q.name), "mono lk", q.name), q.live ? [" ", el("span", { class: "live" }, "live")] : ""])) : ""),
-        f ? el("div", { class: "trx open" },
-          link(H.stream(e.aggregate, e.stream_id), "btn sm", "Stream"),
-          e.commands.length ? link(H.model(e.aggregate), "btn sm", "Command") : "",
-          e.projections.length ? link(H.projection(e.projections[0].name), "btn sm", "Projection rows") : "",
-          e.queries.length ? link(H.query(e.queries[0].name), "btn sm", "Query") : "",
-          cause ? link(H.event(cause.position), "btn sm", `Cause #${cause.position}`) : "",
-          link(H.event(e.position), "btn sm", `Effects ${children(e)}`),
-          link(H.event(e.position), "btn sm", "Open event")) : ""),
-      el("div", { class: "tbar" }, el("span", { style: { marginLeft: span && ms != null ? (ms / span) * 240 + "px" : "0", width: "14px" } }),
-        el("span", { class: "mono q" }, ms != null ? `+${ms} ms` : "")));
-  }));
-  draw();
-  const third = (n) => Math.round((span * n) / 4);
-  put(view(),
-    el("div", { class: "hd", style: "margin-bottom:4px" }, el("h1", {}, "Trace"),
-      root.meta.correlation_id ? [el("span", { class: "q" }, "correlation"), link(H.log({ correlation: root.meta.correlation_id }), "mono lk", root.meta.correlation_id)] : "",
-      el("span", { class: "q" }, `· ${plural(events.length, "event")} · ${plural(streams.size, "stream")}${t0 != null ? ` · ${span} ms` : ""} · root`),
-      link(H.event(root.position), "mono lk", `#${root.position} ${root.event_type}`),
-      el("span", { style: "margin-left:auto", class: "q" }, "Opened from ", link(H.event(position), "mono lk fc", "#" + position))),
-    !t.complete || t.truncated ? el("p", { class: "q", style: "margin:4px 0 0" },
-      !t.complete ? "Its first cause is not in this log. " : "", t.truncated ? "The list is cut short at 200 events." : "") : "",
-    el("div", { class: "flow4 box", "aria-label": "Flow summary" },
-      el("div", {}, el("div", { class: "lbl" }, "Commands"), commands.length ? commands.map(([c, n]) => el("span", { class: "cm mono" }, c + (n > 1 ? ` ×${n}` : ""))) : el("span", { class: "q" }, "—")),
-      el("div", {}, el("div", { class: "lbl" }, "Events"), types.map(([c, n]) => el("span", { class: "ev mono" + (c === focusType ? " fcx" : "") }, c + (n > 1 ? ` ×${n}` : "")))),
-      el("div", {}, el("div", { class: "lbl" }, "Projections"), projections.length ? projections.map((p) => link(H.projection(p), "pj mono lk", p)) : el("span", { class: "q" }, "none")),
-      el("div", {}, el("div", { class: "lbl" }, "Processes · queries"), processes.map((p) => link(H.model(p, "process"), "mono lk", p)),
-        [...queries.values()].map((q) => link(H.query(q.name), "mono lk", q.name, q.live ? [" ", el("span", { class: "live" }, "live")] : "")),
-        !processes.length && !queries.size ? el("span", { class: "q" }, "none") : "")),
-    el("div", { class: "box", style: "margin-top:12px" },
-      el("div", { class: "trh" }, el("span", { class: "q" }, "event, by causation"),
-        t0 != null ? el("div", { class: "axis2 mono q" }, el("span", {}, "0 ms"), el("span", {}, third(1)), el("span", {}, third(2)), el("span", {}, third(3)), el("span", {}, `${span} ms`)) : el("span", {})),
-      list));
+  // A long trace comes in pages: `next` is where the following page starts.
+  const more = async () => {
+    const page = await getJson(`/_triad/trace/${enc(position)}?from=${t.next}`);
+    if (!live()) return;
+    if (!page.ok) return put(view(), problemBox(page));
+    t.events = t.events.concat(page.body.events);
+    t.next = page.body.next;
+    paint();
+  };
+  const paint = () => {
+    const events = t.events;
+    const root = events[0];
+    const times = events.map((e) => timeOf(e));
+    const t0 = times[0];
+    const span = t0 == null ? 0 : Math.max(0, ...times.map((x) => (x == null ? 0 : x - t0)));
+    const streams = new Set(events.map(streamName));
+    const tally = (items) => { const m = new Map(); for (const x of items) m.set(x, (m.get(x) || 0) + 1); return [...m.entries()]; };
+    const focusType = (events.find((e) => e.focus) || {}).event_type;
+    const commands = tally(events.map((e) => e.commands.join(" / ")).filter(Boolean));
+    const types = tally(events.map((e) => e.event_type));
+    const projections = [...new Set(events.flatMap((e) => e.projections.map((p) => p.name)))];
+    const processes = [...new Set(events.map((e) => e.process).filter(Boolean))];
+    const queries = new Map(); for (const e of events) for (const q of e.queries) queries.set(q.name, q);
+    const children = (e) => events.filter((x) => x.meta.causation_id === e.event_id).length;
+    let focus = Number(position);
+    const list = el("div");
+    const draw = () => put(list, events.map((e, i) => {
+      const f = e.position === focus;
+      const ms = times[i] != null && t0 != null ? times[i] - t0 : null;
+      const cause = e.meta.causation_id ? events.find((x) => x.event_id === e.meta.causation_id) : null;
+      return el("div", { class: "tn" + (f ? " f" : "") },
+        el("div", { class: "trl" + (e.depth ? " rail" : ""), style: { paddingLeft: e.depth * 22 + "px", "--gx": (e.depth * 22 - 10) + "px" } },
+          el("div", { class: "trt" },
+            el("button", { type: "button", class: "nb", "aria-pressed": String(f), "aria-label": `Focus #${e.position} ${e.event_type}`, onclick: () => { focus = e.position; draw(); } },
+              el("span", { class: "nd", "aria-hidden": "true" })),
+            link(H.event(e.position), "mono lk q2", "#" + e.position), link(H.event(e.position), "mono ev b", e.event_type),
+            link(H.stream(e.aggregate, e.stream_id), "mono lk", streamName(e)), el("span", { class: "mono q" }, "v" + e.stream_version)),
+          el("div", { class: "trd" },
+            e.commands.length ? el("span", {}, el("span", { class: "q" }, "command "), el("span", { class: "cm mono" }, e.commands.join(" / "))) : "",
+            el("span", {}, el("span", { class: "q" }, "by "), el("span", { class: "mono" }, e.process ? `process ${e.process}` : (e.meta.actor || "an anonymous request"))),
+            e.projections.length ? el("span", {}, el("span", { class: "q" }, "updated "), e.projections.map((p, j) => [j ? ", " : "", link(H.projection(p.name), "pj mono lk", p.name)]))
+              : el("span", { class: "q" }, "no projection reads it"),
+            e.queries.length ? el("span", {}, el("span", { class: "q" }, "read by "), e.queries.map((q, j) => [j ? ", " : "", link(H.query(q.name), "mono lk", q.name), q.live ? [" ", el("span", { class: "live" }, "live")] : ""])) : ""),
+          f ? el("div", { class: "trx open" },
+            link(H.stream(e.aggregate, e.stream_id), "btn sm", "Stream"),
+            e.commands.length ? link(H.model(e.aggregate), "btn sm", "Command") : "",
+            e.projections.length ? link(H.projection(e.projections[0].name), "btn sm", "Projection rows") : "",
+            e.queries.length ? link(H.query(e.queries[0].name), "btn sm", "Query") : "",
+            cause ? link(H.event(cause.position), "btn sm", `Cause #${cause.position}`) : "",
+            link(H.event(e.position), "btn sm", `Effects ${children(e)}`),
+            link(H.event(e.position), "btn sm", "Open event")) : ""),
+        el("div", { class: "tbar" }, el("span", { style: { marginLeft: span && ms != null ? (ms / span) * 240 + "px" : "0", width: "14px" } }),
+          el("span", { class: "mono q" }, ms != null ? `+${ms} ms` : "")));
+    }));
+    draw();
+    const third = (n) => Math.round((span * n) / 4);
+    put(view(),
+      el("div", { class: "hd", style: "margin-bottom:4px" }, el("h1", {}, "Trace"),
+        root.meta.correlation_id ? [el("span", { class: "q" }, "correlation"), link(H.log({ correlation: root.meta.correlation_id }), "mono lk", root.meta.correlation_id)] : "",
+        el("span", { class: "q" }, `· ${plural(events.length, "event")} · ${plural(streams.size, "stream")}${t0 != null ? ` · ${span} ms` : ""} · root`),
+        link(H.event(root.position), "mono lk", `#${root.position} ${root.event_type}`),
+        el("span", { style: "margin-left:auto", class: "q" }, "Opened from ", link(H.event(position), "mono lk fc", "#" + position))),
+      !t.complete ? el("p", { class: "q", style: "margin:4px 0 0" }, "Its first cause is not in this log.") : "",
+      el("div", { class: "flow4 box", "aria-label": "Flow summary" },
+        el("div", {}, el("div", { class: "lbl" }, "Commands"), commands.length ? commands.map(([c, n]) => el("span", { class: "cm mono" }, c + (n > 1 ? ` ×${n}` : ""))) : el("span", { class: "q" }, "—")),
+        el("div", {}, el("div", { class: "lbl" }, "Events"), types.map(([c, n]) => el("span", { class: "ev mono" + (c === focusType ? " fcx" : "") }, c + (n > 1 ? ` ×${n}` : "")))),
+        el("div", {}, el("div", { class: "lbl" }, "Projections"), projections.length ? projections.map((p) => link(H.projection(p), "pj mono lk", p)) : el("span", { class: "q" }, "none")),
+        el("div", {}, el("div", { class: "lbl" }, "Processes · queries"), processes.map((p) => link(H.model(p, "process"), "mono lk", p)),
+          [...queries.values()].map((q) => link(H.query(q.name), "mono lk", q.name, q.live ? [" ", el("span", { class: "live" }, "live")] : "")),
+          !processes.length && !queries.size ? el("span", { class: "q" }, "none") : "")),
+      el("div", { class: "box", style: "margin-top:12px" },
+        el("div", { class: "trh" }, el("span", { class: "q" }, "event, by causation"),
+          t0 != null ? el("div", { class: "axis2 mono q" }, el("span", {}, "0 ms"), el("span", {}, third(1)), el("span", {}, third(2)), el("span", {}, third(3)), el("span", {}, `${span} ms`)) : el("span", {})),
+        list),
+      t.next != null ? el("p", {}, el("button", { type: "button", class: "btn", onclick: more }, `Load the events after ${t.events.length}`)) : "");
+  };
+  paint();
 }
 
 // ---------------------------------------------------------------------------------------------

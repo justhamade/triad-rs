@@ -808,8 +808,8 @@ pub fn trace_page(body: &Value) -> Markup {
                 @if body.get("complete").and_then(Value::as_bool) == Some(false) {
                     " (its cause is not in the store)"
                 }
-                @if body.get("truncated").and_then(Value::as_bool) == Some(true) {
-                    " · the list is cut short"
+                @if let Some(from) = body.get("from").and_then(Value::as_u64).filter(|from| *from > 0) {
+                    " · from event " (from + 1) " of the walk"
                 }
             }
             ol class="tree" {
@@ -819,6 +819,9 @@ pub fn trace_page(body: &Value) -> Markup {
                         (trace_event(event))
                     }
                 }
+            }
+            @if let Some(next) = body.get("next").and_then(Value::as_u64) {
+                p { a href=(format!("/_triad/x/trace/{position}?from={next}")) { "Next events of this trace" } }
             }
         },
     )
@@ -837,15 +840,18 @@ pub fn trace_home(records: &[LogRecord]) -> Markup {
     )
 }
 
-pub fn correlation_page(id: &str, records: &[LogRecord]) -> Markup {
+pub fn correlation_page(id: &str, records: &[LogRecord], next: Option<&str>) -> Markup {
     page(
         "Correlation",
         "events",
         &[("Correlation", None), (id, None)],
         html! {
             h2 { "Correlation " (id) }
-            p class="doc" { "Every event stored with this correlation id." }
+            p class="doc" { "Every event stored with this correlation id, looked up in the store." }
             (event_table(records))
+            @if let Some(next) = next {
+                p { a href=(next) { "Next page" } }
+            }
         },
     )
 }

@@ -220,6 +220,85 @@ async fn a_stream_can_be_replayed_to_any_version() {
     assert!(page.contains("?at=2"), "a step forward: {page}");
 }
 
+/// A trace past one page (200 events) is paged, not cut short, and a correlation id is looked
+/// up in the store with pages.
+#[tokio::test]
+async fn a_trace_longer_than_a_page_is_paged_and_a_correlation_is_looked_up() {
+    use triad_runtime::{EventMeta, EventWrite, Store};
+    let (app, store) = router(true);
+    let write = |causation: Option<String>| EventWrite {
+        event_type: "Deposited".to_owned(),
+        payload: json!({"Deposited": {"amount_cents": 1}}),
+        schema_version: 1,
+        meta: EventMeta {
+            correlation_id: Some("req-1".to_owned()),
+            causation_id: causation,
+            ..EventMeta::default()
+        },
+    };
+    store
+        .append_writes("Account", "root", 0, &[write(None)])
+        .await
+        .unwrap();
+    let root_id = store.read_all(0, 1).await.unwrap()[0].event_id.clone();
+    let children: Vec<_> = (0..250).map(|_| write(Some(root_id.clone()))).collect();
+    store
+        .append_writes("Account", "kids", 0, &children)
+        .await
+        .unwrap();
+
+    let (status, first) = text(&app, "GET", "/_triad/trace/1", None).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let first: serde_json::Value = serde_json::from_str(&first).unwrap();
+    assert_eq!(first["events"].as_array().unwrap().len(), 200);
+    assert_eq!(first["next"], 200);
+    let (_, second) = text(&app, "GET", "/_triad/trace/1?from=200", None).await;
+    let second: serde_json::Value = serde_json::from_str(&second).unwrap();
+    assert_eq!(
+        second["events"].as_array().unwrap().len(),
+        51,
+        "the rest of 251"
+    );
+    assert!(second["next"].is_null(), "{second}");
+    assert_eq!(second["events"][50]["position"], 251);
+
+    let (_, html) = text(&app, "GET", "/_triad/x/trace/1", None).await;
+    let next = href_of(&html, "Next events of this trace");
+    assert_eq!(next, "/_triad/x/trace/1?from=200");
+    let (status, html) = text(&app, "GET", &next, None).await;
+    assert_eq!(status, StatusCode::OK, "{html}");
+    assert!(html.contains("/_triad/x/streams/Account/kids"), "{html}");
+
+    let (_, log) = text(&app, "GET", "/_triad/log?correlation=req-1&limit=500", None).await;
+    let log: serde_json::Value = serde_json::from_str(&log).unwrap();
+    assert_eq!(log["records"].as_array().unwrap().len(), 251);
+    assert!(log["next"].is_null());
+    let (_, log) = text(&app, "GET", "/_triad/log?correlation=req-1&limit=100", None).await;
+    let log: serde_json::Value = serde_json::from_str(&log).unwrap();
+    assert_eq!(log["next"], 100, "a full page names where the next starts");
+    let (_, none) = text(&app, "GET", "/_triad/log?correlation=other", None).await;
+    let none: serde_json::Value = serde_json::from_str(&none).unwrap();
+    assert!(none["records"].as_array().unwrap().is_empty());
+    let (_, caused) = text(
+        &app,
+        "GET",
+        &format!("/_triad/log?causation={root_id}&limit=500"),
+        None,
+    )
+    .await;
+    let caused: serde_json::Value = serde_json::from_str(&caused).unwrap();
+    assert_eq!(caused["records"].as_array().unwrap().len(), 250);
+
+    let (_, page) = text(&app, "GET", "/_triad/x/correlation/req-1", None).await;
+    let next = href_of(&page, "Next page");
+    assert!(
+        next.starts_with("/_triad/x/correlation/req-1?after="),
+        "{next}"
+    );
+    let (status, _) = text(&app, "GET", &next, None).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
 /// Loads `dashboard.js` and opens `#event/N`. The old page crashed because `findIndex` was
 /// named `at`, which shadowed the time helper, and the effects list called `at` as a function.
 #[test]
