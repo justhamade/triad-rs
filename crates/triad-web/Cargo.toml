@@ -30,6 +30,7 @@ schemars.workspace = true
 tokio = { version = "1", features = ["macros", "net", "rt", "signal", "sync", "time"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 bytes = "1"
+tower-service = "0.3"
 flate2 = "1"
 uuid = { version = "1", features = ["v7"] }
 tracing = "0.1"

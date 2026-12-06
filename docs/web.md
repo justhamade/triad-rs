@@ -114,7 +114,7 @@ pub fn feature<S: Store + 'static>() -> Feature<Task, S> {
 | Route | What it does |
 |---|---|
 | `GET /tasks/{id}` | The page: your view inside a live region. `.page(...)` replaces the layout around it |
-| `GET /tasks/{id}/live` | SSE. It sends the view again after every change to this task |
+| `GET /tasks/{id}/live` | SSE. It sends the view again after every change to this task. The page does not open it directly; the page's one stream does (see [Live updates](#live-updates)) |
 | `POST /tasks/{id}/commands/{Variant}` | Decodes the form, runs the command, patches the page |
 
 A block command also has its own JSON route, for example `POST /accounts/{id}/withdraw`, whose body is the command struct rather than `{"Withdraw": {..}}`. The form above does not use that route: it still posts the fields to `POST /accounts/{id}/commands/Withdraw`. Both call the same `decide`. The generic `POST /accounts/{id}/commands` route stays for clients that send the tagged envelope.
@@ -135,16 +135,15 @@ Feature::new(views::cart)
 
 | Piece | What it does |
 |---|---|
-| `live_view::<A>(base, id, view, version, markup)` | Puts a view on a page you render yourself, kept live at `GET {base}/{id}/live?view={name}` |
+| `live_view::<A>(base, id, view, version, markup)` | Puts a view on a page you render yourself, kept live from `GET {base}/{id}/live?view={name}` over the page's one stream |
 | `view_frame::<A>(id, view, version, markup)` | The same frame with no stream. The view changes only when a form asks for it back |
 | `named_view_id::<A>(id, view)` | The frame's element id (`cart-c1--badge`) |
 | `CommandForm::view(name)` | The form gets that named view back instead of the main one. Use it for a form outside the view it changes, such as "Add to cart" on a product page |
 | `CommandForm::instance(name)` | Separates forms for the same command on one page (a "Remove" button on every cart line). Each gets its own element id, error slot and idempotency key |
 
-Each `live_view` keeps one SSE connection open. Over HTTP/1.1 a browser allows six
-connections per site, so a page with many views should use `view_frame` for the views that
-only their own forms change. `demo/pawtrace` follows this rule: the order page keeps the
-order's actions live and renders the rest as frames.
+Live views do not cost a connection each: a page holds one SSE connection for all of them
+(see [Live updates](#live-updates)). Use `view_frame` for a view that should change only when
+its own forms answer, not to save connections.
 
 A form can also create a record that is not on the page yet. Give it a fresh id, ask for
 a view (say `created`), and embed an empty `view_frame` of that view for the same id. The
@@ -233,22 +232,53 @@ is not checked.
 
 One task per `WebApp` follows the store's global log (`Store::read_all`, woken by
 `Store::changes`). For each changed aggregate that someone is watching, it renders the view
-once and sends it to every open page for that aggregate. A page holds one SSE connection per
-live view. That connection is:
+once and sends it to every open page for that aggregate.
+
+**One connection per page.** A live region (`live_view`, `live_query_view`, `query_host`, a
+feature's page) only names its route, in a `data-triad-live` attribute. `triad_web::page`
+finds them and adds one element that opens one stream for all of them:
+
+```text
+GET /_triad/web/live?s=/cart/c1/live?view=badge&s=/q/products/SKU-1/live   (URL-encoded)
+```
+
+The server opens each `s` route inside the process with the browser's headers, so
+`authorize` and `scope` run as they do for that route alone, and merges the events. Each
+event already targets its element by id. A route that refuses (unknown view, denied, not a
+`/live` path) is left out and that region stays as rendered; the rest stay live. One stream
+carries at most 32 regions. In debug builds the same stream is the auto-reload channel:
+there is no second connection for `/_triad/web/reload` (the route still answers).
+
+A page you build without `triad_web::page` calls `triad_web::live_stream(&body)` and puts
+the result in `<body>`. A Datastar patch that adds live regions to an open page can also patch
+that element (id `triad-live`) with `live_stream` of the new page; the browser reopens the
+stream with the new set. The per-view `/live` routes are unchanged, so a client that opens
+them directly keeps working.
+
+Why: over HTTP/1.1 a browser allows six connections per site. One stream per live view used
+them up with two or three tabs open, and the next page load or form post waited in the
+browser's queue (DevTools shows it as Stalled). With one stream per page, six tabs fit, and
+Datastar closes the stream while a tab is hidden and reopens it when the tab is shown again.
+HTTP/2 removes the limit altogether; see [infra.md](infra.md) for running behind a load
+balancer or proxy that speaks it to the browser.
+
+That connection is:
 
 - gzipped, with a flush after every event;
 - sent with `x-accel-buffering: no`, so proxies pass events straight through;
 - kept open with a comment every 15 s.
 
-Datastar reconnects after a drop, and the first event after a reconnect is the current view.
+Datastar reconnects after a drop, and also after the server closes the stream (shutdown, a
+deploy): the page opens it with `retry: 'always'`. The first events after a reconnect are
+the current views.
 
 Unreleased (0.2.0), same as the rest of this crate. That connection does not end while the tab is open. `axum::serve` waits for every connection
 on shutdown, so a future that only listens for Ctrl-C never finishes, and a second Ctrl-C
 does nothing because the first one already fired. Take `WebApp::shutdown_handle` and pass
 `triad_web::shutdown_signal` to `with_graceful_shutdown` (as `examples/bank-web` and
 `cargo triad new --with web` do). The first Ctrl-C or SIGTERM closes every live stream,
-including the dev reload stream, and `serve` then returns. The process exits 0 once `main`
-returns.
+including the page streams that carry dev auto-reload, and `serve` then returns. The
+process exits 0 once `main` returns.
 
 `shutdown_signal` may still end the process itself. A second Ctrl-C or SIGTERM exits
 immediately (status 130 after SIGINT, 143 after SIGTERM). If connections or later cleanup
@@ -267,7 +297,8 @@ error slot. If the form is gone, the message is placed at the top of the view.
 ## Live queries
 
 Unreleased (0.2.0). Not on crates.io. A declared query marked `.live()` can push its answer the same way. The page renders
-[`query_host`](../crates/triad-web/src/lib.rs) for the query's route plus `/live`. One task per
+[`query_host`](../crates/triad-web/src/lib.rs) (or `live_query_view`, which takes the answer as
+rendered now) for the query's route plus `/live`; the page's one stream carries it. One task per
 app wakes on `Store::changes` — a log append, and again when a projection batch commits —
 re-runs `Runtime::query`, and sends the markup through the same SSE writer. The wake is not a
 row. If one is missed, or two arrive as one, the next run reads the rows as they are now, so

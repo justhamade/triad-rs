@@ -3527,6 +3527,7 @@ dependencies = [
  "sha2 0.11.0",
  "tokio",
  "tower",
+ "tower-service",
  "tracing",
  "triad-rs-core",
  "triad-rs-http",

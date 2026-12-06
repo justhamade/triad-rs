@@ -1,5 +1,6 @@
 // Two browser tabs on one account: a deposit in one updates the projected balance in both.
-// The balance is the live Balance query, not the aggregate view.
+// The balance is the live Balance query, not the aggregate view. Each tab holds one live
+// stream for the balance and the account view together.
 // Run the server first (`PORT=3000 cargo run -p bank-web`), then:
 //   node examples/bank-web/e2e/live-balance.mjs http://127.0.0.1:3000
 import { createRequire } from "node:module";
@@ -10,8 +11,14 @@ const base = process.argv[2] ?? "http://127.0.0.1:3000";
 const id = `live-${Date.now()}`;
 const browser = await chromium.launch({ channel: "chrome" });
 const errors = [];
+const streams = [];
 const open = async () => {
   const page = await (await browser.newContext()).newPage();
+  const mine = [];
+  streams.push(mine);
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname.endsWith("/live")) mine.push(r.url());
+  });
   page.on("console", (m) => {
     if (m.type() !== "error") return;
     const text = m.text();
@@ -42,7 +49,12 @@ try {
   await expectText(a, "[data-query=Balance] .amount", "$25.00");
   await expectText(b, "[data-query=Balance] .amount", "$25.00");
   if (errors.length) throw new Error(`browser errors:\n${errors.join("\n")}`);
-  console.log("live balance ok: two tabs both show the projected balance");
+  for (const mine of streams) {
+    if (mine.length !== 1 || !mine[0].includes("/_triad/web/live?s=")) {
+      throw new Error(`each tab opens one live stream, got ${JSON.stringify(mine)}`);
+    }
+  }
+  console.log("live balance ok: two tabs both show the projected balance, one stream each");
 } finally {
   await browser.close();
 }

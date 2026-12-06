@@ -350,7 +350,7 @@ async fn page_route<A: Aggregate, S: Store + 'static>(
         }
     };
     let view = Feature::<A, S>::render(&m.view, &id, &loaded.state, loaded.version);
-    let live = html! { div class="triad-live" data-init=(format!("@get('{}')", m.live_url(&id))) { (view) } };
+    let live = crate::mux::region(&m.live_url(&id), view);
     let body = match &m.page {
         Some(page) => page(
             View {
@@ -978,10 +978,13 @@ impl<S: Store + 'static> WebApp<S> {
             );
         }
         let queries = live_query_routes(&self.runtime, &self.query_hub, self.live);
-        self.router
+        let app = self
+            .router
             .merge(queries)
             .with_state(self.runtime)
-            .merge(self.extra)
+            .merge(self.extra);
+        let page_stream = crate::mux::routes(app.clone(), self.shutdown.clone());
+        app.merge(page_stream)
             .merge(assets)
             .layer(axum::middleware::from_fn(crate::compress::layer))
             .layer(axum::middleware::from_fn(crate::security::layer))
