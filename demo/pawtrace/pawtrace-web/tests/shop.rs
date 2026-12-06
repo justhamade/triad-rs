@@ -206,6 +206,22 @@ async fn order_history_is_empty_for_a_new_visitor() {
     assert!(html.contains("No orders yet"), "{html}");
 }
 
+/// The explorer's `<header class="top">`, from any page that renders the shared shell.
+fn shell_header(html: &str) -> String {
+    let start = html
+        .find(r#"<header class="top">"#)
+        .expect("the shell header");
+    let end = start + html[start..].find("</header>").expect("end of header");
+    html[start..end].to_owned()
+}
+
+/// A header with no tab marked current or hidden (the explorer's script reveals Components).
+fn same_tabs(header: &str) -> String {
+    header
+        .replace(r#" aria-current="page""#, "")
+        .replace(" hidden", "")
+}
+
 #[tokio::test]
 async fn the_guided_tour_follows_each_journey_through_real_code() {
     let app = router(&seeded().await);
@@ -221,6 +237,21 @@ async fn the_guided_tour_follows_each_journey_through_real_code() {
     assert!(
         html.contains("aria-label=\"Explorer\""),
         "the tour uses the explorer nav"
+    );
+    // The same header as `/_triad`, from the same component, and the trail is Explorer / Tour.
+    let (_, explorer) = get(&app, "/_triad").await;
+    assert_eq!(
+        same_tabs(&shell_header(&html)),
+        same_tabs(&shell_header(&explorer)),
+        "the tour and the explorer share one header"
+    );
+    assert!(
+        html.contains(r#"<nav class="crumbs" aria-label="Breadcrumb" id="crumbs"><a class="lk" href="/_triad/tour">Explorer</a><span class="sep" aria-hidden="true">/</span><span class="cur" aria-current="page">Tour</span></nav>"#),
+        "the tour's trail is Explorer / Tour: {html}"
+    );
+    assert!(
+        html.contains(r#"data-tab="guide" href="/_triad/tour" aria-current="page""#),
+        "the Guide tab is the current page"
     );
     assert!(html.contains(">Storefront<"), "{html}");
     assert!(html.contains(">Back office<"), "{html}");
@@ -239,6 +270,14 @@ async fn the_guided_tour_follows_each_journey_through_real_code() {
         assert_eq!(status, StatusCode::OK, "{path}");
         assert!(html.contains(r#"class="code-block""#), "{path} shows code");
         assert!(html.contains(r#"class="flow""#), "{path} draws the flow");
+        assert!(
+            html.contains(r#"<header class="top">"#),
+            "{path} has the explorer header"
+        );
+        assert!(
+            html.contains(r#"<a class="lk" href="/_triad/tour">Explorer</a><span class="sep" aria-hidden="true">/</span><a class="lk" href="/_triad/tour">Tour</a><span class="sep" aria-hidden="true">/</span><span class="cur" aria-current="page">"#),
+            "{path}'s trail is Explorer / Tour / journey: {html}"
+        );
         assert_light(&path, &html);
     }
 
