@@ -60,33 +60,92 @@ VPC, NAT, flow logs, RDS, ALB, ECS and Secrets Manager are not applied locally. 
 
 `examples/local-ministack/setup.sh` runs `terraform apply` in `envs/local`. Do not apply this directory with real AWS credentials. See [local-ministack](../local-ministack/README.md).
 
-## Deploy
+## Architecture
 
-Prerequisites:
+**ECS Fargate behind an ALB** is the reference deploy. The process is long-lived: Maud pages, gzip SSE live views, a Postgres event log, and a graceful shutdown. Lambda is a non-goal for this stack (timeouts, no durable inbound connection, cold starts). App Runner is a non-goal for the first stack (weaker control of idle timeout, draining, and the task role). A later worker-only Lambda would be a separate change.
 
-- An AWS account and credentials for an admin-capable role, used only in your own shell.
-- Terraform ≥ 1.6 or OpenTofu ≥ 1.6.
-- Docker with buildx.
+## Environments and remote state
+
+| Directory | State | Shape |
+|---|---|---|
+| `envs/local` | local file | MiniStack only. Safe to apply |
+| `envs/dev` | `s3` key `dev/terraform.tfstate` | single-AZ RDS, one small task |
+| `envs/prod` | `s3` key `prod/terraform.tfstate` | Multi-AZ RDS, two larger tasks, 90-day logs |
+| `envs/bootstrap` | local file | state bucket + GitHub OIDC roles. Apply once, by hand |
+| `terraform/` | local file | same module as dev, for `terraform validate`. Do not apply it as well as `envs/dev` |
+
+`dev` and `prod` do not share state. Each `backend "s3"` block is empty; `backend.hcl.example` sets `bucket`, `key`, `region`, `encrypt` and `use_lockfile = true` (Terraform's S3 lock, Terraform >= 1.10). Copy it to `backend.hcl`, which is git-ignored. `terraform.tfvars` is git-ignored. No account id is committed.
+
+The state bucket is private, versioned, SSE-S3, and denies non-TLS. `envs/bootstrap` creates it. Its own state stays on disk because the bucket does not exist yet. Nothing in this repository has created that bucket.
+
+## GitHub Actions
+
+[`.github/workflows/aws-plan.yml`](../../.github/workflows/aws-plan.yml) is `workflow_dispatch` only. It assumes `vars.AWS_PLAN_ROLE_ARN` with `id-token: write` and runs `terraform plan`. It does not apply, and it does not read `AWS_ACCESS_KEY_ID`. The role trusts `repo:justhamade/triad-rs:environment:aws-plan` only. Create that GitHub environment, set `AWS_PLAN_ROLE_ARN`, `TF_STATE_BUCKET`, `AWS_REGION`, `IMAGE_TAG` and `ALB_INGRESS_CIDR`, and do not store an access key.
+
+`envs/bootstrap` also creates an apply role trusted by the environment `aws-apply`. The workflow does not assume it. Attaching a job that does is a later decision.
+
+## Live connections
+
+| Setting | Value | Why |
+|---|---|---|
+| ALB `idle_timeout` | 120 seconds | SSE comments every 15s. 120s covers a missed keep-alive. ALB allows 4000 |
+| `enable_http2` | true | With `certificate_arn`, browsers negotiate HTTP/2. Port 80 stays HTTP/1.1, where a browser allows six connections per host ([web.md](../../docs/web.md)) |
+| target `deregistration_delay` | 30 seconds | Datastar reconnects; the first event is the current view. A longer drain holds old tasks and their database connections |
+| health check | `/healthz` | Liveness. `/readyz` would drop every task on a short database blip |
+
+These values are in the module. They have not been measured against a real ALB.
+
+## Migrations and secrets
+
+App tasks still run migrations on boot. sqlx takes an advisory lock, so two tasks do not corrupt the schema. The RDS master password stays in Secrets Manager (`manage_master_user_password`) and is injected as `DATABASE_PASSWORD`. It is not in state, the image, or the task definition.
+
+`bank-server migrate` connects, migrates, and exits. It refuses to run without `DATABASE_URL`. The task definition `${name}-migrate` uses that command and the master secret. Run it before a rollout when you want migrations to finish first:
 
 ```sh
-cd examples/aws-deploy/terraform
-cp terraform.tfvars.example terraform.tfvars   # set alb_ingress_cidrs (required) and image_tag
-terraform init
+aws ecs run-task --cluster "$(terraform output -raw cluster_name)" \
+  --task-definition "$(terraform output -raw migrate_task_definition)" \
+  --launch-type FARGATE \
+  --network-configuration "awsvpcConfiguration={subnets=[$(terraform output -json private_subnet_ids | tr -d '[]\" ')],securityGroups=[$(terraform output -raw app_security_group_id)],assignPublicIp=DISABLED}"
+```
+
+[`sql/app_role.sql`](sql/app_role.sql) is the DML-only role to create once a database exists. Terraform does not run it. Tasks still connect as the master user until that role's secret replaces `DATABASE_PASSWORD`. `/readyz` does not notice a rotated password; restart the service after rotation (see the known limitations).
+
+OpenTelemetry export is not in this stack. Command and projection spans already exist in process. A collector or CloudWatch EMF can be added later without becoming a required dependency.
+
+## Deploy
+
+**Do not run `terraform apply`, `docker push`, or `aws` against a real account unless Justin has said yes to that exact step.** `terraform fmt`, `init -backend=false` and `validate` need no credentials. `terraform plan` needs the account and should be read before any apply. This stack has never been applied.
+
+Prerequisites, when that yes exists:
+
+- An AWS account and credentials for an admin-capable role, used only in your own shell. GitHub uses OIDC, not long-lived keys.
+- Terraform >= 1.10 (S3 lockfile).
+- Docker with buildx.
+- A state bucket from `envs/bootstrap`, and `backend.hcl` pointing at it.
+
+```sh
+cd examples/aws-deploy/envs/dev
+cp terraform.tfvars.example terraform.tfvars   # alb_ingress_cidrs (required) and image_tag
+cp backend.hcl.example backend.hcl             # bucket and region; key stays dev/terraform.tfstate
+terraform init -backend-config=backend.hcl
+terraform plan                                 # stop here until the plan is accepted
 
 # 1. Create the ECR repository first (the service needs an image to start).
-terraform apply -target=aws_ecr_repository.app
+terraform apply -target=module.platform.aws_ecr_repository.app
 
 # 2. Build and push the image (from the repository root). Tags are immutable: use a new tag per
-#    release, and use the *same* value as `image_tag` in terraform.tfvars (required, no default).
+#    release, and use the same value as image_tag in terraform.tfvars (required, no default).
 TAG=v1   # must equal image_tag in terraform.tfvars
 REPO=$(terraform output -raw ecr_repository_url)
 aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%%/*}"
-(cd ../../.. && docker buildx build --platform linux/amd64 -f examples/docker/Dockerfile -t "$REPO:$TAG" --push .)
+(cd ../../../.. && docker buildx build --platform linux/amd64 -f examples/docker/Dockerfile -t "$REPO:$TAG" --push .)
 
 # 3. Everything else.
 terraform apply
 curl -s "$(terraform output -raw url)/healthz"
 ```
+
+`envs/prod` is the same commands with its own `backend.hcl` key `prod/terraform.tfstate` and its own tfvars. Do not point both environments at one key.
 
 Then follow [the bank-server README](../bank-server/README.md) with `$(terraform output -raw url)` as the base URL.
 
