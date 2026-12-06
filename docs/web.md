@@ -33,6 +33,48 @@ Keep the gate and the app running while you edit:
 cargo triad dev              # gate on every save, restarts the web app; open pages reload
 ```
 
+## Three-minute demo walkthrough (#16)
+
+This is a rehearsal using the existing bank example, after dependencies have
+built. It is not evidence of the fresh-project, under-15-minute acceptance test:
+`new --with web` generates Task, not Account. Use [In 5 minutes](#in-5-minutes)
+for that starting point; the full bank adaptation and human timing remain open.
+
+From the repository root, prepare the scenario lookup and form tests:
+
+```sh
+cargo run -q -p bank-triad -- query scenarios_for Account.Withdraw
+cargo run -q -p bank-triad -- query ui_for Account.Withdraw --ui examples/bank-web/triad.ui.json
+cargo test -p bank-web
+DATABASE_URL= cargo run -p bank-web
+```
+
+Open `http://127.0.0.1:3000` in two windows and follow the same account link.
+With builds warm, rehearse these steps in about three minutes:
+
+1. **Rule, red then green:** show the insufficient-funds behavior in
+   `examples/bank/src/commands.rs`. Temporarily weaken the overdraft guard in
+   `withdraw()`; run `cargo run -q -p bank-triad -- check` to show the failure.
+   Restore it and rerun to show green. The existing rule already works; adding
+   another passing scenario alone would not honestly demonstrate red.
+2. **Live UI:** show the form and Maud view in `examples/bank-web/src/features/accounts/`.
+   Withdraw within the available balance in one window; watch both balances update.
+   Withdraw beyond the limit and show the domain error.
+3. **Tools catch drift:** temporarily rename a state field without updating its
+   usages; `cargo check -p bank-web` reports the Rust references to fix. Restore
+   it. A command/form field mismatch is caught by `cargo test -p bank-web`
+   (`assert_forms`); it is not yet a compile-time guarantee.
+4. **Agent handoff:** ask “Accounts can't go below -500.00; show a warning banner
+   when they get close.” Start with the two model queries above, then update the
+   rule, scenarios and view together. Validate with `scripts/check.sh` after the
+   edits; cold builds and agent implementation time are outside this rehearsal.
+
+Restore deliberate broken edits before continuing. #16 stays open for the timed
+fresh-project walkthrough and #9's remaining public API examples. The child work
+for notifications/forms is exercised by the live/form tests; #11 and #14 are
+complete in the branch notes, #12 has local browser results but awaits GitHub CI,
+and #13's implementation is complete with human timing still unverified.
+
 ## What you get
 
 ```text

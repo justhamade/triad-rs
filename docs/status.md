@@ -6,7 +6,14 @@ triad-rs 0.1.0 is published to crates.io. This repository is 0.2.0 and is **not 
 - **Written, not yet run** means the files exist and have been checked statically (hadolint, `compose config`, `terraform fmt`/`validate`, trivy) but have not been started or applied. Do not treat these as verified.
 - **Planned** means it is in [DESIGN.md](../design/DESIGN.md) §13 and **does not exist yet**. Do not write code that expects it.
 
-Last checked against the code: 2026-12-06.
+Last checked against the code: 2026-12-06, including local work on
+`feat/close-open-issues` (PR #98); branch changes are not yet merged.
+
+Owner follow-ups: [AWS account/state/OIDC/apply decisions](infra.md#first-aws-deployment-justins-decisions-45),
+[0.2.0 release checklist](publishing.md#owner-decision-checklist-for-020-5), and
+[ADR 0006](adr/0006-one-dev-explorer.md) (still Proposed; #41/#69).
+The [three-minute web rehearsal](web.md#three-minute-demo-walkthrough-16) does not
+close #16's fresh-project timing or #9's public API example gap.
 
 ## Works today
 

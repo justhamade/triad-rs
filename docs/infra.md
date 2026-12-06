@@ -148,3 +148,28 @@ The cost estimate, the teardown order and the accepted scanner findings are in [
 3. Never put real secrets in `.env` files or in Compose. `.env` is git-ignored, and `.env.example` holds local-only values.
 4. Restart tasks after an RDS password rotation (`aws ecs update-service --force-new-deployment`). Rotation-aware connection handling is **planned**.
 5. Review the plan of the first `terraform apply`. The stack has never been applied.
+
+## First AWS deployment: Justin's decisions (#45)
+
+The reference architecture remains ECS Fargate + ALB. Lambda and App Runner are
+outside this first deployment. The Terraform is written, statically validated,
+and **never applied to AWS**. Justin must supply or approve:
+
+- **Account:** the dedicated dev account, region, allowed operators, ingress CIDRs,
+  and domain/ACM certificate (if using HTTPS); choose the image and test budget.
+- **State bucket:** a globally unique bucket name and approval to create the
+  private, encrypted, versioned bootstrap bucket with locking. Keep dev and prod
+  on separate keys; put real backend settings and account values outside git.
+- **OIDC role:** approve the GitHub trust subject and least-privilege plan role,
+  create/configure it, then set `AWS_PLAN_ROLE_ARN`, `AWS_REGION`, `TF_STATE_BUCKET`,
+  `IMAGE_TAG` and `ALB_INGRESS_CIDR` in the matching GitHub environment. The workflow
+  is plan-only; an actual role assumption has not been verified.
+- **Apply yes:** review the concrete bootstrap and environment plans and explicitly
+  authorize each real apply and image push. Agree on teardown or retention before
+  spending money. No existing docs approval authorizes an AWS operation.
+
+After approval, the owner records health, command → SQS and export → S3 smoke
+results, HTTPS/SSE behavior across a deployment, and teardown or retention in the
+[AWS runbook](../examples/aws-deploy/README.md). Keep this status unchanged until
+that evidence exists. The app DB role split, password rotation/restart behavior
+and migrate-on-boot limitations in that runbook still need review before production.

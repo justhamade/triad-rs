@@ -1,8 +1,8 @@
 # Unreleased (0.2.0)
 
-This page is what is on `main` and not on crates.io. The [quickstart](quickstart.md) is the path that builds from the published 0.1.0 crates.
+This page includes `feat/close-open-issues` (PR #98) changes not yet merged or on crates.io. The [quickstart](quickstart.md) is the path that builds from the published 0.1.0 crates.
 
-Checked on 2026-12-04 against `main`. The repository is private, so the git commands need read access. `cargo install --git` builds the current `main`, not a pinned commit.
+Branch documentation reviewed on 2026-12-06; the git-install walkthrough below was checked on 2026-12-04 against `main`. The repository is private, so the git commands need read access. `cargo install --git` builds the current `main`, not a pinned commit.
 
 ## Install the tool and the libraries from git
 
@@ -95,3 +95,18 @@ scenario coverage: 2/2
 $ cargo triad query uncovered_commands
 []
 ```
+
+## Branch follow-ups (#45, #16, #69, #5)
+
+- [AWS owner decisions](infra.md#first-aws-deployment-justins-decisions-45) and the
+  [release checklist](publishing.md#owner-decision-checklist-for-020-5) are documented;
+  no AWS deployment or release automation is enabled.
+- The [web demo rehearsal](web.md#three-minute-demo-walkthrough-16) distinguishes
+  working bank commands from the outstanding timed fresh-project acceptance test.
+- Explorer consolidation remains [ADR 0006](adr/0006-one-dev-explorer.md), Proposed.
+  The hash UI bounds polling to four pages and stops after two quiet minutes;
+  the eight-concurrent-tail cap applies only to the server-rendered SSE explorer.
+- The Postgres migration-table assertion now counts only `current_schema()`, so
+  matching tables in other schemas do not fail the timer/checkpoint test.
+- Previous-release migration CI is prepared; without release tags its compatibility
+  script explicitly skips, so tagged compatibility has not yet been demonstrated.
