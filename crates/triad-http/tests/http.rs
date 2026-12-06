@@ -599,6 +599,32 @@ async fn a_stream_longer_than_one_page_keeps_every_record_and_its_version() {
     assert_eq!(stream["events"][500]["event_type"], "Deposited");
 }
 
+/// The timeline stops at 5,000 records and says so. The version is still the stream's.
+#[tokio::test]
+async fn a_stream_past_the_record_cap_says_it_was_cut() {
+    let store = Arc::new(MemoryStore::new());
+    let events: Vec<triad_runtime::NewEvent> = (1..=5_001)
+        .map(|n| triad_runtime::NewEvent {
+            event_type: "Deposited".into(),
+            payload: json!({ "Deposited": { "amount_cents": n } }),
+        })
+        .collect();
+    Store::append_events(store.as_ref(), "Account", "cap", 0, &events)
+        .await
+        .unwrap();
+    let app = triad_http::Api::new(Arc::new(Runtime::new(&bank::app(), Arc::clone(&store))))
+        .aggregate::<Account>()
+        .dev_dashboard()
+        .build();
+    let (status, _, stream) = send(&app, "GET", "/_triad/streams/Account/cap", None).await;
+    assert_eq!(status, StatusCode::OK, "{stream}");
+    assert_eq!(stream["version"], 5_001, "{stream}");
+    assert_eq!(stream["truncated"], true, "{stream}");
+    assert_eq!(stream["records"].as_array().unwrap().len(), 5_000);
+    assert_eq!(stream["events"].as_array().unwrap().len(), 5_000);
+    assert_eq!(stream["records"][4_999]["stream_version"], 5_000);
+}
+
 #[tokio::test]
 async fn dev_dashboard_traces_an_event_through_its_causes_and_effects() {
     let rt = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));

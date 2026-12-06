@@ -899,8 +899,13 @@ async fn stream<S: Store + 'static>(
         )
     };
     // Version comes from one indexed read, not from replaying the stream. The timeline is the
-    // filtered log, paged, so a long stream is not loaded twice and a page cut by an open hole
-    // still says so (`waiting_at`) instead of looking finished.
+    // filtered log, so a long stream is not loaded twice.
+    let (records, truncated) = stream_records(&rt, &aggregate, &id)
+        .await
+        .map_err(store_error)?;
+    // `read_filtered` notes an open hole while it drops rows past it. Sample the wait after
+    // that read. Sampling first leaves the request that discovers the hole with
+    // `waiting_at: null` and a short timeline.
     let (waiting_at, waiting_ms) = match rt.store().gap_wait() {
         Some((position, waited)) => (
             Some(position),
@@ -908,9 +913,6 @@ async fn stream<S: Store + 'static>(
         ),
         None => (None, None),
     };
-    let (records, truncated) = stream_records(&rt, &aggregate, &id)
-        .await
-        .map_err(store_error)?;
     let body = match model.persistence {
         Persistence::EventSourced => {
             let version = rt

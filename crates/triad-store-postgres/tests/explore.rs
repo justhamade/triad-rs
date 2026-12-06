@@ -124,7 +124,7 @@ async fn postgres_stream_list_is_a_keyset() {
         return;
     };
     let aggregate = unique("Keyset");
-    for (id, count) in [("m", 1), ("a", 1), ("z", 8)] {
+    for (id, count) in [("m", 1), ("a", 2), ("z", 8)] {
         let events: Vec<_> = (0..count).map(|n| event("Noted", &n.to_string())).collect();
         store
             .append_events(&aggregate, id, 0, &events)
@@ -136,22 +136,37 @@ async fn postgres_stream_list_is_a_keyset() {
         .await
         .unwrap();
 
+    // A state row on a stream that already has log events must not add a second list row,
+    // and the version stays the log's.
+    store
+        .save_state(
+            &aggregate,
+            "a",
+            0,
+            &serde_json::json!({ "ignored": true }),
+            &[],
+        )
+        .await
+        .unwrap();
+
+    // Limit 3 runs the recursive step. Limit 1 would only run the anchor query.
     let mut query = StreamQuery::new(&aggregate);
-    query.limit = 1;
-    let mut seen = Vec::new();
-    loop {
-        let page = store.list_streams(&query).await.unwrap();
-        assert!(page.len() <= 1, "{page:?}");
-        let Some(row) = page.first() else { break };
-        seen.push((row.id.clone(), row.version, row.last_event.clone()));
-        query.after_id.clone_from(&row.id);
-        assert!(seen.len() < 8, "the keyset did not stop");
-    }
-    let ids: Vec<_> = seen.iter().map(|(id, _, _)| id.as_str()).collect();
-    assert_eq!(ids, ["a", "m", "state-only", "z"], "{seen:?}");
+    query.limit = 3;
+    let page = store.list_streams(&query).await.unwrap();
+    let ids: Vec<_> = page.iter().map(|row| row.id.as_str()).collect();
+    assert_eq!(ids, ["a", "m", "state-only"], "{page:?}");
     assert_eq!(
-        seen[3].1, 8,
+        page[0].version, 2,
+        "one row, at the log version, not the state row's version"
+    );
+    assert_eq!(page[2].last_event, None, "a state row with no log event");
+
+    query.after_id = "state-only".into();
+    let rest = store.list_streams(&query).await.unwrap();
+    assert_eq!(rest.len(), 1, "{rest:?}");
+    assert_eq!(rest[0].id, "z");
+    assert_eq!(
+        rest[0].version, 8,
         "z's version is its event count, not the page size"
     );
-    assert_eq!(seen[2].2, None, "a state row with no log event");
 }
