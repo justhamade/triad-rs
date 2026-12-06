@@ -126,7 +126,7 @@ What was checked:
 | Storage | S3 bucket: public access blocked, SSE, versioning, TLS-only policy. SQS queue with SSE and a DLQ |
 | Logs | CloudWatch. 30 days in dev, 90 in prod. Container Insights is on |
 
-`envs/dev` and `envs/prod` call the same module with different sizes and different S3 state keys (`dev/terraform.tfstate`, `prod/terraform.tfstate`). The bucket is described in `envs/bootstrap` and has not been created. `.github/workflows/aws-plan.yml` can plan either environment with GitHub OIDC. It does not apply, and the repository stores no AWS access key. The ALB idle timeout is 120 seconds so a 15-second SSE keep-alive can miss one beat. HTTPS negotiates HTTP/2; port 80 stays HTTP/1.1. `bank-server migrate` is a one-off ECS task; app tasks still migrate on boot under the sqlx advisory lock.
+`envs/dev` and `envs/prod` call the same module with different sizes and different S3 state keys (`dev/terraform.tfstate`, `prod/terraform.tfstate`). The bucket is described in `envs/bootstrap` and has not been created. `.github/workflows/aws-plan.yml` can plan either environment with GitHub OIDC. It does not apply, and the repository stores no AWS access key. The ALB idle timeout is 120 seconds so a 15-second SSE keep-alive can miss one beat. HTTPS negotiates HTTP/2; port 80 stays HTTP/1.1. `bank-server migrate` is a one-off ECS task; app tasks still migrate on boot. `PostgresStore::migrate` takes `pg_advisory_lock` ([ADR 0004](adr/0004-migrations.md)).
 
 The cost estimate, the teardown order and the accepted scanner findings are in [examples/aws-deploy/README.md](../examples/aws-deploy/README.md). The first apply has not happened.
 

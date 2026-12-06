@@ -8,7 +8,7 @@ output "plan_role_arn" {
   value       = module.github_oidc.plan_role_arn
 }
 
-output "apply_role_arn" {
-  description = "Apply role. The workflow in this repo does not assume it."
-  value       = module.github_oidc.apply_role_arn
+output "oidc_provider_arn" {
+  description = "GitHub OIDC provider. If the account already has one, import it or set create_oidc_provider = false."
+  value       = module.github_oidc.oidc_provider_arn
 }

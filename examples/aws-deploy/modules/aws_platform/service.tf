@@ -94,9 +94,9 @@ resource "aws_ecs_task_definition" "app" {
 
 # One-off migration task. It is not a service. Run it with `aws ecs run-task` before a
 # deploy when you want migrations to finish before new tasks start. App tasks still call
-# migrate() on boot; sqlx holds an advisory lock, so the two do not corrupt the schema.
-# The task uses the RDS master secret. A DML-only role is described in sql/app_role.sql
-# and is not created here, because that needs a live database.
+# migrate() on boot. PostgresStore::migrate takes pg_advisory_lock (ADR 0004), so the two
+# do not corrupt the schema. The task uses the RDS master secret. sql/app_role.sql is the
+# application role and is not created here, because that needs a live database.
 resource "aws_ecs_task_definition" "migrate" {
   family                   = "${var.name}-migrate"
   requires_compatibilities = ["FARGATE"]

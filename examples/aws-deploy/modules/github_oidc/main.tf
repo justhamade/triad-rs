@@ -1,16 +1,75 @@
 data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}
 
+# Only fetched when this module creates the provider. An account that already
+# has one for token.actions.githubusercontent.com sets create_oidc_provider = false
+# and passes existing_oidc_provider_arn (or imports the resource). A second
+# CreateOpenIDConnectProvider for the same URL fails.
 data "tls_certificate" "github" {
-  url = "https://token.actions.githubusercontent.com"
+  count = var.create_oidc_provider ? 1 : 0
+  url   = "https://token.actions.githubusercontent.com"
 }
 
 resource "aws_iam_openid_connect_provider" "github" {
+  count          = var.create_oidc_provider ? 1 : 0
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
   # AWS no longer checks this thumbprint for GitHub; the API still requires one.
-  # Reading it from the live certificate avoids a stale hardcoded value.
-  thumbprint_list = [data.tls_certificate.github.certificates[0].sha1_fingerprint]
+  thumbprint_list = [data.tls_certificate.github[0].certificates[0].sha1_fingerprint]
+}
+
+check "existing_provider" {
+  assert {
+    condition     = var.create_oidc_provider || var.existing_oidc_provider_arn != null
+    error_message = "Set existing_oidc_provider_arn when create_oidc_provider is false."
+  }
+}
+
+locals {
+  oidc_provider_arn = var.create_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : var.existing_oidc_provider_arn
+  state_keys        = [for prefix in var.state_key_prefixes : "${prefix}/terraform.tfstate"]
+  lock_keys         = [for key in local.state_keys : "${key}.tflock"]
+  bucket_arn        = "arn:${data.aws_partition.current.partition}:s3:::${var.state_bucket_name}"
+  # Plan refreshes these services. No s3:GetObject on "*", and no iam write.
+  plan_read_actions = [
+    "ec2:Describe*",
+    "elasticloadbalancing:Describe*",
+    "ecs:Describe*",
+    "ecs:List*",
+    "ecr:Describe*",
+    "ecr:GetLifecyclePolicy",
+    "ecr:GetRepositoryPolicy",
+    "ecr:ListTagsForResource",
+    "rds:Describe*",
+    "rds:ListTagsForResource",
+    "logs:Describe*",
+    "logs:ListTagsForResource",
+    "cloudwatch:Describe*",
+    "cloudwatch:Get*",
+    "cloudwatch:List*",
+    "sqs:GetQueueAttributes",
+    "sqs:GetQueueUrl",
+    "sqs:ListQueueTags",
+    "sqs:ListQueues",
+    "secretsmanager:DescribeSecret",
+    "secretsmanager:GetResourcePolicy",
+    "secretsmanager:ListSecrets",
+    "secretsmanager:ListSecretVersionIds",
+    "iam:GetRole",
+    "iam:GetRolePolicy",
+    "iam:ListRolePolicies",
+    "iam:ListAttachedRolePolicies",
+    "iam:ListRoleTags",
+    "iam:GetOpenIDConnectProvider",
+    "iam:ListOpenIDConnectProviders",
+    "kms:DescribeKey",
+    "kms:GetKeyPolicy",
+    "kms:GetKeyRotationStatus",
+    "kms:ListResourceTags",
+    "kms:ListAliases",
+    "sts:GetCallerIdentity",
+    "tag:GetResources",
+  ]
 }
 
 data "aws_iam_policy_document" "github_plan" {
@@ -18,135 +77,103 @@ data "aws_iam_policy_document" "github_plan" {
     actions = ["sts:AssumeRoleWithWebIdentity"]
     principals {
       type        = "Federated"
-      identifiers = [aws_iam_openid_connect_provider.github.arn]
+      identifiers = [local.oidc_provider_arn]
     }
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:aud"
       values   = ["sts.amazonaws.com"]
     }
+    # Environment subject, and only the plan workflow as it exists on main.
+    # workflow_dispatch from another ref uses that ref's workflow file; this
+    # condition refuses it. A missing GitHub environment has no required
+    # reviewers, and private repositories can require reviewers only on a
+    # paid plan, so the workflow pin is the control that is always available.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
       values   = ["repo:${var.github_repo}:environment:${var.plan_environment}"]
     }
-  }
-}
-
-data "aws_iam_policy_document" "github_apply" {
-  statement {
-    actions = ["sts:AssumeRoleWithWebIdentity"]
-    principals {
-      type        = "Federated"
-      identifiers = [aws_iam_openid_connect_provider.github.arn]
-    }
     condition {
       test     = "StringEquals"
-      variable = "token.actions.githubusercontent.com:aud"
-      values   = ["sts.amazonaws.com"]
-    }
-    condition {
-      test     = "StringEquals"
-      variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:environment:${var.apply_environment}"]
+      variable = "token.actions.githubusercontent.com:job_workflow_ref"
+      values   = ["${var.github_repo}/.github/workflows/${var.plan_workflow}@refs/heads/main"]
     }
   }
 }
 
 resource "aws_iam_role" "plan" {
   name               = "${var.role_name_prefix}-gha-plan"
-  description        = "GitHub Actions plan for ${var.github_repo}. Read-only. Cannot create resources."
+  description        = "GitHub Actions plan for ${var.github_repo}. Reads this stack and writes only Terraform lock objects."
   assume_role_policy = data.aws_iam_policy_document.github_plan.json
 }
 
-resource "aws_iam_role_policy_attachment" "plan_read" {
-  role       = aws_iam_role.plan.name
-  policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/ReadOnlyAccess"
-}
-
-# Not assumed by .github/workflows/aws-plan.yml. It exists so a later, explicit
-# apply job can use a role that is not AdministratorAccess. Review it before
-# anyone adds that job.
-resource "aws_iam_role" "apply" {
-  name               = "${var.role_name_prefix}-gha-apply"
-  description        = "GitHub Actions apply for ${var.github_repo}. Not used by the plan workflow."
-  assume_role_policy = data.aws_iam_policy_document.github_apply.json
-}
-
-data "aws_iam_policy_document" "apply" {
+data "aws_iam_policy_document" "plan" {
   statement {
-    sid = "TerraformState"
-    actions = [
-      "s3:ListBucket",
-      "s3:GetObject",
-      "s3:PutObject",
-      "s3:DeleteObject",
-    ]
-    resources = [
-      "arn:${data.aws_partition.current.partition}:s3:::${var.state_bucket_name}",
-      "arn:${data.aws_partition.current.partition}:s3:::${var.state_bucket_name}/*",
-    ]
-  }
-
-  statement {
-    sid = "NetworkDatabaseCompute"
-    actions = [
-      "ec2:*",
-      "elasticloadbalancing:*",
-      "ecs:*",
-      "ecr:*",
-      "rds:*",
-      "logs:*",
-      "cloudwatch:*",
-      "sqs:*",
-      "secretsmanager:*",
-      "kms:DescribeKey",
-      "kms:CreateGrant",
-      "kms:ListGrants",
-      "kms:RevokeGrant",
-    ]
+    sid       = "PlanRead"
+    actions   = local.plan_read_actions
     resources = ["*"]
   }
 
+  # Bucket configuration for the export buckets this stack creates. Not GetObject:
+  # that would read export payloads.
   statement {
-    sid = "ExportBucket"
+    sid = "ExportBucketConfig"
     actions = [
-      "s3:*",
+      "s3:GetAccelerateConfiguration",
+      "s3:GetBucketAcl",
+      "s3:GetBucketCORS",
+      "s3:GetBucketLocation",
+      "s3:GetBucketLogging",
+      "s3:GetBucketObjectLockConfiguration",
+      "s3:GetBucketOwnershipControls",
+      "s3:GetBucketPolicy",
+      "s3:GetBucketPolicyStatus",
+      "s3:GetBucketPublicAccessBlock",
+      "s3:GetBucketRequestPayment",
+      "s3:GetBucketTagging",
+      "s3:GetBucketVersioning",
+      "s3:GetBucketWebsite",
+      "s3:GetEncryptionConfiguration",
+      "s3:GetLifecycleConfiguration",
+      "s3:GetReplicationConfiguration",
+      "s3:ListBucket",
     ]
-    resources = [
-      "arn:${data.aws_partition.current.partition}:s3:::${var.role_name_prefix}-*",
-      "arn:${data.aws_partition.current.partition}:s3:::${var.role_name_prefix}-*/*",
-    ]
+    resources = ["arn:${data.aws_partition.current.partition}:s3:::${var.role_name_prefix}-*"]
   }
 
   statement {
-    sid = "RolesThisStackCreates"
-    actions = [
-      "iam:CreateRole",
-      "iam:DeleteRole",
-      "iam:GetRole",
-      "iam:UpdateRole",
-      "iam:UpdateAssumeRolePolicy",
-      "iam:TagRole",
-      "iam:UntagRole",
-      "iam:ListRolePolicies",
-      "iam:ListAttachedRolePolicies",
-      "iam:ListInstanceProfilesForRole",
-      "iam:PutRolePolicy",
-      "iam:GetRolePolicy",
-      "iam:DeleteRolePolicy",
-      "iam:AttachRolePolicy",
-      "iam:DetachRolePolicy",
-      "iam:PassRole",
-    ]
+    sid       = "StateList"
+    actions   = ["s3:ListBucket"]
+    resources = [local.bucket_arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = concat(local.state_keys, local.lock_keys, [for prefix in var.state_key_prefixes : "${prefix}/*"])
+    }
+  }
+
+  statement {
+    sid     = "StateRead"
+    actions = ["s3:GetObject", "s3:GetObjectVersion"]
     resources = [
-      "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:role/${var.role_name_prefix}-*",
+      for key in concat(local.state_keys, local.lock_keys) : "${local.bucket_arn}/${key}"
+    ]
+  }
+
+  # use_lockfile writes {key}.tflock and deletes it when the plan finishes.
+  # The state object itself is not writable: this role cannot apply.
+  statement {
+    sid     = "StateLock"
+    actions = ["s3:PutObject", "s3:DeleteObject"]
+    resources = [
+      for key in local.lock_keys : "${local.bucket_arn}/${key}"
     ]
   }
 }
 
-resource "aws_iam_role_policy" "apply" {
-  name   = "apply-stack"
-  role   = aws_iam_role.apply.id
-  policy = data.aws_iam_policy_document.apply.json
+resource "aws_iam_role_policy" "plan" {
+  name   = "plan"
+  role   = aws_iam_role.plan.id
+  policy = data.aws_iam_policy_document.plan.json
 }

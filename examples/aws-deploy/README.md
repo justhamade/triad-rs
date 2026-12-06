@@ -71,7 +71,7 @@ VPC, NAT, flow logs, RDS, ALB, ECS and Secrets Manager are not applied locally. 
 | `envs/local` | local file | MiniStack only. Safe to apply |
 | `envs/dev` | `s3` key `dev/terraform.tfstate` | single-AZ RDS, one small task |
 | `envs/prod` | `s3` key `prod/terraform.tfstate` | Multi-AZ RDS, two larger tasks, 90-day logs |
-| `envs/bootstrap` | local file | state bucket + GitHub OIDC roles. Apply once, by hand |
+| `envs/bootstrap` | local file | state bucket + GitHub OIDC plan role. Apply once, by hand |
 | `terraform/` | local file | same module as dev, for `terraform validate`. Do not apply it as well as `envs/dev` |
 
 `dev` and `prod` do not share state. Each `backend "s3"` block is empty; `backend.hcl.example` sets `bucket`, `key`, `region`, `encrypt` and `use_lockfile = true` (Terraform's S3 lock, Terraform >= 1.10). Copy it to `backend.hcl`, which is git-ignored. `terraform.tfvars` is git-ignored. No account id is committed.
@@ -80,9 +80,20 @@ The state bucket is private, versioned, SSE-S3, and denies non-TLS. `envs/bootst
 
 ## GitHub Actions
 
-[`.github/workflows/aws-plan.yml`](../../.github/workflows/aws-plan.yml) is `workflow_dispatch` only. It assumes `vars.AWS_PLAN_ROLE_ARN` with `id-token: write` and runs `terraform plan`. It does not apply, and it does not read `AWS_ACCESS_KEY_ID`. The role trusts `repo:justhamade/triad-rs:environment:aws-plan` only. Create that GitHub environment, set `AWS_PLAN_ROLE_ARN`, `TF_STATE_BUCKET`, `AWS_REGION`, `IMAGE_TAG` and `ALB_INGRESS_CIDR`, and do not store an access key.
+[`.github/workflows/aws-plan.yml`](../../.github/workflows/aws-plan.yml) is `workflow_dispatch` only. It assumes `vars.AWS_PLAN_ROLE_ARN` with `id-token: write` and runs `terraform plan`. It does not apply, and it does not read `AWS_ACCESS_KEY_ID`.
 
-`envs/bootstrap` also creates an apply role trusted by the environment `aws-apply`. The workflow does not assume it. Attaching a job that does is a later decision.
+The plan role trusts two claims, both `StringEquals`:
+
+- `sub` = `repo:justhamade/triad-rs:environment:aws-plan`
+- `job_workflow_ref` = `justhamade/triad-rs/.github/workflows/aws-plan.yml@refs/heads/main`
+
+A workflow on any other ref, or a workflow file that is not `aws-plan.yml`, cannot assume it. There is no apply role. Applying stays a command in your own shell, after you have read the plan. A role that can `iam:PutRolePolicy` on its own name can grant itself `AdministratorAccess`; that role is not in this stack.
+
+The plan policy is not `ReadOnlyAccess`. It can read the services this stack creates, read `dev/terraform.tfstate` and `prod/terraform.tfstate`, and `PutObject` / `DeleteObject` only on the matching `.tflock` objects (`use_lockfile`). It cannot write the state object and it cannot `s3:GetObject` on every bucket in the account.
+
+Create the GitHub environment `aws-plan` before the first dispatch. Limit the deployment branches to `main`. Required reviewers are the right extra control when the plan allows them: a private repository can require reviewers only on GitHub Pro, Team, or Enterprise, and a missing environment is created with no protection rules. Do not store an access key. Set `AWS_PLAN_ROLE_ARN`, `TF_STATE_BUCKET`, `AWS_REGION`, `IMAGE_TAG` and `ALB_INGRESS_CIDR`.
+
+If the account already has an OIDC provider for `token.actions.githubusercontent.com`, set `create_oidc_provider = false` and `existing_oidc_provider_arn` on `module.github_oidc`. Creating a second provider for that URL fails. The import, when you want Terraform to own the existing provider, is `terraform import 'module.github_oidc.aws_iam_openid_connect_provider.github[0]' <provider arn>`.
 
 ## Live connections
 
@@ -97,18 +108,19 @@ These values are in the module. They have not been measured against a real ALB.
 
 ## Migrations and secrets
 
-App tasks still run migrations on boot. sqlx takes an advisory lock, so two tasks do not corrupt the schema. The RDS master password stays in Secrets Manager (`manage_master_user_password`) and is injected as `DATABASE_PASSWORD`. It is not in state, the image, or the task definition.
+App tasks still run migrations on boot. `PostgresStore::migrate` takes `pg_advisory_lock` itself ([ADR 0004](../../docs/adr/0004-migrations.md)), so two tasks do not corrupt the schema. The RDS master password stays in Secrets Manager (`manage_master_user_password`) and is injected as `DATABASE_PASSWORD`. It is not in state, the image, or the task definition.
 
-`bank-server migrate` connects, migrates, and exits. It refuses to run without `DATABASE_URL`. The task definition `${name}-migrate` uses that command and the master secret. Run it before a rollout when you want migrations to finish first:
+`bank-server migrate` connects, migrates, and exits. It refuses to run without `DATABASE_URL`. The task definition `${name}-migrate` uses that command and the master secret. Run it before a rollout when you want migrations to finish first (`jq` joins the subnet ids):
 
 ```sh
+SUBNETS=$(terraform output -json private_subnet_ids | jq -r 'join(",")')
 aws ecs run-task --cluster "$(terraform output -raw cluster_name)" \
   --task-definition "$(terraform output -raw migrate_task_definition)" \
   --launch-type FARGATE \
-  --network-configuration "awsvpcConfiguration={subnets=[$(terraform output -json private_subnet_ids | tr -d '[]\" ')],securityGroups=[$(terraform output -raw app_security_group_id)],assignPublicIp=DISABLED}"
+  --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$(terraform output -raw app_security_group_id)],assignPublicIp=DISABLED}"
 ```
 
-[`sql/app_role.sql`](sql/app_role.sql) is the DML-only role to create once a database exists. Terraform does not run it. Tasks still connect as the master user until that role's secret replaces `DATABASE_PASSWORD`. `/readyz` does not notice a rotated password; restart the service after rotation (see the known limitations).
+[`sql/app_role.sql`](sql/app_role.sql) is the application role to create once a database exists. Terraform does not run it. It grants `SELECT` and `INSERT` on `triad_events` and `triad_log`, and no privilege on `triad_schema_migrations`. Tasks still connect as the master user until that role's secret replaces `DATABASE_PASSWORD`. `/readyz` does not notice a rotated password; restart the service after rotation (see the known limitations).
 
 OpenTelemetry export is not in this stack. Command and projection spans already exist in process. A collector or CloudWatch EMF can be added later without becoming a required dependency.
 
@@ -188,10 +200,10 @@ With the default `db_skip_final_snapshot = false`, RDS leaves a final snapshot c
 
 - **No authentication.** The API trusts the `x-actor` header. `alb_ingress_cidrs` has no default, so you must choose who can reach the API. Add auth (ALB + Cognito/OIDC, or in the app) before opening it to `0.0.0.0/0`.
 - **HTTP unless `certificate_arn` is set.** With a certificate, port 80 redirects to HTTPS (TLS 1.3/1.2 policy).
-- **The app connects as the RDS master user.** There is no separate least-privilege application role, so a compromised task has master-level database access. A production deploy should create a DML-only role on `triad_*`, run migrations with the master user (or a one-off task), and inject only the app role's secret. That split is not built.
+- **The app connects as the RDS master user.** [`sql/app_role.sql`](sql/app_role.sql) is the intended application role (append-only events and log, no access to `triad_schema_migrations`). Terraform does not apply it, and the task definition still injects the master secret.
 - **Password rotation.** RDS rotates the managed secret (every 7 days by default). Running tasks keep the password they started with, so connections fail after a rotation until the tasks restart: `aws ecs update-service --cluster "$(terraform output -raw cluster_name)" --service "$(terraform output -raw service_name)" --force-new-deployment`. `/readyz` pings over a pooled, already-authenticated connection, so it does **not** detect a rotated password and the ALB may keep a broken task marked healthy. Make the restart part of the rotation runbook. Handling rotation in the app is planned, not built.
-- Migrations run at every task start. sqlx takes a Postgres advisory lock, so concurrent starts are serialized.
-- No autoscaling, WAF, or alarms. A single NAT gateway means a NAT outage in its AZ cuts egress for both AZs.
+- Migrations run at every task start. `PostgresStore::migrate` takes `pg_advisory_lock` ([ADR 0004](../../docs/adr/0004-migrations.md)), so concurrent starts are serialized.
+- No autoscaling or WAF. CloudWatch alarms are in `modules/aws_platform/alarms.tf`. They notify nobody until `alarm_actions` names an SNS topic. A single NAT gateway means a NAT outage in its AZ cuts egress for both AZs.
 - SNS fan-out is not built. The outbox relay publishes to SQS only.
 
 ## Security scan: accepted findings

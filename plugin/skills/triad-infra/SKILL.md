@@ -91,7 +91,7 @@ It needs Rust 1.88+ because of the AWS SDK.
 | Postgres | `DATABASE_URL=postgres://… cargo run -p bank-server` | yes (PG 17) |
 | Ministack (S3 + SQS on :4566) | `examples/local-ministack/setup.sh` applies `examples/aws-deploy/envs/local` (dummy key `test`, local endpoint only), then `smoke.sh`. Use `awsl` (`aws --endpoint-url …`), **never** plain `aws`: CLI v1 ignores `AWS_ENDPOINT_URL` for SQS | yes (MiniStack 1.5.46 via pip; Terraform apply is the source of truth for the queue and bucket) |
 | Docker Compose (app + postgres:17 + ministack) | `cd examples/docker && cp .env.example .env && make up` (`COMPOSE='podman compose'` works the same). `make up` applies the same local Terraform before the app starts | yes, manually on 2026-12-06 (`make demo`); not in CI |
-| AWS | `envs/dev` and `envs/prod` call `modules/aws_platform` (separate S3 state keys). `envs/bootstrap` is the state bucket and GitHub OIDC roles. `.github/workflows/aws-plan.yml` only plans | `terraform validate` only; **never applied** to a real account |
+| AWS | `envs/dev` and `envs/prod` call `modules/aws_platform` (separate S3 state keys). `envs/bootstrap` is the state bucket and the GitHub OIDC plan role. `.github/workflows/aws-plan.yml` only plans | `terraform validate` only; **never applied** to a real account |
 
 ## Safety rules for agents
 
