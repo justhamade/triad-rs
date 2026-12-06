@@ -150,8 +150,8 @@ jobs:
     # (supply-chain.yml) so a newly published RustSec advisory does not block
     # an unrelated pull request and does not start a second runner.
     # cargo-audit is not a second pull-request gate. It reads the same RustSec
-    # database. supply-chain.yml runs advisories on push to main and weekly,
-    # and rustsec/audit-check opens an issue on that weekly run.
+    # database. supply-chain.yml runs advisories on push to main, weekly, and
+    # on demand. rustsec/audit-check files an issue only on the Monday schedule.
     name: cargo-deny
     runs-on: ubuntu-latest
     steps:

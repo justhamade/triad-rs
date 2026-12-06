@@ -21,9 +21,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # v2.1.5 bundles cargo-deny 0.22.2. `all` is advisories, bans, licenses
-      # and sources, and a new advisory fails this job. cargo-audit is not a
-      # second gate: it reads the same RustSec database. The advisory-issue
-      # job below files a GitHub issue on the weekly run.
+      # and sources, and a new advisory fails this job. cargo-deny reads
+      # deny.toml, including the ignored advisories. cargo-audit does not.
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           arguments: --locked
@@ -39,15 +38,22 @@ jobs:
 
   advisory-issue:
     name: rustsec audit-check
-    # Opens or updates an issue when a new advisory appears. Not a second pull
-    # request gate: cargo-deny advisories already fail a push to main.
+    # rustsec/audit-check v2.0.0 files a GitHub issue only on `schedule`.
+    # Every other event posts a check, which needs `checks: write`. A manual
+    # run of this workflow therefore grants that permission. cargo-audit does
+    # not read deny.toml, so `ignore` repeats the advisories that file already
+    # accepts until 2027-06-01. The pinned release still declares `node20`
+    # (rustsec/audit-check#53). cargo-deny above is the gate that honors
+    # deny.toml. This job is not a second pull-request failure.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       issues: write
+      checks: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          ignore: RUSTSEC-2026-0098,RUSTSEC-2026-0099,RUSTSEC-2026-0104,RUSTSEC-2026-0258,RUSTSEC-2026-0346,RUSTSEC-2026-0349,RUSTSEC-2026-0382,RUSTSEC-2026-0387

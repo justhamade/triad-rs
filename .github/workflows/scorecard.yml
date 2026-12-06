@@ -16,10 +16,13 @@ jobs:
   analysis:
     name: scorecard
     runs-on: ubuntu-latest
+    # contents and actions are what this pin's private-repo example grants
+    # when results are not published and SARIF is not uploaded. id-token is
+    # not granted: this job does not mint an OIDC token. The action metadata
+    # at this SHA still runs docker://ghcr.io/ossf/scorecard-action:v2.6.0.
     permissions:
       contents: read
       actions: read
-      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
