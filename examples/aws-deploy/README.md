@@ -6,7 +6,7 @@ Terraform (OpenTofu-compatible HCL) that runs the **same image** as [examples/do
 |---|---|---|
 | `DATABASE_URL` | `postgres://triad:…@postgres:5432/triad` | `postgres://triad@<rds>:5432/triad?sslmode=verify-full&sslrootcert=/etc/ssl/certs/rds-global-bundle.pem` |
 | `DATABASE_PASSWORD` | unset (password is in the URL) | injected by ECS from the RDS-managed Secrets Manager secret |
-| `TRIAD_EVENTS_QUEUE_URL` | Ministack queue | `aws_sqs_queue.events.url` |
+| `TRIAD_EVENTS_QUEUE_URL` | Ministack queue | output `events_queue_url` |
 | `TRIAD_EXPORT_BUCKET` | `triad-exports` | generated bucket name |
 | `AWS_ENDPOINT_URL` | `http://ministack:4566` | unset (real AWS endpoints) |
 | credentials | dummy `test`/`test` | ECS task role (no keys anywhere) |
@@ -15,9 +15,9 @@ Terraform (OpenTofu-compatible HCL) that runs the **same image** as [examples/do
 >
 > What *was* run:
 >
-> - `terraform fmt -check`, `terraform init -backend=false` and `terraform validate` on this root (Terraform 1.14.3, hashicorp/aws 6.74.0, the committed lock). An earlier pass used Terraform 1.17.3 and the same provider lock.
+> - `terraform fmt -check`, `terraform init -backend=false` and `terraform validate` on this root and on `envs/local` (Terraform 1.14.3). Both roots lock hashicorp/aws 6.75.0. An earlier pass of this root used 6.74.0.
 > - `trivy config` (0.77.0) was run before the module split. Its remaining findings are accepted and explained [below](#security-scan-accepted-findings). The resource types those findings name did not change.
-> - The shared messaging module *was* applied, to MiniStack only, from [`envs/local`](envs/local) (hashicorp/aws 6.75.0). See [local-ministack](../local-ministack/README.md).
+> - The shared messaging module *was* applied, to MiniStack only, from [`envs/local`](envs/local). See [local-ministack](../local-ministack/README.md).
 >
 > Treat the first real `apply` as a test: read the plan.
 

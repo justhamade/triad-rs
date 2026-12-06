@@ -10,7 +10,7 @@
 
 The image is the same one [aws-deploy](../aws-deploy) runs on ECS Fargate. The environment variable names are the same too; only the values change.
 
-The bucket and queue are not created by Compose. `make up` applies [`examples/aws-deploy/envs/local`](../aws-deploy/envs/local) on the host (dummy key `test`, endpoint `http://127.0.0.1:4566`) after MiniStack is healthy, then starts the app. The app reaches the same emulator as `http://ministack:4566` and uses the queue name Terraform created (`triad-events` unless `TRIAD_EVENTS_QUEUE_NAME` is set). `make tf` applies on its own. `make reset` posts `/_ministack/reset`, drops the local state file, and applies again.
+The bucket and queue are not created by Compose. `make up` applies [`examples/aws-deploy/envs/local`](../aws-deploy/envs/local) on the host (dummy key `test`, endpoint `http://127.0.0.1:4566`) after MiniStack is healthy, then starts the app. `make tf` reads `TRIAD_EXPORT_BUCKET` and `TRIAD_EVENTS_QUEUE_NAME` from `.env` (created from `.env.example`) and passes them to Terraform, so the app and the emulator use one pair of names. The app reaches that emulator as `http://ministack:4566`. `make reset` posts `/_ministack/reset`, drops the local state file, and applies again.
 
 `COMPOSE` selects the CLI. `make up` uses `docker compose`. `COMPOSE='podman compose' make up` uses Podman.
 
