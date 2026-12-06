@@ -218,6 +218,35 @@ Each projection batch is a `triad.projection` tracing span. `ProjectionRunner::s
 lists versions left behind after a rebuild. `GET /_triad/projections` shows them. Also unreleased
 (0.2.0).
 
+## Live views and list pages
+
+Unreleased (0.2.0), in `triad-rs-web` ([web.md](web.md)). A page shows one of two things, and
+each has its own way to stay live:
+
+| The page shows | Read it from | Live with |
+|---|---|---|
+| One aggregate: its state and its command forms | the aggregate (`Feature`, `View`) | the aggregate's live view: one render per changed aggregate, sent to every open page for it |
+| Anything across aggregates: a list, a total, a dashboard | a declared query over a projection | `QueryDecl::live()` plus `WebApp::live_query` / `live_query_rendered`: the query runs again on each wake |
+
+- **A list page reads a projection, never every aggregate.** Declare a projection whose rows are
+  the list (one row per item, the columns the page shows) and a query over it. Render it in
+  your own route with `page(...)` and `Runtime::query`. `Feature` covers one aggregate per page.
+  `.by_key` reads one row. A list query should take a limit, so its cost does not grow with
+  the table.
+- **Both wake on `Store::changes`.** That is a watch channel in `MemoryStore` and `LISTEN`/`NOTIFY`
+  in Postgres. A wake carries no data. The view or the query is read again, so a missed or
+  merged wake still ends on the current answer, and a reconnect starts with it.
+- **A live query lags its projection.** The answer changes when the projection batch commits,
+  shortly after the command. A page opened right after a command can find no row yet.
+  Pawtrace waits for it: `read::query_fresh` re-runs the query on each change for up to two
+  seconds (`demo/pawtrace/pawtrace-web/src/read.rs`). A page that must show the write it just
+  made can render the aggregate's live view instead.
+- **Forms stay on the aggregate.** A command form posts to the aggregate and re-renders its live
+  view, even on a page whose numbers come from a live query. `examples/bank-web` does both:
+  the forms are the `Account` live view, and the balance is the live `Balance` query.
+- **Authorization is per connection.** A live query takes a `QueryRoute`, so `authorize` and
+  `scope` run before the subscription is keyed, the same as the JSON route.
+
 ## Commands that need data from elsewhere
 
 `decide` cannot do IO, so a command that depends on another system (a price, a credit check, whether an email is taken) takes one of three shapes:

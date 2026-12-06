@@ -59,7 +59,8 @@ Discovery chooses the model. Patterns is how you implement the pieces after that
 | [ledger](../examples/ledger) | State-stored aggregate, the derives | `cargo test` |
 | [dunning](../examples/dunning) | Projection, policy and a timer | `cargo test` |
 | [tasks](../examples/tasks) + [tasks-server](../examples/tasks-server) | The tutorial's result | `cargo test`, a manual HTTP run, Postgres 17 |
-| [bank-web](../examples/bank-web/README.md) | Live account page | tests, plus a Chromium smoke test run by hand |
+| [bank-web](../examples/bank-web/README.md) | The web adapter (`triad-rs-web`): a live account page whose forms are commands, and a live query | tests, plus a Chromium smoke test run by hand |
+| [Pawtrace](../demo/pawtrace/README.md) | A pet shop and back office built with `triad-rs-web` and gallery components | tests, plus a Playwright and axe suite run by hand |
 | [bank-server](../examples/bank-server/README.md) | Postgres, SQS relay, S3 export, health checks | tests, Ministack smoke, Postgres 17 |
 | [local-ministack](../examples/local-ministack/README.md) | S3 and SQS on localhost | smoke test, run by hand |
 | [docker](../examples/docker/README.md) | Image and Compose | config and hadolint only. Never started |
