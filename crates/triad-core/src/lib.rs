@@ -1,10 +1,12 @@
+#![doc = include_str!("../README.md")]
+//!
 //! `triad-core`: the pure, synchronous heart of triad-rs.
 //!
 //! * [`Aggregate`] — `decide` / `evolve` as plain functions. No async, no I/O.
 //! * [`Spec`] — scenarios (given events, when command, then events/error/state).
 //! * [`App`] — the explicit registry. One `app()` function is the map of the system.
 //! * [`Catalog`] — the machine-readable model produced by executing the registry.
-//! * [`check`] — runs every scenario, enforces declarations and the coverage gate.
+//! * [`check()`] — runs every scenario, enforces declarations and the coverage gate.
 //!
 //! # Example
 //!

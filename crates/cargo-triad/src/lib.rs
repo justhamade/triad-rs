@@ -1,3 +1,5 @@
+#![doc = include_str!("../README.md")]
+//!
 //! `cargo triad`: the Cargo external subcommand for triad-rs projects.
 //!
 //! Cargo turns `cargo triad <args>` into `cargo-triad triad <args>` (documented in the Cargo

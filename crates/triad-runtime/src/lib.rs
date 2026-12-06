@@ -1,3 +1,5 @@
+#![doc = include_str!("../README.md")]
+//!
 //! `triad-runtime`: runs commands against stored aggregates.
 //!
 //! The domain stays pure (`triad-core`); this crate adds the boring, async part:

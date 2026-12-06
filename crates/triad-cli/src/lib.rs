@@ -1,3 +1,5 @@
+#![doc = include_str!("../README.md")]
+//!
 //! Argument handling for the per-app `triad` binary.
 //!
 //! The binary lives in its own tiny crate (not in the domain crate, so the domain crate never

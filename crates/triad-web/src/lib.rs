@@ -1,3 +1,5 @@
+#![doc = include_str!("../README.md")]
+//!
 //! `triad-rs-web`: server-rendered UI for triad apps.
 //!
 //! Views are [Maud](https://maud.lambda.xyz) templates over your aggregate's state. Forms are
