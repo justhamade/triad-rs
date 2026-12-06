@@ -684,7 +684,9 @@ async function streamView(rest, params, live) {
   const records = b.records || [];
   const first = records[0], last = records[records.length - 1];
   const lastTime = last ? timeOf(last) : null;
-  const state = { types: new Set(params.getAll("type")), order: params.get("order") === "old" ? "old" : "new", open: new Set(last ? [last.position] : []), from: null, to: null };
+  const askedAt = params.get("at");
+  const state = { types: new Set(params.getAll("type")), order: params.get("order") === "old" ? "old" : "new", open: new Set(last ? [last.position] : []), from: null, to: null,
+    at: askedAt == null || askedAt === "" ? null : Math.min(Math.max(0, parseInt(askedAt, 10) || 0), b.version) };
   const head = [
     el("div", { class: "mono q", style: "font-size:12px;margin-bottom:2px" }, aggName),
     el("div", { class: "hd", style: "margin-bottom:14px" }, el("h1", { class: "mono", style: "font-size:20px" }, id),
@@ -718,14 +720,37 @@ async function streamView(rest, params, live) {
     let rows = records.filter((r) => (!state.types.size || state.types.has(r.event_type)) && inRange(timeOf(r), state.from, state.to));
     if (state.order === "new") rows = rows.slice().reverse();
     summary.textContent = `${rows.length} of ${plural(records.length, "event")} · ${state.order === "new" ? "newest at the top" : "oldest at the top"}`;
-    const p = new URLSearchParams(); for (const t of state.types) p.append("type", t); if (state.order === "old") p.set("order", "old"); replaceParams(p);
+    const p = new URLSearchParams(); for (const t of state.types) p.append("type", t); if (state.order === "old") p.set("order", "old");
+    if (state.at != null) p.set("at", String(state.at)); replaceParams(p);
     put(list, rows.map((r) => timelineRow(r, state, draw)),
       rows.length ? "" : el("li", { class: "q", style: "padding:12px 8px" }, "No event of this stream matches these filters."));
   };
   const onTime = () => { state.from = parseWhen(from.value); state.to = parseWhen(to.value); draw(); };
   from.addEventListener("change", onTime); to.addEventListener("change", onTime);
+  // Time travel: evolve is pure, so the state at version N is a replay of the first N events.
+  const travelOut = el("div", {});
+  const slider = el("input", { type: "range", id: "travel", min: "0", max: String(b.version), value: String(state.at ?? b.version), "aria-label": "Version", style: "flex:1;min-width:160px" });
+  const travelLabel = el("span", { class: "mono q" });
+  const showAt = async (n) => {
+    state.at = n; slider.value = String(n); travelLabel.textContent = `v${n} of ${b.version}`; draw();
+    const r = await getJson(`${url}/at/${n}`);
+    if (!live() || state.at !== n) return;
+    if (!r.ok) return put(travelOut, problemBox(r));
+    const ev = r.body.event;
+    put(travelOut, el("p", { class: "q" }, ev ? ["After event ", String(r.body.version), " ", el("span", { class: "mono ev" }, ev.event_type)] : "Before the first event: the initial state."), jsonView(r.body.state));
+  };
+  slider.addEventListener("input", () => showAt(parseInt(slider.value, 10) || 0));
+  const travelBox = b.version ? el("div", { class: "box", style: "padding:10px 12px;margin-bottom:10px" },
+    el("div", { style: "display:flex;align-items:center;gap:10px" }, el("label", { class: "lbl", for: "travel", style: "margin:0" }, "State at version"),
+      el("button", { type: "button", class: "btn sm", "aria-label": "Previous version", onclick: () => showAt(Math.max(0, (state.at ?? b.version) - 1)) }, "◀"),
+      slider,
+      el("button", { type: "button", class: "btn sm", "aria-label": "Next version", onclick: () => showAt(Math.min(b.version, (state.at ?? b.version) + 1)) }, "▶"),
+      travelLabel),
+    travelOut) : "";
   draw();
-  put(view(), head, stateBox,
+  if (state.at != null) showAt(state.at);
+  else { travelLabel.textContent = `v${b.version} of ${b.version}`; put(travelOut, el("p", { class: "q" }, "Move the slider to replay the state at any version.")); }
+  put(view(), head, stateBox, travelBox,
     el("div", { class: "box", style: "display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:8px 12px;margin-bottom:10px" },
       el("span", { class: "q", style: "margin-right:2px" }, "Event type"), pills,
       el("span", { style: "margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center" },

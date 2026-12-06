@@ -172,6 +172,54 @@ async fn a_long_stream_pages_and_keeps_its_real_version() {
     assert!(next.contains("<td>52</td>"), "{next}");
 }
 
+/// Time travel: the state of a stream after its first N events is a replay, in JSON and on the
+/// server-rendered stream page.
+#[tokio::test]
+async fn a_stream_can_be_replayed_to_any_version() {
+    let (app, _) = router(true);
+    command(
+        &app,
+        "a1",
+        json!({"Open": {"owner": "ada", "overdraft_limit_cents": 0}}),
+    )
+    .await;
+    command(&app, "a1", json!({"Deposit": {"amount_cents": 500}})).await;
+    command(&app, "a1", json!({"Deposit": {"amount_cents": 250}})).await;
+
+    let (status, body) = text(&app, "GET", "/_triad/streams/Account/a1/at/2", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(body["version"], 2);
+    assert_eq!(body["head"], 3);
+    assert_eq!(body["state"]["balance_cents"], 500);
+    assert_eq!(body["event"]["event_type"], "Deposited");
+
+    let (_, initial) = text(&app, "GET", "/_triad/streams/Account/a1/at/0", None).await;
+    let initial: serde_json::Value = serde_json::from_str(&initial).unwrap();
+    assert_eq!(initial["state"]["balance_cents"], 0);
+    assert!(initial["event"].is_null(), "{initial}");
+
+    let (_, past_end) = text(&app, "GET", "/_triad/streams/Account/a1/at/99", None).await;
+    let past_end: serde_json::Value = serde_json::from_str(&past_end).unwrap();
+    assert_eq!(
+        past_end["version"], 3,
+        "a version past the end is the current state"
+    );
+    assert_eq!(past_end["state"]["balance_cents"], 750);
+
+    let (status, _) = text(&app, "GET", "/_triad/streams/Nope/a1/at/1", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, page) = text(&app, "GET", "/_triad/x/streams/Account/a1", None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(page.contains("?at=3"), "a link into time travel: {page}");
+    let (status, page) = text(&app, "GET", "/_triad/x/streams/Account/a1?at=1", None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(page.contains("State at version 1 of 3"), "{page}");
+    assert!(page.contains("&quot;balance_cents&quot;: 0"), "{page}");
+    assert!(page.contains("?at=2"), "a step forward: {page}");
+}
+
 /// Loads `dashboard.js` and opens `#event/N`. The old page crashed because `findIndex` was
 /// named `at`, which shadowed the time helper, and the effects list called `at` as a function.
 #[test]

@@ -472,6 +472,6 @@ cargo run -p bank-web        # http://127.0.0.1:3000
 - **Field types:** nested objects and lists cannot come from a form. Split them into simple
   fields or separate commands.
 - **Uploads:** multipart forms are refused with a clear message.
-- **Not built yet:** time travel in the dev dashboard and `cargo triad query ui_for` are
-  planned.
+- **Not built yet:** `cargo triad query ui_for` is planned. Time travel is in the dev
+  dashboard: the stream view's version slider replays the state at any version.
 - **Load:** round-trip and live-update numbers under load are still to be measured.

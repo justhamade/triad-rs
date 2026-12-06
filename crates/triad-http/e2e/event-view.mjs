@@ -190,6 +190,10 @@ globalThis.fetch = (url, options = {}) => {
   if (path === "/_triad/log") return respond({ records: [], head: 3, position: 3, lag: 0, waiting_at: null, waiting_ms: null });
   if (path === "/_triad/trace/2") return respond(trace);
   if (path === "/_triad/streams/Account/a1") return respond(streamBody);
+  if (path === "/_triad/streams/Account/a1/at/1") return respond({
+    aggregate: "Account", id: "a1", version: 1, head: 2, state: { owner: "ada-at-v1" },
+    event: { version: 1, event_type: "Opened", payload: { Opened: { owner: "ada" } } },
+  });
   return respond({ title: "not stubbed", detail: String(url) }, false, 404);
 };
 `;
@@ -219,4 +223,15 @@ if (streamText.includes("This view failed")) fail(`stream view crashed: ${stream
 if (!streamText.includes("waiting at position 9")) fail(`open hole was not shown: ${streamText}`);
 if (!streamText.includes("for 2.5s")) fail(`wait duration missing: ${streamText}`);
 if (errors.length) fail(errors.join("\n"));
-console.log("event view rendered; stream view names the open hole");
+
+// Time travel: #stream/...?at=1 replays the state at version 1.
+vm.runInContext("__go('#stream/Account/a1?at=1')", context);
+await settle();
+const travelText = vm.runInContext("__viewText()", context);
+if (travelText.includes("This view failed")) fail(`time travel crashed: ${travelText}`);
+if (!travelText.includes("State at version")) fail(`time travel box missing: ${travelText}`);
+if (!travelText.includes("v1 of 2")) fail(`slider label missing: ${travelText}`);
+if (!travelText.includes("After event 1")) fail(`replayed event missing: ${travelText}`);
+if (!travelText.includes("ada-at-v1")) fail(`replayed state missing: ${travelText}`);
+if (errors.length) fail(errors.join("\n"));
+console.log("event view rendered; stream view names the open hole; time travel replays v1");

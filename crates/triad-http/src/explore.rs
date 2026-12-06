@@ -160,6 +160,8 @@ struct DetailForm {
     to: Option<String>,
     /// Exclusive log position. The next page starts after the last row shown.
     after: Option<u64>,
+    /// Time travel: show the state replayed to this version.
+    at: Option<u64>,
 }
 
 async fn stream_detail<S: Store>(
@@ -235,6 +237,26 @@ async fn stream_detail<S: Store>(
         Persistence::EventSourced => "event sourced",
         Persistence::StateStored => "state stored",
     };
+    let replayed = match form.at {
+        Some(at) => Some(
+            rt.state_at(&aggregate, &id, at.min(version))
+                .await
+                .map_err(|error| error.to_string()),
+        ),
+        None => None,
+    };
+    let travel = replayed.as_ref().map(|result| match result {
+        Ok(at) => view::Travel {
+            at: at.version,
+            state: Ok(&at.state),
+            event_type: at.event.as_ref().map(|event| event.event_type.as_str()),
+        },
+        Err(error) => view::Travel {
+            at: form.at.unwrap_or(0).min(version),
+            state: Err(error.as_str()),
+            event_type: None,
+        },
+    });
     view::stream_detail(&view::StreamDetail {
         aggregate: &aggregate,
         id: &id,
@@ -248,6 +270,7 @@ async fn stream_detail<S: Store>(
         to: form.to.as_deref().unwrap_or(""),
         more_href: more_href.as_deref(),
         waiting,
+        travel,
     })
     .into_response()
 }

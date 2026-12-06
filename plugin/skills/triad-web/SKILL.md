@@ -89,7 +89,6 @@ The default reads the unauthenticated `x-actor` header, the same as triad-http.
 
 These are planned, not available. Do not use them:
 
-- time travel in the dashboard;
 - `cargo triad query ui_for`;
 - multipart uploads.
 

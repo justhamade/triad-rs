@@ -69,7 +69,9 @@ pub use read::{
     LogBucket, LogFacets, LogFilter, LogHistogram, PAGE_CAP, ProjectionRowsQuery, StreamQuery,
     StreamSummary, histogram, like_contains, page_limit,
 };
-pub use runtime::{ExecError, ExecuteOptions, Executed, Loaded, RetryPolicy, Runtime};
+pub use runtime::{
+    ExecError, ExecuteOptions, Executed, Loaded, RetryPolicy, Runtime, StateAt, StateAtError,
+};
 pub use store::{
     ApplyOutcome, CachedCommand, DueTimer, EnrichedEvent, EventMeta, EventWrite, IdempotencyWrite,
     LogRecord, NewEvent, NewTimer, OutboxMessage, Store, StoreError, StoredEvent, new_event_id,

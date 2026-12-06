@@ -576,6 +576,10 @@ fn dashboard_routes<S: Store + 'static>(
         .merge(crate::explore::routes::<S>(explore_mounted, queries))
         .route("/_triad/streams", get(streams::<S>))
         .route("/_triad/streams/{aggregate}/{id}", get(stream::<S>))
+        .route(
+            "/_triad/streams/{aggregate}/{id}/at/{version}",
+            get(state_at::<S>),
+        )
         .route("/_triad/log", get(log::<S>))
         .route("/_triad/projections", get(projections::<S>))
         .route("/_triad/projections/{name}/rows", get(projection_rows::<S>))
@@ -1060,6 +1064,55 @@ async fn stream<S: Store + 'static>(
         }
     };
     Ok(Json(body))
+}
+
+/// Time travel: the state of one stream after its first `version` events, from a replay.
+async fn state_at<S: Store + 'static>(
+    State(rt): State<Shared<S>>,
+    Path((aggregate, id, version)): Path<(String, String, u64)>,
+) -> Result<Json<Value>, Problem> {
+    Ok(Json(state_at_value(&rt, &aggregate, &id, version).await?))
+}
+
+pub(crate) async fn state_at_value<S: Store>(
+    rt: &Shared<S>,
+    aggregate: &str,
+    id: &str,
+    version: u64,
+) -> Result<Value, Problem> {
+    let at = rt
+        .state_at(aggregate, id, version)
+        .await
+        .map_err(|error| match error {
+            triad_runtime::StateAtError::Unregistered(_) => {
+                problem(StatusCode::NOT_FOUND, "triad.not_found", error.to_string())
+            }
+            triad_runtime::StateAtError::Store(_) => problem(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "triad.store_unavailable",
+                error.to_string(),
+            ),
+            _ => problem(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "triad.corrupt",
+                error.to_string(),
+            ),
+        })?;
+    Ok(json!({
+        "aggregate": aggregate,
+        "id": id,
+        "version": at.version,
+        "head": at.head,
+        "state": at.state,
+        "event": at.event.map(|event| json!({
+            "version": event.version,
+            "event_id": event.event_id,
+            "event_type": event.event_type,
+            "schema_version": event.schema_version,
+            "payload": event.payload,
+            "meta": meta(&event.meta),
+        })),
+    }))
 }
 
 /// The most streams of one aggregate the dashboard lists. A dev database is small; past this

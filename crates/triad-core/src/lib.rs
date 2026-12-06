@@ -140,7 +140,7 @@ pub use aggregate::{
     Aggregate, CommandDecl, Ctx, Declaration, DomainError, ErrorCodes, ErrorDecl, EventDecl,
     Invariant, InvariantViolation, Persistence, Spec, UpcastFn, UpcastStep, Variants,
 };
-pub use app::App;
+pub use app::{App, StateFold};
 pub use catalog::{CATALOG_VERSION, Catalog};
 pub use check::{
     CheckOptions, CheckReport, Severity, Violation, ViolationKind, assert_passes,

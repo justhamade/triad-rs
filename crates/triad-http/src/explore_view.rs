@@ -337,6 +337,48 @@ pub struct StreamDetail<'a> {
     pub more_href: Option<&'a str>,
     /// Open log hole: position, and how long it has been noticed, in milliseconds.
     pub waiting: Option<(u64, u64)>,
+    /// `?at=N` was asked for: the replayed state at that version.
+    pub travel: Option<Travel<'a>>,
+}
+
+/// Time travel on a stream page: the state after the first `at` events.
+pub struct Travel<'a> {
+    pub at: u64,
+    /// The replayed state, or why there is none.
+    pub state: Result<&'a Value, &'a str>,
+    /// The event type that moved the stream to `at`.
+    pub event_type: Option<&'a str>,
+}
+
+fn travel_section(base: &str, version: u64, travel: Option<&Travel<'_>>) -> Markup {
+    let Some(travel) = travel else {
+        return html! {
+            p {
+                a href=(format!("{base}?at={version}")) { "Time travel" }
+                span class="doc" { " — replay the state at any version (evolve is pure)." }
+            }
+        };
+    };
+    let at = travel.at;
+    html! {
+        h3 id="travel" { "State at version " (at) " of " (version) }
+        form class="row" method="get" action=(base) data-on:change="el.requestSubmit()" {
+            input type="range" name="at" min="0" max=(version) value=(at) aria-label="Version";
+            button { "Replay" }
+            @if at > 0 { a href=(format!("{base}?at={}", at - 1)) { "◀ version " (at - 1) } }
+            @if at < version { " " a href=(format!("{base}?at={}", at + 1)) { "version " (at + 1) " ▶" } }
+        }
+        p class="doc" {
+            @match travel.event_type {
+                Some(kind) => { "After event " (at) ": " code { (kind) } }
+                None => { "Before the first event: the initial state." }
+            }
+        }
+        @match travel.state {
+            Ok(state) => { pre class="travel-state" { (serde_json::to_string_pretty(state).unwrap_or_default()) } }
+            Err(reason) => { p class="doc" { "No state: " (reason) } }
+        }
+    }
 }
 
 pub fn stream_detail(detail: &StreamDetail<'_>) -> Markup {
@@ -387,6 +429,7 @@ pub fn stream_detail(detail: &StreamDetail<'_>) -> Markup {
                 h3 { "State" }
                 (json_details("state row", state))
             }
+            (travel_section(&base, version, detail.travel.as_ref()))
             h3 { "Events" }
             @if events.is_empty() {
                 p class="doc" { "No events match." }
@@ -1289,8 +1332,39 @@ mod tests {
             to: "",
             more_href: None,
             waiting: Some((12, 2_500)),
+            travel: None,
         })
         .into_string();
         assert!(html.contains("waiting at position 12 for 2s"), "{html}");
+        assert!(html.contains("?at=2"), "a link into time travel: {html}");
+    }
+
+    #[test]
+    fn a_stream_page_at_a_version_shows_that_state_and_steps() {
+        let state = serde_json::json!({ "balance": 10 });
+        let html = stream_detail(&StreamDetail {
+            aggregate: "Account",
+            id: "a1",
+            persistence: "event sourced",
+            state: None,
+            version: 3,
+            events: &[],
+            event_types: &[],
+            selected_type: "",
+            from: "",
+            to: "",
+            more_href: None,
+            waiting: None,
+            travel: Some(Travel {
+                at: 2,
+                state: Ok(&state),
+                event_type: Some("Deposited"),
+            }),
+        })
+        .into_string();
+        assert!(html.contains("State at version 2 of 3"), "{html}");
+        assert!(html.contains("&quot;balance&quot;: 10"), "{html}");
+        assert!(html.contains("?at=1") && html.contains("?at=3"), "{html}");
+        assert!(html.contains("Deposited"), "{html}");
     }
 }
