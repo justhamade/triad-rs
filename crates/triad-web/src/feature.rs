@@ -498,9 +498,29 @@ async fn command_route<A: Aggregate, S: Store + 'static>(
             return sse(&[form_error(&form_id, GENERIC_FORM_ERROR, &error.detail)]);
         }
     };
+    let expected_version = match pairs
+        .iter()
+        .find(|(name, _)| name == crate::forms::VERSION_FIELD)
+        .map(|(_, value)| value.trim().parse::<u64>())
+    {
+        None => None,
+        Some(Ok(version)) => Some(version),
+        Some(Err(error)) => {
+            return sse(&[form_error(
+                &form_id,
+                GENERIC_FORM_ERROR,
+                &format!(
+                    "`{}` is not a version: {error}",
+                    crate::forms::VERSION_FIELD
+                ),
+            )]);
+        }
+    };
+    // A form that names the version it was rendered at must not be retried onto a newer one:
+    // that is the overwrite the version is there to stop.
     let options = ExecuteOptions {
-        expected_version: None,
-        retry: Some(RetryPolicy::default()),
+        expected_version,
+        retry: expected_version.is_none().then(RetryPolicy::default),
         idempotency_key: key.map(|k| format!("web:{}:{id}:{k}", A::NAME)),
     };
     match runtime
@@ -535,31 +555,35 @@ async fn command_route<A: Aggregate, S: Store + 'static>(
             sse(&[form_error(&form_id, &error.to_string(), &dev)])
         }
         Err(ExecError::Conflict) => {
-            // The retries lost. Show the state that was saved. That discards what the user
-            // just typed. If this command's form is no longer on that screen, the message
-            // goes on the view; a patch aimed at the old form would have nowhere to land.
+            // The retries lost, or the form's version was gone. Show the state that was saved,
+            // in the view the form asked for. That discards what the user just typed. If this
+            // command's form is no longer on that screen, the message goes on the view; a
+            // patch aimed at the old form would have nowhere to land.
             let mut events = Vec::new();
+            let dev = if expected_version.is_some() {
+                "triad.conflict: the aggregate changed since the form was rendered"
+            } else {
+                "triad.conflict after retries"
+            };
             if let Ok(loaded) = runtime.load::<A>(&id).await {
-                let mut view = Feature::<A, S>::render(&m.view, &id, &loaded.state, loaded.version)
-                    .into_string();
+                let mut view = Feature::<A, S>::render_as(
+                    &result_view,
+                    view_name,
+                    &id,
+                    &loaded.state,
+                    loaded.version,
+                )
+                .into_string();
                 let form_here = view.contains(&format!("id=\"{form_id}\""));
                 if !form_here {
                     view = insert_notice(&view, CONFLICT_MESSAGE);
                 }
                 events.push(PatchElements::new(&view).mode(Mode::Replace).to_event());
                 if form_here {
-                    events.push(form_error(
-                        &form_id,
-                        CONFLICT_MESSAGE,
-                        "triad.conflict after retries",
-                    ));
+                    events.push(form_error(&form_id, CONFLICT_MESSAGE, dev));
                 }
             } else {
-                events.push(form_error(
-                    &form_id,
-                    CONFLICT_MESSAGE,
-                    "triad.conflict after retries",
-                ));
+                events.push(form_error(&form_id, CONFLICT_MESSAGE, dev));
             }
             traced(&events, &trace_id)
         }

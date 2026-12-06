@@ -140,6 +140,7 @@ Feature::new(views::cart)
 | `named_view_id::<A>(id, view)` | The frame's element id (`cart-c1--badge`) |
 | `CommandForm::view(name)` | The form gets that named view back instead of the main one. Use it for a form outside the view it changes, such as "Add to cart" on a product page |
 | `CommandForm::instance(name)` | Separates forms for the same command on one page (a "Remove" button on every cart line). Each gets its own element id, error slot and idempotency key |
+| `CommandForm::expect_version(view.version)` | The command runs only if the aggregate is still at the version the form was rendered at. Another writer's change since then is a conflict, not a silent overwrite. Use it on edits that replace a value (a price, a name); leave it off for changes that add up (a stock movement) |
 
 Live views do not cost a connection each: a page holds one SSE connection for all of them
 (see [Live updates](#live-updates)). Use `view_frame` for a view that should change only when
@@ -191,6 +192,7 @@ open page.
 | Domain error (`decide` said no) | The error's message (its `Display`) appears under the form. Debug builds add the code and the hint from the declaration |
 | The form does not match the command | Release builds show "This form could not be sent. Reload the page and try again." Debug builds say which field is wrong and suggest a fix (`did you mean amount_cents?`) |
 | Two writers at the same moment | The command is retried. If it still conflicts, the form says so |
+| The form was rendered at an older version (`expect_version`) | Not retried. The view the form asked for is rendered again from the saved state, and the form says someone changed it |
 | Store down, or a bug | A generic message. The details go to the server log |
 
 Every command response is `200 text/event-stream`. Datastar applies only 200 responses.
@@ -293,7 +295,8 @@ a relay, closing a pool) counts against the same budget. The default is 25 secon
 A store with no global log (`read_all` not implemented) serves pages and forms, but they are
 not live. A warning is logged.
 
-A lost `triad.conflict` replaces the view with the state that was saved. The values just
+A lost `triad.conflict` replaces the view (the named view the form asked for, if any) with
+the state that was saved. The values just
 typed are discarded. If that state still shows the form, the message goes in the form's
 error slot. If the form is gone, the message is placed at the top of the view.
 

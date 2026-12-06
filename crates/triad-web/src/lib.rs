@@ -70,7 +70,7 @@ pub use maud;
 pub use feature::{Denied, Feature, QueryView, View, WebApp};
 pub use forms::{
     CommandForm, FormError, FormProblem, IDEMPOTENCY_FIELD, INSTANCE_FIELD, UI_FIELD_PREFIX,
-    VIEW_FIELD, busy, check_forms, decode_command,
+    VERSION_FIELD, VIEW_FIELD, busy, check_forms, decode_command,
 };
 pub use page::page;
 pub use security::{CONTENT_SECURITY_POLICY, FRAMEABLE_CONTENT_SECURITY_POLICY};

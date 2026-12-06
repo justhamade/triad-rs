@@ -596,6 +596,90 @@ async fn a_conflict_keeps_the_message_when_the_form_is_gone() {
     );
 }
 
+fn deposit_card(view: View<'_, Account>) -> Markup {
+    html! {
+        p.balance { "Balance: " (view.state.balance_cents) }
+        (CommandForm::new::<Account>(view.id, "Deposit")
+            .view("card")
+            .expect_version(view.version)
+            .render(html! { input name="amount_cents" type="number"; button { "Deposit" } }))
+    }
+}
+
+#[tokio::test]
+async fn a_form_at_a_stale_version_is_a_conflict_and_shows_the_saved_state() {
+    let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    runtime
+        .execute::<Account>(
+            &"a1".to_owned(),
+            &AccountCommand::Open {
+                owner: "ada".into(),
+                overdraft_limit_cents: 0,
+            },
+            &Ctx::new(0),
+        )
+        .await
+        .unwrap();
+    let app = WebApp::new(Arc::clone(&runtime))
+        .feature(Feature::new(account).view("card", deposit_card))
+        .build();
+    let html = deposit_card(View {
+        id: &"a1".to_owned(),
+        state: &Account::default(),
+        version: 1,
+    })
+    .into_string();
+    assert!(
+        html.contains(r#"name="_triad_version" value="1""#),
+        "{html}"
+    );
+    // The first admin's deposit lands at version 1.
+    let (_, first) = send(
+        &app,
+        form(
+            "/accounts/a1/commands/Deposit",
+            "amount_cents=5&_triad_view=card&_triad_version=1&_triad_key=k1",
+        ),
+    )
+    .await;
+    assert!(first.contains("Balance: 5"), "{first}");
+    // The second, rendered at the same version, is refused and sees the saved balance.
+    let (_, second) = send(
+        &app,
+        form(
+            "/accounts/a1/commands/Deposit",
+            "amount_cents=7&_triad_view=card&_triad_version=1&_triad_key=k2",
+        ),
+    )
+    .await;
+    assert!(second.contains("Someone changed this"), "{second}");
+    assert!(
+        second.contains(r#"id="account-a1--card""#) && second.contains("Balance: 5"),
+        "the named view is rendered again from the saved state: {second}"
+    );
+    assert!(
+        second.contains(r#"value="2""#),
+        "with the new version: {second}"
+    );
+    let balance = runtime
+        .load::<Account>(&"a1".to_owned())
+        .await
+        .unwrap()
+        .state
+        .balance_cents;
+    assert_eq!(balance, 5, "the second deposit did not run");
+    // A version that is not a number is refused before anything runs.
+    let (_, bad) = send(
+        &app,
+        form(
+            "/accounts/a1/commands/Deposit",
+            "amount_cents=7&_triad_view=card&_triad_version=soon&_triad_key=k3",
+        ),
+    )
+    .await;
+    assert!(bad.contains("could not be sent"), "{bad}");
+}
+
 struct Capture(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
 
 impl tracing::Subscriber for Capture {
