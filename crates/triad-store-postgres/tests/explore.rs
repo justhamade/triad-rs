@@ -116,3 +116,42 @@ async fn postgres_lists_streams_and_filters_the_log() {
     let facets = store.log_facets().await.unwrap();
     assert!(facets.actors.len() <= 200);
 }
+
+/// The page is the next ids after `after_id`, not every stream in the aggregate sorted afterwards.
+#[tokio::test]
+async fn postgres_stream_list_is_a_keyset() {
+    let Some(store) = store().await else {
+        return;
+    };
+    let aggregate = unique("Keyset");
+    for (id, count) in [("m", 1), ("a", 1), ("z", 8)] {
+        let events: Vec<_> = (0..count).map(|n| event("Noted", &n.to_string())).collect();
+        store
+            .append_events(&aggregate, id, 0, &events)
+            .await
+            .unwrap();
+    }
+    store
+        .save_state(&aggregate, "state-only", 0, &serde_json::json!({}), &[])
+        .await
+        .unwrap();
+
+    let mut query = StreamQuery::new(&aggregate);
+    query.limit = 1;
+    let mut seen = Vec::new();
+    loop {
+        let page = store.list_streams(&query).await.unwrap();
+        assert!(page.len() <= 1, "{page:?}");
+        let Some(row) = page.first() else { break };
+        seen.push((row.id.clone(), row.version, row.last_event.clone()));
+        query.after_id.clone_from(&row.id);
+        assert!(seen.len() < 8, "the keyset did not stop");
+    }
+    let ids: Vec<_> = seen.iter().map(|(id, _, _)| id.as_str()).collect();
+    assert_eq!(ids, ["a", "m", "state-only", "z"], "{seen:?}");
+    assert_eq!(
+        seen[3].1, 8,
+        "z's version is its event count, not the page size"
+    );
+    assert_eq!(seen[2].2, None, "a state row with no log event");
+}
