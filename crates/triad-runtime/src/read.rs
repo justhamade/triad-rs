@@ -290,6 +290,8 @@ pub fn histogram(times: &[i64], buckets: u32) -> Vec<LogBucket> {
         counts[index] = counts[index].saturating_add(1);
     }
     let bars = counts.len();
+    // Keep the empty slots. Dropping them makes the few bars that remain
+    // stretch across the whole chart.
     counts
         .into_iter()
         .enumerate()
@@ -306,7 +308,6 @@ pub fn histogram(times: &[i64], buckets: u32) -> Vec<LogBucket> {
                 count,
             }
         })
-        .filter(|bucket| bucket.count > 0)
         .collect()
 }
 
@@ -397,7 +398,14 @@ mod tests {
         assert_eq!(one[0].count, 3);
         let split = histogram(&[0, 10, 20, 30], 2);
         assert_eq!(split.iter().map(|bucket| bucket.count).sum::<u64>(), 4);
-        assert!(split.len() <= 2);
+        assert_eq!(split.len(), 2);
+        let spread = histogram(&[0, 1], 8);
+        assert_eq!(
+            spread.len(),
+            8,
+            "empty slots stay, so two bars do not fill the chart"
+        );
+        assert_eq!(spread.iter().map(|bucket| bucket.count).sum::<u64>(), 2);
     }
 
     #[test]

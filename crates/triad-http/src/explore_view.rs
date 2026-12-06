@@ -44,7 +44,9 @@ button, .go { background:var(--accent); color:#fff; border:0; border-radius:6px;
 .out.bad { outline:1px solid var(--err); }
 details > summary { cursor:pointer; color:var(--accent); }
 .hist { display:flex; align-items:flex-end; gap:2px; height:4.5rem; margin:.5rem 0 1rem; }
-.hist a { flex:1; background:var(--accent); min-height:2px; display:block; border-radius:2px 2px 0 0; }
+.hist a, .hist span { flex:1 1 0; min-width:0; display:block; }
+.hist a { background:var(--accent); min-height:2px; border-radius:2px 2px 0 0; }
+.hist a.solo { flex:0 0 2rem; max-width:2rem; }
 .tree { list-style:none; padding:0; margin:0; }
 .tree li { border-left:2px solid var(--line); padding:.35rem 0 .35rem .75rem; }
 .tree li.focus { border-left-color:var(--accent); background:var(--panel); }
@@ -881,13 +883,19 @@ fn histogram(action: &str, preserved: &str, buckets: &[LogBucket]) -> Markup {
         .max()
         .unwrap_or(1)
         .max(1);
+    let solo = buckets.len() == 1;
     html! {
         div class="hist" {
             @for bucket in buckets {
-                @let height = (bucket.count.saturating_mul(100) / max).max(2);
-                a style=(format!("height:{height}%"))
-                    title=(format!("{} events", bucket.count))
-                    href=(with_range(action, preserved, bucket.start_ms, bucket.end_ms)) {}
+                @if bucket.count == 0 {
+                    span {}
+                } @else {
+                    @let height = (bucket.count.saturating_mul(100) / max).max(2);
+                    a.solo[solo]
+                        style=(format!("height:{height}%"))
+                        title=(format!("{} events", bucket.count))
+                        href=(with_range(action, preserved, bucket.start_ms, bucket.end_ms)) {}
+                }
             }
         }
     }
