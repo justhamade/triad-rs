@@ -32,6 +32,32 @@ cd my-app && cargo triad check
 
 When the project depends on `triad-rs-web`, `doctor` also checks that `maud` is a dependency and that a test calls `assert_forms`. A path dependency is checked for axum's `http2` feature and for the vendored Datastar file matching `DATASTAR_SHA256`. A crates.io dependency leaves those two checks to that crate's own tests.
 
+`--with web` adds `src/bin/web/` (one feature folder, the form check and the UI manifest tests):
+
+<!-- check-cwd: @tmp -->
+```console
+$ cargo triad new my-web --with web
+Created `my-web` in ./my-web (27 files; triad-core and triad-cli from crates.io =0.2.0).
+
+Next:
+  cd my-web
+  cargo triad check
+  cargo triad describe
+  cargo run --bin web      # then open http://127.0.0.1:3000/tasks/new
+  cargo test               # includes the form check
+```
+
+In that project (here with a path dependency on this checkout), `doctor` adds the web lines:
+
+<!-- check-cwd: @my-web -->
+```console
+$ cargo triad doctor | grep 'web:'
+ok    web: depends on triad-rs-web and maud
+ok    web: a test calls assert_forms
+ok    web: HTTP/2 is enabled on triad-rs-web
+ok    web: Datastar bundle matches DATASTAR_SHA256
+```
+
 The model binary is the app's own tiny `triad` binary. It is the thing that knows your model, and it is two lines of code:
 
 ```rust
