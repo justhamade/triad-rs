@@ -125,21 +125,47 @@ pub fn explorer_shell(
     }
 }
 
+/// The light theme's custom properties, without a selector. [`SHELL_CSS`] uses it twice.
+macro_rules! light_tokens {
+    () => {
+        "--bg:#F5F6F8;--sf:#FFFFFF;--sf2:#F0F2F5;--hv:#EBEEF2;--ln:#E0E4E9;--ln2:#C9D0D8;--tx:#10151B;\
+--tx2:#475260;--tx3:#5F6976;--ev:#0A746B;--evb:rgba(10,116,107,.08);--cm:#955400;--cmb:rgba(149,84,0,.08);\
+--pj:#6145C6;--pjb:rgba(97,69,198,.08);--er:#C02E28;--erb:rgba(192,46,40,.07);--fc:#1D63D6;\
+--fcb:rgba(29,99,214,.08);--jk:#28579E;--js:#2F6A14;color-scheme:light"
+    };
+}
+
+/// The dark theme's custom properties, without a selector. [`SHELL_CSS`] uses it twice.
+macro_rules! dark_tokens {
+    () => {
+        "--bg:#0B0E12;--sf:#11151A;--sf2:#161B21;--hv:#1A2028;--ln:#222932;--ln2:#323B46;--tx:#E7EBF0;\
+--tx2:#A9B3BE;--tx3:#808B97;--ev:#46C3B5;--evb:rgba(70,195,181,.12);--cm:#E3A54A;--cmb:rgba(227,165,74,.12);\
+--pj:#AE98F4;--pjb:rgba(174,152,244,.13);--er:#F26F67;--erb:rgba(242,111,103,.12);--fc:#62AAFF;\
+--fcb:rgba(98,170,255,.12);--jk:#93B8EA;--js:#B4D98C;color-scheme:dark"
+    };
+}
+
 /// Styles for [`explorer_shell`]. Five hues, one meaning each, the same in both themes: event
 /// teal, command amber, projection violet, error red, focus blue. Everything else is neutral.
 /// The hash explorer reads the same custom properties for the rest of its page.
-pub const SHELL_CSS: &str = "\
-.xchrome{--mono:'Geist Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;\
+///
+/// The theme follows the page's `data-theme`, the attribute Pawtrace's theme cookie sets on an
+/// ancestor, the way its own `tokens.css` does. `light` and `dark` win over the system setting
+/// (the attribute selectors are more specific than the media query's `.xchrome`). `system`, or no
+/// attribute at all (`/_triad`, `/_triad/x`), follows `prefers-color-scheme`.
+pub const SHELL_CSS: &str = concat!(
+    ".xchrome{--mono:'Geist Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;\
 font:13px/1.45 Geist,system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--tx);\
--webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;flex:none;\
---bg:#F5F6F8;--sf:#FFFFFF;--sf2:#F0F2F5;--hv:#EBEEF2;--ln:#E0E4E9;--ln2:#C9D0D8;--tx:#10151B;--tx2:#475260;\
---tx3:#5F6976;--ev:#0A746B;--evb:rgba(10,116,107,.08);--cm:#955400;--cmb:rgba(149,84,0,.08);--pj:#6145C6;\
---pjb:rgba(97,69,198,.08);--er:#C02E28;--erb:rgba(192,46,40,.07);--fc:#1D63D6;--fcb:rgba(29,99,214,.08);\
---jk:#28579E;--js:#2F6A14;color-scheme:light}\
-@media (prefers-color-scheme:dark){.xchrome{--bg:#0B0E12;--sf:#11151A;--sf2:#161B21;--hv:#1A2028;--ln:#222932;\
---ln2:#323B46;--tx:#E7EBF0;--tx2:#A9B3BE;--tx3:#808B97;--ev:#46C3B5;--evb:rgba(70,195,181,.12);--cm:#E3A54A;\
---cmb:rgba(227,165,74,.12);--pj:#AE98F4;--pjb:rgba(174,152,244,.13);--er:#F26F67;--erb:rgba(242,111,103,.12);\
---fc:#62AAFF;--fcb:rgba(98,170,255,.12);--jk:#93B8EA;--js:#B4D98C;color-scheme:dark}}\
+-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;flex:none;",
+    light_tokens!(),
+    "}@media (prefers-color-scheme:dark){.xchrome{",
+    dark_tokens!(),
+    "}}[data-theme=light] .xchrome,.xchrome[data-theme=light]{",
+    light_tokens!(),
+    "}[data-theme=dark] .xchrome,.xchrome[data-theme=dark]{",
+    dark_tokens!(),
+    "}",
+    "\
 .xchrome *{box-sizing:border-box}.xchrome a{color:inherit;text-decoration:none}\
 .xchrome button,.xchrome select{font:inherit;color:inherit}\
 .xchrome :focus-visible{outline:2px solid var(--fc);outline-offset:1px;border-radius:3px}\
@@ -173,7 +199,8 @@ color:var(--tx);font:12px var(--mono)}\
 border-bottom:1px solid var(--ln);color:var(--tx3);font-size:12px}\
 .xchrome .crumbs .sep{color:var(--ln2)}.xchrome .crumbs .cur{color:var(--tx)}\
 .xchrome .crumbs .url{margin-left:auto;font:11px var(--mono)}\
-@media (max-width:1180px){.xchrome .xtab{padding:0 7px}.xchrome .wide-only{display:none!important}}";
+@media (max-width:1180px){.xchrome .xtab{padding:0 7px}.xchrome .wide-only{display:none!important}}"
+);
 
 #[cfg(test)]
 mod tests {
@@ -251,6 +278,41 @@ mod tests {
         )
         .into_string();
         assert!(!shown.contains(r#"id="components-tab" hidden"#));
+    }
+
+    #[test]
+    fn an_explicit_theme_wins_over_the_system_setting() {
+        let system = concat!(
+            "@media (prefers-color-scheme:dark){.xchrome{",
+            dark_tokens!(),
+            "}}"
+        );
+        let light = concat!(
+            "[data-theme=light] .xchrome,.xchrome[data-theme=light]{",
+            light_tokens!(),
+            "}"
+        );
+        let dark = concat!(
+            "[data-theme=dark] .xchrome,.xchrome[data-theme=dark]{",
+            dark_tokens!(),
+            "}"
+        );
+        let at = |rule: &str| {
+            SHELL_CSS
+                .find(rule)
+                .unwrap_or_else(|| panic!("{rule} in {SHELL_CSS}"))
+        };
+        // `[data-theme=..] .xchrome` outranks the media query's bare `.xchrome`, and comes after
+        // it too, so a Light choice stays light on a dark OS and a Dark choice stays dark on a
+        // light one. The attribute may sit on an ancestor (Pawtrace's `div.app`) or on the bar.
+        assert!(at(light) > at(system) && at(dark) > at(system));
+        assert!(SHELL_CSS.starts_with(".xchrome{--mono:"));
+        assert!(SHELL_CSS[..at(system)].contains(light_tokens!()));
+        // `system` and no attribute at all (`/_triad`, `/_triad/x`) follow the media query.
+        assert!(!SHELL_CSS.contains("data-theme=system"), "{SHELL_CSS}");
+        assert!(!SHELL_CSS.contains(r#"data-theme="system""#), "{SHELL_CSS}");
+        assert_eq!(SHELL_CSS.matches("prefers-color-scheme").count(), 1);
+        assert_eq!(SHELL_CSS.matches("data-theme").count(), 4);
     }
 
     #[test]

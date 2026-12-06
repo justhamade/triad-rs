@@ -4,7 +4,7 @@
 mod support;
 
 use axum::http::StatusCode;
-use support::{VISITOR, assert_light, get, post, router, seeded, settle};
+use support::{VISITOR, assert_light, get, get_themed, post, router, seeded, settle};
 use tower::ServiceExt as _;
 
 #[tokio::test]
@@ -215,11 +215,21 @@ fn shell_header(html: &str) -> String {
     html[start..end].to_owned()
 }
 
-/// A header with no tab marked current or hidden (the explorer's script reveals Components).
+/// A header with no tab marked current. Every tab, Components included, keeps its `hidden`.
 fn same_tabs(header: &str) -> String {
-    header
-        .replace(r#" aria-current="page""#, "")
-        .replace(" hidden", "")
+    header.replace(r#" aria-current="page""#, "")
+}
+
+/// `/_triad` renders the Components tab hidden and its script reveals it once
+/// `HEAD /_triad/components` answers. This is the explorer's header after that reveal.
+fn revealed(explorer_header: &str) -> String {
+    const HIDDEN: &str = r#"id="components-tab" hidden>"#;
+    assert_eq!(
+        explorer_header.matches(HIDDEN).count(),
+        1,
+        "the script reveals the Components tab: {explorer_header}"
+    );
+    explorer_header.replace(HIDDEN, r#"id="components-tab">"#)
 }
 
 #[tokio::test]
@@ -240,9 +250,17 @@ async fn the_guided_tour_follows_each_journey_through_real_code() {
     );
     // The same header as `/_triad`, from the same component, and the trail is Explorer / Tour.
     let (_, explorer) = get(&app, "/_triad").await;
+    let (gallery, _) = get(&app, "/_triad/components").await;
+    assert_eq!(gallery, StatusCode::OK, "Pawtrace serves the gallery");
+    let tour_header = shell_header(&html);
+    assert!(
+        tour_header.contains(r#"id="components-tab">"#),
+        "the tour shows the Components tab: {tour_header}"
+    );
+    assert!(!tour_header.contains(" hidden"), "{tour_header}");
     assert_eq!(
-        same_tabs(&shell_header(&html)),
-        same_tabs(&shell_header(&explorer)),
+        same_tabs(&tour_header),
+        same_tabs(&revealed(&shell_header(&explorer))),
         "the tour and the explorer share one header"
     );
     assert!(
@@ -265,7 +283,12 @@ async fn the_guided_tour_follows_each_journey_through_real_code() {
     );
     assert_light("/_triad/tour", &html);
 
-    for path in pawtrace_web::tour::journey_paths() {
+    let journeys = pawtrace_web::tour::journeys();
+    assert!(
+        journeys.contains(&("/_triad/tour/add-to-cart".to_owned(), "Add to cart")),
+        "{journeys:?}"
+    );
+    for (path, title) in journeys {
         let (status, html) = get(&app, &path).await;
         assert_eq!(status, StatusCode::OK, "{path}");
         assert!(html.contains(r#"class="code-block""#), "{path} shows code");
@@ -275,8 +298,8 @@ async fn the_guided_tour_follows_each_journey_through_real_code() {
             "{path} has the explorer header"
         );
         assert!(
-            html.contains(r#"<a class="lk" href="/_triad/tour">Explorer</a><span class="sep" aria-hidden="true">/</span><a class="lk" href="/_triad/tour">Tour</a><span class="sep" aria-hidden="true">/</span><span class="cur" aria-current="page">"#),
-            "{path}'s trail is Explorer / Tour / journey: {html}"
+            html.contains(&format!(r#"<nav class="crumbs" aria-label="Breadcrumb" id="crumbs"><a class="lk" href="/_triad/tour">Explorer</a><span class="sep" aria-hidden="true">/</span><a class="lk" href="/_triad/tour">Tour</a><span class="sep" aria-hidden="true">/</span><span class="cur" aria-current="page">{title}</span></nav>"#)),
+            "{path}'s trail is Explorer / Tour / {title}: {html}"
         );
         assert_light(&path, &html);
     }
@@ -312,6 +335,34 @@ async fn the_guided_tour_follows_each_journey_through_real_code() {
         html.contains(r#"href="/_triad/tour/add-to-cart""#),
         "the drawer links the tour"
     );
+}
+
+#[tokio::test]
+async fn the_tour_header_follows_the_theme_cookie() {
+    let app = router(&seeded().await);
+    let journey = "/_triad/tour/checkout";
+    for (theme, path) in [
+        ("dark", pawtrace_web::tour::TOUR),
+        ("light", pawtrace_web::tour::TOUR),
+        ("dark", journey),
+        ("light", journey),
+        ("system", journey),
+    ] {
+        let (status, html) = get_themed(&app, path, theme).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        // The page and the explorer header read the same attribute, so they cannot disagree.
+        let wrapper = format!(r#"<div class="app" data-theme="{theme}"><style>"#);
+        assert!(html.contains(&wrapper), "{theme} {path}: {html}");
+        let shell = &html[html.find(&wrapper).unwrap()..];
+        assert!(
+            shell.contains(triad_http::SHELL_CSS),
+            "{path} styles its header with the shell sheet"
+        );
+        assert!(
+            shell.contains(r#"<div class="xchrome">"#),
+            "the header sits inside the themed wrapper"
+        );
+    }
 }
 
 #[tokio::test]

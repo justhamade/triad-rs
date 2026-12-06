@@ -634,12 +634,12 @@ pub fn routes<S: Store + 'static>(runtime: Shared<S>) -> Router {
         .with_state(runtime)
 }
 
-/// Every journey's address.
+/// Every journey's address and title (the last crumb of its trail).
 #[must_use]
-pub fn journey_paths() -> Vec<String> {
+pub fn journeys() -> Vec<(String, &'static str)> {
     JOURNEYS
         .iter()
-        .map(|j| format!("{TOUR}/{}", j.slug))
+        .map(|j| (format!("{TOUR}/{}", j.slug), j.title))
         .collect()
 }
 
