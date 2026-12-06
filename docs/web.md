@@ -232,7 +232,10 @@ is not checked.
 
 One task per `WebApp` follows the store's global log (`Store::read_all`, woken by
 `Store::changes`). For each changed aggregate that someone is watching, it renders the view
-once and sends it to every open page for that aggregate.
+once and sends it to every open page for that aggregate. A change costs one log read and one
+load of the aggregate however many browsers watch it (`crates/triad-web/tests/fanout.rs`).
+There is no code to write per feature: a `Feature`'s page is live, and `live_view` puts the
+same view on any other page.
 
 **One connection per page.** A live region (`live_view`, `live_query_view`, `query_host`, a
 feature's page) only names its route, in a `data-triad-live` attribute. `triad_web::page`

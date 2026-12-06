@@ -37,7 +37,7 @@ tracing = "0.1"
 
 [dev-dependencies]
 bank = { path = "../../examples/bank" }
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "io-util"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "io-util", "test-util"] }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 sha2 = "0.11"

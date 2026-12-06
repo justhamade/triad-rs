@@ -1403,3 +1403,34 @@ async fn in_debug_builds_the_page_stream_carries_the_reload_marker() {
         assert!(!page.contains("/_triad/web/reload\""), "{page}");
     }
 }
+
+/// The next frame, waiting up to a minute (of a paused clock, in the keep-alive test).
+async fn quiet(body: &mut Body) -> String {
+    let frame = tokio::time::timeout(Duration::from_secs(60), body.frame())
+        .await
+        .expect("a frame within a minute")
+        .expect("the stream is open")
+        .expect("no body error");
+    String::from_utf8_lossy(frame.data_ref().expect("a data frame")).into_owned()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_quiet_stream_sends_a_keep_alive_every_15_seconds() {
+    // Given a view's own stream and a page stream that have sent their current views
+    let (web, _store, _runner) = page_app();
+    let app = web.build();
+    let mut view = sse(&app, "/accounts/a1/live").await;
+    let mut page = sse(&app, "/_triad/web/live?s=%2Faccounts%2Fa1%2Flive").await;
+    read_until(&mut view, &["id=\"account-a1\""]).await;
+    read_until(&mut page, &["id=\"account-a1\""]).await;
+
+    // When nothing changes for 15 seconds (the paused clock jumps ahead while both wait)
+    let started = tokio::time::Instant::now();
+    let quiet_view = quiet(&mut view).await;
+    let quiet_page = quiet(&mut page).await;
+
+    // Then each sends one comment, which keeps a load balancer from closing it
+    assert_eq!(quiet_view, ": keep-alive\n\n");
+    assert_eq!(quiet_page, ": keep-alive\n\n", "one, not one per region");
+    assert!(started.elapsed() >= Duration::from_secs(15));
+}
