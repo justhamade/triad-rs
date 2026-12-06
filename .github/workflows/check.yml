@@ -97,6 +97,48 @@ jobs:
           sudo chmod +x /usr/local/bin/hadolint
       - run: scripts/check-docs.sh
 
+  bank-web-e2e:
+    timeout-minutes: 15
+    # examples/bank-web in headless Chromium (Playwright 1.65.2, pinned in e2e/package-lock.json):
+    # open, deposit, the balance in a second tab, a business error, one live stream per tab.
+    # Videos and traces are uploaded whether the run passes or fails.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write # actions/cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # action pin; toolchain input selects the compiler
+        with:
+          toolchain: stable
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-bank-web-e2e-${{ hashFiles('**/Cargo.lock') }}
+      - name: Install Playwright and Chromium
+        working-directory: examples/bank-web/e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx --no-install playwright install --with-deps chromium
+      - name: Browser suite
+        run: cargo test -p bank-web --test browser --locked -- --ignored
+        env:
+          BANK_WEB_ARTIFACTS: ${{ runner.temp }}/bank-web-artifacts
+      - name: Upload videos and traces
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bank-web-e2e
+          path: ${{ runner.temp }}/bank-web-artifacts
+          if-no-files-found: ignore
+          retention-days: 7
+
   smoke:
     # Ministack is a local emulator; this job uses dummy credentials only and never talks to
     # real AWS. Until the job has run on GitHub, the smoke test is "verified manually".

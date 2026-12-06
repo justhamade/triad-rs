@@ -458,11 +458,48 @@ deposit and withdraw forms, and amounts are formatted by `bank::Money`. Its test
   asking for an id you could not have known. Query Run and command Try still go through the
   application's route, so `authorize` and `scope` apply.
 
-`e2e/smoke.mjs` drives two real browser windows.
+Its browser suite (`e2e/*.test.js`, Playwright 1.65.2, headless Chromium) opens an account,
+deposits, sees the balance change in a second window, sees a business error next to the form,
+and counts one live stream per tab. Each window records a video and a trace. The check
+workflow runs it (job `bank-web-e2e`) and uploads them.
 
 ```sh
-cargo run -p bank-web        # http://127.0.0.1:3000
+cargo run -p bank-web                                  # http://127.0.0.1:3000
+examples/bank-web/e2e/run.sh                           # browser suite (or the cargo test below)
+cargo test -p bank-web --test browser -- --ignored     # same suite, ignored by default
 ```
+
+## Measured
+
+`examples/bank-web/e2e/bench.sh` runs a release build in headless Chromium, browser and server
+on one host. Times start when the browser sends the POST. "Account view" is the aggregate's
+live view; "balance" is the live `Balance` query over a projection, so it also waits for the
+projection runner. Fan-out: N tabs on one account, one deposit, the time until the last tab
+shows it (10 rounds; 30 for the round trips). Measured 2026-12-06 on an 8-vCPU Linux VM, local
+Postgres 17.12, Chromium 159.0.8154.6 (Playwright 1.65.2, browser revision 1255).
+Each tab uses an isolated browser context; timings use a DOM mutation observer and
+Playwright request timing, with millisecond clock resolution and no warm-up discarded.
+p50 / p95 in ms:
+
+| | memory, cache on | memory, cache off | Postgres, cache on | Postgres, cache off |
+|---|---|---|---|---|
+| POST, request to response | 1.3 / 1.7 | 1.3 / 1.7 | 2.8 / 6.0 | 3.0 / 6.2 |
+| POST to account view, same tab | 13.9 / 14.6 | 13.3 / 14.1 | 13.7 / 28.0 | 13.9 / 17.3 |
+| POST to balance, same tab | 13.2 / 14.6 | 14.1 / 15.0 | 14.5 / 15.3 | 13.7 / 15.0 |
+| Fan-out, 10 tabs: last tab | 13.7 / 20.1 | 13.3 / 14.5 | 14.1 / 22.2 | 14.9 / 15.2 |
+| Fan-out, 25 tabs: last tab | 14.3 / 19.7 | 13.0 / 14.6 | 14.0 / 15.4 | 15.5 / 17.6 |
+| Fan-out, 50 tabs: last tab | 18.3 / 21.1 | 15.7 / 17.7 | 24.4 / 33.9 | 22.3 / 27.5 |
+
+These are local end-to-end samples, not isolated server timings or a throughput limit.
+The POST includes transport and browser scheduling; visible updates also include SSE,
+DOM patching and, for Balance, the projection runner. The first and last tab timings are
+printed by the script; they do not establish which part of that path causes the difference.
+
+The state cache (`Runtime::with_state_cache`, `TRIAD_STATE_CACHE=0` turns it off in bank-web)
+shows no consistent advantage in this short-stream sample (at most 61 events per account).
+These runs do not measure its benefit for long streams. Fan-out includes the cost of running
+up to 50 browser contexts on the same machine as the server. Ten fan-out rounds make p95
+the maximum sample; treat the tail numbers as descriptive, not a stable latency guarantee.
 
 ## Limits
 
@@ -476,4 +513,5 @@ cargo run -p bank-web        # http://127.0.0.1:3000
   replays the state at any version. `cargo triad query ui_for Account.Deposit` lists the
   views that render a command's form and their live routes, from `triad.ui.json`
   (`WebApp::ui_manifest` and `assert_ui_snapshot` in a test; see [cli.md](cli.md)).
-- **Load:** round-trip and live-update numbers under load are still to be measured.
+- **Load:** the numbers above are one machine, one account and up to 50 tabs. Many accounts,
+  many servers behind a load balancer, and long streams have not been measured.
