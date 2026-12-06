@@ -53,11 +53,11 @@ Rules (the gate enforces most of them):
     `[package.metadata.triad] role = "adapter"`; unmarked crates are treated as pure domain
     crates by the denylist.
 12. Never run `terraform apply`/`destroy` of the AWS stack (`examples/aws-deploy/terraform`),
- real-AWS `aws` commands, or `docker push` unless a human asked for exactly that. Applying
- `examples/aws-deploy/envs/local` to MiniStack is the emulator path: its provider only accepts a
- local endpoint and the dummy key `test`. `terraform fmt`, `init -backend=false` and `validate`
- need no credentials. Use the `awsl` helper from `examples/local-ministack/env.sh`, never bare
- `aws`, against MiniStack.
+    real-AWS `aws` commands, or `docker push` unless a human asked for exactly that. Applying
+    `examples/aws-deploy/envs/local` to MiniStack is the emulator path: its provider only accepts a
+    local endpoint and the dummy key `test`. `terraform fmt`, `init -backend=false` and `validate`
+    need no credentials. Use the `awsl` helper from `examples/local-ministack/env.sh`, never bare
+    `aws`, against MiniStack.
 13. If you change docs or examples, also run `scripts/check-docs.sh` (links, documented CLI output,
     plugin frontmatter, compose/hadolint/terraform when installed).
 14. A web UI uses `triad-rs-web` (docs/web.md): forms send commands, never JSON; templates format

@@ -28,7 +28,10 @@ up: env ## Start postgres + ministack, apply local Terraform, then the app
 	$(MAKE) tf
 	$(COMPOSE) up --build -d app
 
-tf: ## Apply local Terraform to MiniStack (dummy key, local endpoint only)
+# Bucket and queue names come from .env, the same file Compose gives the app.
+# The endpoint stays the published host port: inside the app it is http://ministack:4566.
+tf: env ## Apply local Terraform to MiniStack (dummy key, local endpoint only)
+	set -a; . ./.env; set +a; \
 	AWS_ENDPOINT_URL=$(TF_ENDPOINT) ../local-ministack/setup.sh
 
 reset: ## Reset MiniStack, drop local state, and apply Terraform again
