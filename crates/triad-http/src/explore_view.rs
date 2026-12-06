@@ -199,6 +199,7 @@ pub struct StreamDetail<'a> {
     pub selected_type: &'a str,
     pub from: &'a str,
     pub to: &'a str,
+    pub more_href: Option<&'a str>,
 }
 
 pub fn stream_detail(detail: &StreamDetail<'_>) -> Markup {
@@ -212,6 +213,7 @@ pub fn stream_detail(detail: &StreamDetail<'_>) -> Markup {
     let selected_type = detail.selected_type;
     let from = detail.from;
     let to = detail.to;
+    let more_href = detail.more_href;
     let base = format!("/_triad/x/streams/{}/{}", enc(aggregate), enc(id));
     page(
         id,
@@ -244,6 +246,9 @@ pub fn stream_detail(detail: &StreamDetail<'_>) -> Markup {
                 p class="doc" { "No events match." }
             } @else {
                 (event_table(events))
+            }
+            @if let Some(more) = more_href {
+                p { a href=(more) { "Next page" } }
             }
         },
     )
@@ -736,7 +741,10 @@ pub fn problem_page(status: u16, detail: &str) -> Markup {
 fn event_table(records: &[LogRecord]) -> Markup {
     html! {
         table {
-            thead { tr { th { "#" } th { "when" } th { "stream" } th { "event" } th { "payload" } } }
+            thead { tr {
+                th { "#" } th { "trace" } th { "when" } th { "stream" }
+                th { "event" } th { "payload" } th { "metadata" }
+            } }
             tbody { (log_rows(records)) }
         }
     }
