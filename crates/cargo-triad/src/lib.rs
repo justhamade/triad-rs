@@ -50,7 +50,7 @@ USAGE
       cargo triad describe [--json] [--aggregate NAME] [--no-schemas]
       cargo triad check [--json] [--strict] [--against FILE]
       cargo triad describe --openapi | --mermaid
-      cargo triad query uncovered_commands | scenarios_for AGG.COMMAND | list_aggregates
+      cargo triad query uncovered_commands | scenarios_for AGG.COMMAND | ui_for AGG.COMMAND | list_aggregates
       cargo triad mcp                     an MCP server on stdio (describe, check, query as tools)
   cargo triad --version
 

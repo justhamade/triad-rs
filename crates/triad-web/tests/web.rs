@@ -167,6 +167,10 @@ async fn a_rejected_command_shows_its_message_in_the_form() {
         "debug builds show the code: {sse}"
     );
     assert!(
+        sse.contains("rule in `bank::account::Account`, registered at examples/bank/src/lib.rs:"),
+        "debug builds name the file to fix: {sse}"
+    );
+    assert!(
         sse.contains(r#"id="account-a1-deposit-key""#),
         "a fresh key is sent: {sse}"
     );
@@ -179,6 +183,10 @@ async fn a_bad_field_is_explained_in_debug_builds() {
     assert_eq!(status, StatusCode::OK);
     assert!(sse.contains("This form could not be sent."), "{sse}");
     assert!(sse.contains("did you mean `amount_cents`?"), "{sse}");
+    assert!(
+        sse.contains("must match `bank::commands::AccountCommand::Deposit`"),
+        "{sse}"
+    );
 }
 
 #[tokio::test]

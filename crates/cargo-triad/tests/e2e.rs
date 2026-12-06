@@ -748,8 +748,18 @@ fn new_with_web_adds_a_web_app_whose_form_check_passes() {
     let tested = cargo.output().unwrap();
     let (stdout, stderr) = text(&tested);
     assert!(tested.status.success(), "{stdout}{stderr}");
-    assert!(stdout.contains("1 passed"), "{stdout}");
+    assert!(stdout.contains("2 passed"), "{stdout}");
     assert_supply_chain(&project);
+
+    // The second test wrote triad.ui.json; `query ui_for` reads it.
+    assert!(project.join("triad.ui.json").exists());
+    let (code, stdout, stderr) = triad(&project, &["query", "ui_for", "Task.Create"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    let slice: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(
+        slice["forms"][0]["post"], "/tasks/{id}/commands/Create",
+        "{stdout}"
+    );
 
     let (code, stdout, _) = triad(&project, &["doctor"]);
     assert_eq!(code, 0, "{stdout}");

@@ -472,6 +472,8 @@ cargo run -p bank-web        # http://127.0.0.1:3000
 - **Field types:** nested objects and lists cannot come from a form. Split them into simple
   fields or separate commands.
 - **Uploads:** multipart forms are refused with a clear message.
-- **Not built yet:** `cargo triad query ui_for` is planned. Time travel is in the dev
-  dashboard: the stream view's version slider replays the state at any version.
+- **Time travel and `ui_for`:** the dev dashboard's stream view has a version slider that
+  replays the state at any version. `cargo triad query ui_for Account.Deposit` lists the
+  views that render a command's form and their live routes, from `triad.ui.json`
+  (`WebApp::ui_manifest` and `assert_ui_snapshot` in a test; see [cli.md](cli.md)).
 - **Load:** round-trip and live-update numbers under load are still to be measured.

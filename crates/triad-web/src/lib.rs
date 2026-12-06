@@ -59,6 +59,7 @@ mod mux;
 mod page;
 mod security;
 mod shutdown;
+mod ui;
 
 pub mod assets;
 pub mod gallery;
@@ -75,6 +76,7 @@ pub use forms::{
 pub use page::page;
 pub use security::{CONTENT_SECURITY_POLICY, FRAMEABLE_CONTENT_SECURITY_POLICY};
 pub use shutdown::{SHUTDOWN_GRACE, Shutdown, shutdown_signal, shutdown_signal_for};
+pub use ui::{UiFeature, UiLiveQuery, UiManifest, UiView, assert_ui_snapshot};
 
 /// Everything a feature module usually needs: `use triad_web::prelude::*;`.
 ///

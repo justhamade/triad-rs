@@ -702,14 +702,14 @@ pub fn check_forms(catalog: &Catalog, source: &str, html: &str) -> Vec<FormProbl
     problems
 }
 
-struct ScannedForm {
-    command: String,
+pub(crate) struct ScannedForm {
+    pub(crate) command: String,
     inputs: Vec<String>,
 }
 
 /// Finds `<form ... data-triad-command="...">` elements and the `name` of the inputs, selects,
 /// textareas and buttons inside them. Good enough for the HTML Maud produces.
-fn scan_forms(html: &str) -> Vec<ScannedForm> {
+pub(crate) fn scan_forms(html: &str) -> Vec<ScannedForm> {
     let mut forms = Vec::new();
     let mut rest = html;
     while let Some(start) = rest.find("<form") {

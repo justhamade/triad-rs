@@ -104,7 +104,7 @@ USAGE
       cargo triad describe [--json] [--aggregate NAME] [--no-schemas]
       cargo triad check [--json] [--strict] [--against FILE]
       cargo triad describe --openapi | --mermaid
-      cargo triad query uncovered_commands | scenarios_for AGG.COMMAND | list_aggregates
+      cargo triad query uncovered_commands | scenarios_for AGG.COMMAND | ui_for AGG.COMMAND | list_aggregates
       cargo triad mcp                     an MCP server on stdio (describe, check, query as tools)
   cargo triad --version
 
@@ -204,9 +204,45 @@ triad <command>
   query list_queries               declared queries (JSON)
   query scenarios_for AGG.COMMAND  scenarios exercising a command (JSON)
   query uncovered_commands         commands with no scenario (JSON)
+  query ui_for AGG.COMMAND [--ui FILE]
+                                   the forms, views and live routes that use a command,
+                                   from the web crate's triad.ui.json (found under the
+                                   current directory, or FILE), plus the live queries
+                                   its events reach (JSON)
   mcp                              serve describe/check/query to an AI agent over MCP (stdio)
 
 exit 2
+```
+
+`ui_for AGG.COMMAND` is the web slice of a command, next to its rule and scenarios: each view that renders the command's form, with the page, the `POST` and the live route, and each live query whose projection reads an event the command may emit. The model binary does not link the web crate, so a test there writes `triad.ui.json` with `triad_web::assert_ui_snapshot(&web.ui_manifest(), path)` (a `cargo triad new --with web` project has that test; `TRIAD_UPDATE=1` regenerates it). `ui_for` reads every `triad.ui.json` under the current directory whose `app` is this app, or the file `--ui` names. Without one, `forms` is empty and `note` says how to add it.
+
+```console
+$ cargo triad -p bank-triad query ui_for Account.Deposit
+{
+  "command": "Account.Deposit",
+  "emits": [
+    "Account.Deposited"
+  ],
+  "forms": [
+    {
+      "aggregate": "Account",
+      "live": "/accounts/{id}/live",
+      "page": "/accounts/{id}",
+      "post": "/accounts/{id}/commands/Deposit",
+      "view": ""
+    }
+  ],
+  "live_queries": [
+    {
+      "live": "/accounts/{id}/balance/live",
+      "projection": "AccountBalance",
+      "query": "Balance"
+    }
+  ],
+  "manifests": [
+    "examples/bank-web/triad.ui.json"
+  ]
+}
 ```
 
 ## `check`: scenarios and the coverage gate
@@ -385,6 +421,11 @@ triad <command>
   query list_queries               declared queries (JSON)
   query scenarios_for AGG.COMMAND  scenarios exercising a command (JSON)
   query uncovered_commands         commands with no scenario (JSON)
+  query ui_for AGG.COMMAND [--ui FILE]
+                                   the forms, views and live routes that use a command,
+                                   from the web crate's triad.ui.json (found under the
+                                   current directory, or FILE), plus the live queries
+                                   its events reach (JSON)
   mcp                              serve describe/check/query to an AI agent over MCP (stdio)
 
 exit 2
@@ -426,7 +467,7 @@ Unreleased (0.2.0). The 0.1.0 model binary has no `mcp` command.
 |---|---|
 | `describe` (`aggregate`, `schemas`) | `describe --json --no-schemas [--aggregate NAME]` |
 | `check` (`strict`, default true) | `check --json --strict` |
-| `list_aggregates`, `uncovered_commands`, `scenarios_for` (`target`) | `query ...` |
+| `list_aggregates`, `uncovered_commands`, `scenarios_for` (`target`), `ui_for` (`target`) | `query ...` |
 | `openapi`, `mermaid` | `describe --openapi`, `describe --mermaid` |
 
 Register it in a project's `.mcp.json` (Claude Code and other MCP clients read it):
