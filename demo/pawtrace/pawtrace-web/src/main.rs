@@ -5,6 +5,7 @@
 //! | `DATABASE_URL` | Postgres URL. Unset: an in-memory store, lost on restart | unset |
 //! | `DATABASE_PASSWORD` | A password kept out of the URL | unset |
 //! | `PAWTRACE_SEED` | `0` starts empty. Otherwise an empty store is seeded with a month of history; a database that already has events is left as it is | seed |
+//! | `PAWTRACE_TRUST_PROXY` | `1` trusts `x-forwarded-proto: https` for the `Secure` cookie flag. Off, that header is ignored | off |
 //! | `HOST`, `PORT` | Where to listen | `127.0.0.1`, `3000` |
 //!
 //! The projection runner and the process driver run beside the web server and stop with it.
