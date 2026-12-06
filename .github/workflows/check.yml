@@ -64,9 +64,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.120.0
-      # rust-toolchain.toml says `stable`; a toolchain file outranks `rustup default`, so pin it
-      # explicitly and print the version that actually runs.
+      # The ref is the toolchain this action installs. 1.120.0 is not a Rust release,
+      # so the job died before the test. rust-toolchain.toml says `stable`, which
+      # outranks `rustup default`, so the steps below pin 1.85 as well.
+      - uses: dtolnay/rust-toolchain@1.85.0
       - run: rustc --version
         env:
           RUSTUP_TOOLCHAIN: "1.85.0"
