@@ -18,7 +18,7 @@ Breaking relative to crates.io 0.1.0. Published to crates.io ([docs/publishing.m
 - `Policy::react` takes `&PolicyContext`. `Policy` was not in the published 0.1.0 crates.
 - `PostgresStore::connect` waits at most 2 seconds for a pool connection (the sqlx default was 30 seconds).
 - Migrations are recorded in `triad_schema_migrations`, not `_sqlx_migrations`. A 0.1.0 database upgrades by calling `migrate()`; the old rows stay, and the idempotent SQL runs again.
-- `cargo triad new` from this binary pins `=0.2.0`. That version is not on crates.io yet.
+- `cargo triad new` from this binary pins `=0.2.0`.
 - Event ids are UUIDv7 strings (they were process-local `<nanos>-<counter>`). Migration `20261204000005` dedupes old ids and adds unique indexes.
 - `triad_outbox.payload` is nullable; new rows read it through `triad_log` via `log_position`. SQL that reads the outbox table directly must join the log (`pending_outbox` does).
 - `LogRecord` has `recorded_at_ms`. A struct literal that named every field needs it. It is when the store recorded the event. `0` is a record rebuilt from a set-aside row.
@@ -80,9 +80,13 @@ Breaking relative to crates.io 0.1.0. Published to crates.io ([docs/publishing.m
 
 ### CI
 
+- Resume a partial crates.io publish by skipping versions already on the registry, publish `cargo-triad` last, wait at least a second between crates.io probes, and require the tagged commit to be on `main`. `scripts/check.sh` runs unit tests for the `--exclude` resume plan (no upload).
+
 - Enable crates.io Trusted Publishing in the release workflow, and read the tag version from `cargo metadata` so the check no longer depends on the old `triad-core` package name.
 
 ### Documentation
+
+- State that crates.io 0.2.0 is the current release in the agent guides, quickstart, status table, crate READMEs and the `using-triad` skill.
 
 - Document the Trusted Publishing release flow (tag, approve the `release` environment, publish). The API token used for 0.2.0 is revoked after the first successful Actions publish.
 

@@ -35,7 +35,7 @@ Aggregate + Spec + app()  ──▶  Runtime + Store + triad-http  ──▶  ba
 
 ## Golden rules
 
-0. **Install, don't clone.** The tooling is `cargo install cargo-triad` (0.1.0 is on crates.io). A new project is `cargo triad new <name>`, which pins `triad-rs-core` and `triad-rs-cli`. Cloning triad-rs is for contributors. `cargo triad doctor` checks the setup.
+0. **Install, don't clone.** The tooling is `cargo install cargo-triad` (0.2.0 is on crates.io). A new project is `cargo triad new <name>`, which pins `triad-rs-core` and `triad-rs-cli` at that version. Cloning triad-rs is for contributors. `cargo triad doctor` checks the setup.
 1. **Orient before you edit.** Read `app()` in `src/lib.rs` (in this repository's examples: `examples/<app>/src/lib.rs`), then run `cargo triad describe --json --no-schemas` and `query uncovered_commands`.
 2. **Domain code is pure and synchronous.** `decide` and `evolve` may not use tokio, axum or sqlx. Inside the triad-rs repository `scripts/check.sh` enforces that. A standalone project has no `scripts/check.sh`; keep the domain functions pure yourself. Async code in a multi-crate service goes in a crate marked `[package.metadata.triad] role = "adapter"`.
 3. **Every command** is declared (`emits`, `errors`) and has scenarios. **Every declared error and event** is exercised (strict).
@@ -70,12 +70,12 @@ pub fn app() -> App {
 
 The full, compiling version is in `examples/tasks/src/lib.rs`, and `docs/tutorial.md` builds it step by step.
 
-In this repository, projections, process managers, command idempotency and durable timers are in `triad-runtime` (`project`, `drive_policy`, `ExecuteOptions::idempotent`, `schedule` / `fire_due`). The HTTP header is `Idempotency-Key`. See `docs/patterns.md` and `examples/dunning`. Those APIs, `#[derive(Variants, DomainError)]`, `describe --openapi`, `mcp` and `check --against` are unreleased (0.2.0). They are not in the crates.io 0.1.0 crates. `cargo triad add` does not compile against a 0.1.0 pin.
+Projections, process managers, command idempotency and durable timers are in `triad-runtime` (`project`, `drive_policy`, `ExecuteOptions::idempotent`, `schedule` / `fire_due`). The HTTP header is `Idempotency-Key`. See `docs/patterns.md` and `examples/dunning`. Those APIs, `#[derive(Variants, DomainError)]`, `describe --openapi`, `mcp` and `check --against` shipped in 0.2.0. They are not in the crates.io 0.1.0 crates. `cargo triad add` does not compile against a 0.1.0 pin.
 
 ## Not built yet: do not call or import
 
 - `#[derive(Model)]` (use `#[derive(Variants)]` and `#[derive(DomainError)]`, which exist);
-- `triad test` and `triad diff` (snapshot diffs and `check --against` exist);
+- `triad diff` (snapshot diffs and `check --against` exist; `triad test` is an alias of `check`);
 - the `affected`, `path` and `explain_error` queries;
 - MCP resources (the `mcp` server has tools only);
 - `triad-test` (property tests) and `triad-sim`;

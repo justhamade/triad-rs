@@ -5,7 +5,7 @@ description: Use when running or interpreting the per-app triad-rs CLI (`cargo t
 
 # `cargo triad` and the per-app model binary
 
-Install the tool once: `cargo install cargo-triad` (crates.io, 0.1.0). Never run `cargo add triad-core` or `triad-cli`: those names on crates.io belong to an unrelated project; the packages are `triad-rs-core` and `triad-rs-cli`, which `cargo triad new` pins for you. `cargo triad` is a Cargo external subcommand with three jobs:
+Install the tool once: `cargo install cargo-triad` (crates.io, 0.2.0). Never run `cargo add triad-core` or `triad-cli`: those names on crates.io belong to an unrelated project; the packages are `triad-rs-core` and `triad-rs-cli`, which `cargo triad new` pins for you. `cargo triad` is a Cargo external subcommand with three jobs:
 
 | Command | Does |
 |---|---|
@@ -47,6 +47,12 @@ Exit code 2 means a usage error. Parsing is strict: unknown flags and stray argu
 
 Always check the **exit code** (`scripts/check.sh; echo $?`). Do not rely only on grepping the output.
 
+`cargo triad test` is an alias of `check` (the model binary maps `test` to `check`).
+
+## Shipped in 0.2.0
+
+`describe --openapi`, `describe --mermaid`, `mcp`, `cargo triad add aggregate NAME`, `cargo triad new --with http[,postgres][,web]` and `cargo triad dev` (see `docs/cli.md`). A project pinned to `triad-rs-core` 0.1.0 cannot compile `add` (`Variants` is not in that crate). For work on `main` that is not yet published: `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` and `cargo triad new <name> --git https://github.com/justhamade/triad-rs`.
+
 ## Planned (do not call)
 
-`triad test`, `triad diff`, `triad schema`, and the `affected`/`path`/`explain_error` queries. Each fails with `unknown command` (exit 2). These exist on main and are **unreleased (0.2.0)**: `describe --openapi`, `describe --mermaid`, `mcp`, `cargo triad add aggregate NAME`, `cargo triad new --with http[,postgres][,web]` and `cargo triad dev` (see `docs/cli.md`). `cargo install cargo-triad` is 0.1.0 and has none of them; `add` then prints `unknown command`. To use them: `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` and `cargo triad new <name> --git https://github.com/justhamade/triad-rs` (private repo; needs read access). A project pinned to `triad-rs-core` 0.1.0 cannot compile `add` (`Variants` is not in that crate). Do not mix the git tool with a 0.1.0 pin.
+`triad diff`, `triad schema`, and the `affected`/`path`/`explain_error` queries. Each fails with `unknown command` (exit 2). They are not in 0.2.0.

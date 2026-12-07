@@ -1,6 +1,6 @@
 # ADR 0003: The read side: declared projections, a projection runner, and queries
 
-- **Status:** Accepted. Steps 1–3 are in this repository and covered by tests, including live queries (`QueryDecl::live`, a triad-web SSE route, the bank-web balance). `Lifecycle::Inline` stays refused: the fold is not inside the append transaction. Not published.
+- **Status:** Accepted. Published in 0.2.0. Steps 1–3 are in this repository and covered by tests, including live queries (`QueryDecl::live`, a triad-web SSE route, the bank-web balance). `Lifecycle::Inline` stays refused: the fold is not inside the append transaction.
 - **Date:** 2026-12-04
 - **Background:** [cqrs-comparison.md](../cqrs-comparison.md) compares triad-rs with Marten, Wolverine and Axon in detail.
 

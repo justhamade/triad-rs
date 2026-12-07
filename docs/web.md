@@ -9,23 +9,23 @@ browser:
 - **Every open page updates live** over server-sent events (SSE), whichever window or process
   made the change.
 
-The crate **works today in this repository** (see [status.md](status.md)). It is **unreleased (0.2.0)**: `triad-rs-web` is not on crates.io, and `cargo triad new --with web` is not in the published tool. Why this design: [ADR 0001](adr/0001-web-adapter-axum-maud-datastar.md).
+The crate **works today** and is on crates.io in 0.2.0 (see [status.md](status.md)). `cargo triad new --with web` is in the published tool. Why this design: [ADR 0001](adr/0001-web-adapter-axum-maud-datastar.md).
 
 ## In 5 minutes
 
-Unreleased (0.2.0). The tool and the libraries both come from git ([unreleased.md](unreleased.md)). The repository is private.
-
 ```sh
-cargo install --git https://github.com/justhamade/triad-rs cargo-triad
-cargo triad new my-app --with web --git https://github.com/justhamade/triad-rs
+cargo install cargo-triad
+cargo triad new my-app --with web
 cd my-app
 cargo run --bin web          # then open http://127.0.0.1:3000/tasks/new
 ```
 
+To use work on `main` that is not yet published, install from git instead: [unreleased.md](unreleased.md).
+
 Create a task, then open the same URL in a second window. Click **Mark done** in one window and
 both windows update.
 
-`--with web` against `version = "=0.1.0"` does not work: 0.1.0 has no `triad-rs-web`. `cargo triad dev` below is the same unreleased tool.
+`--with web` against `version = "=0.1.0"` does not work: 0.1.0 has no `triad-rs-web`. Use 0.2.0, or `--git` for unreleased work.
 
 Keep the gate and the app running while you edit:
 
@@ -319,7 +319,7 @@ Datastar reconnects after a drop, and also after the server closes the stream (s
 deploy): the page opens it with `retry: 'always'`. The first events after a reconnect are
 the current views.
 
-Unreleased (0.2.0), same as the rest of this crate. That connection does not end while the tab is open. `axum::serve` waits for every connection
+That connection does not end while the tab is open. `axum::serve` waits for every connection
 on shutdown, so a future that only listens for Ctrl-C never finishes, and a second Ctrl-C
 does nothing because the first one already fired. Take `WebApp::shutdown_handle` and pass
 `triad_web::shutdown_signal` to `with_graceful_shutdown` (as `examples/bank-web` and
@@ -344,7 +344,7 @@ error slot. If the form is gone, the message is placed at the top of the view.
 
 ## Live queries
 
-Unreleased (0.2.0). Not on crates.io. A declared query marked `.live()` can push its answer the same way. The page renders
+A declared query marked `.live()` can push its answer the same way. The page renders
 [`query_host`](../crates/triad-web/src/lib.rs) (or `live_query_view`, which takes the answer as
 rendered now) for the query's route plus `/live`; the page's one stream carries it. One task per
 app wakes on `Store::changes` — a log append, and again when a projection batch commits —

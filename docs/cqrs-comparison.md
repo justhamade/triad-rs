@@ -60,7 +60,7 @@ Each proposal keeps the triad-rs rules: declared up front, visible in the catalo
 
 ### 3.1 Projections as declared, pure folds (inline, async, live)
 
-Built in this repository, unreleased (0.2.0), as `Projection` with `Lifecycle::Background` and `Lifecycle::OnRequest`. `Lifecycle::Inline` is refused at registration. The sample below still says `Inline`, `Async` and `Live`. Those names did not ship. Use `Background` and `OnRequest`. See [patterns.md](patterns.md).
+Built in this repository and shipped in 0.2.0, as `Projection` with `Lifecycle::Background` and `Lifecycle::OnRequest`. `Lifecycle::Inline` is refused at registration. The sample below still says `Inline`, `Async` and `Live`. Those names did not ship. Use `Background` and `OnRequest`. See [patterns.md](patterns.md).
 
 ```rust
 /// One row per key, folded from events. Pure, like `evolve`.

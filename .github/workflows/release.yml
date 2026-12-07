@@ -34,6 +34,18 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: The tagged commit is on main
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          git fetch origin main --no-tags
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "tagged commit ${GITHUB_SHA} is not on origin/main" >&2
+            exit 1
+          fi
+          echo "tagged commit ${GITHUB_SHA} is on origin/main"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # action pin; toolchain input selects the compiler
         with:
           toolchain: stable
@@ -105,79 +117,29 @@ jobs:
       id-token: write # OIDC token for crates.io Trusted Publishing. Job permissions replace the workflow's.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: The tagged commit is on main
+        run: |
+          set -euo pipefail
+          git fetch origin main --no-tags
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "tagged commit ${GITHUB_SHA} is not on origin/main" >&2
+            exit 1
+          fi
+          echo "tagged commit ${GITHUB_SHA} is on origin/main"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # action pin; toolchain input selects the compiler
         with:
           toolchain: stable
       # cargo publish --workspace is not idempotent: it exits on the first crate
-      # whose version already exists, and does not upload later crates. Check
-      # crates.io first so a re-run of a finished or partial publish fails with
-      # a clear message instead of a mid-list cargo error. See docs/publishing.md.
-      - name: Fail clearly if this version is already on crates.io
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import json, subprocess, sys, time, urllib.error, urllib.request
-
-          USER_AGENT = "triad-rs-release (https://github.com/justhamade/triad-rs)"
-          API = "https://crates.io/api/v1/crates"
-
-          meta = json.loads(
-              subprocess.check_output(
-                  ["cargo", "metadata", "--no-deps", "--format-version", "1"],
-                  text=True,
-              )
-          )
-          publishable = sorted(
-              (p for p in meta["packages"] if p.get("publish") != []),
-              key=lambda p: p["name"],
-          )
-          if not publishable:
-              raise SystemExit("no publishable workspace packages")
-
-          existing, missing = [], []
-          for i, pkg in enumerate(publishable):
-              if i:
-                  time.sleep(0.2)
-              url = f"{API}/{pkg['name']}/{pkg['version']}"
-              req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-              try:
-                  with urllib.request.urlopen(req) as resp:
-                      if resp.status != 200:
-                          raise SystemExit(f"{url} returned HTTP {resp.status}")
-                  existing.append(f"{pkg['name']}@{pkg['version']}")
-              except urllib.error.HTTPError as exc:
-                  if exc.code == 404:
-                      missing.append(f"{pkg['name']}@{pkg['version']}")
-                  else:
-                      raise SystemExit(f"{url} returned HTTP {exc.code}") from exc
-
-          if not existing:
-              print(
-                  "no publishable crate versions are on crates.io yet; "
-                  "cargo publish --workspace --locked will upload all of them"
-              )
-              raise SystemExit(0)
-
-          if not missing:
-              raise SystemExit(
-                  "all publishable crate versions already exist on crates.io:\n  "
-                  + ", ".join(existing)
-                  + "\nNothing to publish. A published version cannot be overwritten."
-              )
-
-          excludes = " ".join(f"--exclude {name.split('@', 1)[0]}" for name in existing)
-          raise SystemExit(
-              "partial publish detected; cargo publish --workspace would fail on "
-              "the first already-published crate and would not upload the rest.\n"
-              f"  already on crates.io: {', '.join(existing)}\n"
-              f"  not yet published: {', '.join(missing)}\n"
-              "To finish the remaining crates, re-run from this tag with:\n"
-              f"  cargo publish --workspace --locked {excludes}"
-          )
-          PY
+      # whose version already exists, and does not upload later crates. The
+      # script probes crates.io (1 request per second, with timeouts), skips
+      # versions that already exist, publishes remaining libraries, then
+      # publishes cargo-triad last. A re-run of a finished release uploads
+      # nothing and exits 0. See docs/publishing.md.
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
-      - name: cargo publish (all publishable crates, in dependency order)
-        run: cargo publish --workspace --locked
+      - name: Publish missing crates (libraries first, cargo-triad last)
+        run: python3 scripts/release_publish.py --publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

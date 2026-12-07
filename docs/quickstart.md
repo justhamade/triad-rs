@@ -2,9 +2,9 @@
 
 Install the published tool, create a project that builds from crates.io, run the gate, then add a command and watch the gate catch what you forgot. You need only Rust: no database, no Docker, and no clone.
 
-This page is crates.io **0.1.0** from start to finish. Commands that exist only in this repository are [unreleased.md](unreleased.md).
+This page is crates.io **0.2.0** from start to finish. To install from git when you need work on `main` that is not yet published, see [unreleased.md](unreleased.md).
 
-Self-contained blocks (one command, its route, its rule and its scenarios in one place) are in this repository, not in 0.1.0. See [ADR 0005](adr/0005-self-contained-ddd-blocks.md) and [the agent guide](ai-agent-guide.md#self-contained-blocks). `examples/bank` is written that way. `triad test` runs those scenarios.
+Self-contained blocks (one command, its route, its rule and its scenarios in one place) shipped in 0.2.0. See [ADR 0005](adr/0005-self-contained-ddd-blocks.md) and [the agent guide](ai-agent-guide.md#self-contained-blocks). `examples/bank` is written that way. `triad test` runs those scenarios.
 
 ## 0. Prerequisites
 
@@ -16,51 +16,41 @@ Self-contained blocks (one command, its route, its rule and its scenarios in one
 
 ```sh
 cargo install cargo-triad
-cargo triad --version
-cargo triad new my-app
+```
+
+```console
+$ cargo triad --version
+cargo-triad 0.2.0
+```
+
+<!-- check-cwd: @tmp -->
+```console
+$ cargo triad new my-app
+Created `my-app` in ./my-app (22 files; triad-core and triad-cli from crates.io =0.2.0).
+
+Next:
+  cd my-app
+  cargo triad check
+  cargo triad describe
+```
+
+```sh
 cd my-app
 ```
 
-```text
-cargo-triad 0.1.0
-```
+Do not `cargo add triad-core` or `triad-cli`. Those names on crates.io belong to another project ([publishing.md](publishing.md#crate-names)). `--version 0.1.0` writes the previous crates.
 
-```text
-Created `my-app` in ./my-app (16 files; triad-core and triad-cli from git https://github.com/justhamade/triad-rs).
-```
-
-That git URL is this private repository. The published tool rejects `--version` (exit 2). Replace the two dependency lines in `my-app/Cargo.toml`:
-
-```toml
-triad-core = { package = "triad-rs-core", version = "=0.1.0" }
-triad-cli = { package = "triad-rs-cli", version = "=0.1.0" }
-```
-
-Do not `cargo add triad-core` or `triad-cli`. Those names on crates.io belong to another project ([publishing.md](publishing.md#crate-names)).
-
-```sh
-cargo triad check
-cargo triad describe
-cargo triad query uncovered_commands
-```
-
-```text
+<!-- check-cwd: @my-app -->
+```console
+$ cargo triad check
 6 scenarios, 0 failed, PASS
 ```
 
-`describe` prints a `Task` with commands `Create` and `Complete`. The hash in parentheses changes whenever the model does. `uncovered_commands` prints `[]`, which means every command has a scenario.
+`describe` prints a `Task` with commands `Create` and `Complete`. The hash in parentheses changes whenever the model does. `cargo triad query uncovered_commands` prints `[]`, which means every command has a scenario.
 
-`my-app` also has `tests/spec.rs`, `AGENTS.md`, `CLAUDE.md` and skills in `.claude/skills/`. `cargo triad doctor` checks the toolchain and the wiring.
+`my-app` also has `tests/spec.rs`, `AGENTS.md`, `CLAUDE.md`, skills in `.claude/skills/`, and supply-chain files (`deny.toml`, `SECURITY.md`, Dependabot and GitHub Actions). The generated README has the commands. `cargo triad doctor` checks the toolchain and the wiring.
 
-This page's `cargo triad new` is the published 0.1.0 tool, which does not write supply-chain files. A project from this repository's binary does: `deny.toml`, `SECURITY.md`, Dependabot and GitHub Actions. The generated README has the commands. See [unreleased](unreleased.md).
-
-A server-rendered UI is `cargo triad new my-app --with web` from this repository's binary, not from the published 0.1.0 tool. The walk is [web.md](web.md).
-
-On this 0.1.0 tool, `cargo triad add aggregate Invoice` exits 2. The first line is:
-
-```text
-error: unknown command `add`
-```
+A server-rendered UI is `cargo triad new my-app --with web`. The walk is [web.md](web.md). `cargo triad add aggregate Invoice` writes a new aggregate that already passes the gate; the next section instead adds a command by hand so you can see the gate catch what you forgot.
 
 ## 2. Add a command and a scenario
 
@@ -174,7 +164,7 @@ The project ships `AGENTS.md`, `CLAUDE.md` and `.claude/skills/`. The agent shou
 
 | You want to… | Read |
 |---|---|
-| Use `add`, `dev`, `--with`, OpenAPI or `mcp` | [unreleased.md](unreleased.md) |
+| Use `add`, `dev`, `--with`, OpenAPI or `mcp` | [cli.md](cli.md), [web.md](web.md) |
 | Build an aggregate from an empty file | [tutorial.md](tutorial.md) |
 | Go from a vague idea to a first model | [discovery.md](discovery.md) |
 | Bring an existing service over | [migration.md](migration.md) |

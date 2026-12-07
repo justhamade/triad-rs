@@ -1,20 +1,20 @@
 # CLI reference
 
-**Works today in this repository.** The `$ ` blocks on this page are this checkout's `cargo-triad` 0.2.0, re-run by `scripts/check-docs.sh`. They are not what `cargo install cargo-triad` prints. That install is 0.1.0. The quickstart that builds from crates.io is [quickstart.md](quickstart.md#1-install-and-create-a-project).
+**Works today.** The `$ ` blocks on this page are this checkout's `cargo-triad` 0.2.0, re-run by `scripts/check-docs.sh`. `cargo install cargo-triad` also installs 0.2.0. The quickstart that builds from crates.io is [quickstart.md](quickstart.md#1-install-and-create-a-project).
 
-**Unreleased (0.2.0)** — absent from the crates.io 0.1.0 tool and, where noted, from the 0.1.0 libraries:
+These commands shipped in 0.2.0. They are absent from the crates.io 0.1.0 tool and, where noted, from the 0.1.0 libraries:
 
 | Command | Where it lives | On a 0.1.0-pinned project |
 |---|---|---|
-| `new`, `doctor`, `describe`, `check`, `query` | 0.1.0 and this tree | works, after the [quickstart](quickstart.md#1-install-and-create-a-project) dependency edit |
-| `new --version`, `new --with`, `add`, `dev`, `--workspace` | this tree's `cargo-triad` only | `add` writes a file, then the build fails (no `Variants` derive). The others are unknown or scaffold 0.2.0-only code |
-| `describe --openapi`, `describe --mermaid`, `check --against`, `mcp` | this tree's `triad-rs-cli` only | unknown flag or unknown command |
+| `new`, `doctor`, `describe`, `check`, `query` | 0.1.0 and 0.2.0 | works; 0.1.0's `new` writes a git dependency you replace with `version = "=0.1.0"` |
+| `new --version`, `new --with`, `add`, `dev`, `--workspace` | 0.2.0 and this tree | `add` writes a file, then the build fails (no `Variants` derive). The others are unknown or scaffold 0.2.0-only code |
+| `describe --openapi`, `describe --mermaid`, `check --against`, `mcp` | 0.2.0 and this tree | unknown flag or unknown command |
 
-Use them with both the tool and the libraries from git, as in [unreleased.md](unreleased.md). `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` installs the `cargo-triad` on `main`. The repository is private, so the fetch needs read access.
+`cargo install --git https://github.com/justhamade/triad-rs cargo-triad` installs the `cargo-triad` on `main` when you need work that is not yet published; see [unreleased.md](unreleased.md).
 
 ```sh
-cargo install cargo-triad        # 0.1.0 today; see the quickstart before you run new
-cargo triad new my-app           # this page's checked output is the 0.2.0 binary
+cargo install cargo-triad        # 0.2.0
+cargo triad new my-app
 cd my-app && cargo triad check
 ```
 
@@ -459,7 +459,7 @@ exit 2
 
 ## `describe --openapi` and `describe --mermaid`
 
-Unreleased (0.2.0). On crates.io 0.1.0, `--openapi` is an unknown flag.
+Shipped in 0.2.0. On crates.io 0.1.0, `--openapi` is an unknown flag.
 
 `describe --openapi` prints an OpenAPI 3.1 document for the routes `triad-http` serves for this model: `POST /{base}/{id}/commands` with one response per declared HTTP status (the error codes are listed in each description), `GET /{base}/{id}` and `GET /model`. Commands, events, errors, ids and states are components built from the JSON Schemas. A service built with [`triad_http::Api`](../crates/triad-http/src/api.rs) serves the same document at `GET /openapi.json`, with its real base paths. Base paths default to the aggregate name in kebab case, pluralized (`Account` → `/accounts`, `LedgerEntry` → `/ledger-entries`). The bank, ledger and tasks documents pass `openapi-spec-validator`.
 
@@ -485,7 +485,7 @@ Both flags print to stdout and cannot be combined with `--json`. `--openapi` alw
 
 ## `mcp`: the model as tools for an agent
 
-Unreleased (0.2.0). The 0.1.0 model binary has no `mcp` command.
+Shipped in 0.2.0. The 0.1.0 model binary has no `mcp` command.
 
 `cargo triad mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin/stdout (JSON-RPC 2.0, protocol `2025-06-18`, no async runtime). Its tools run the same code as the commands on this page and return their output as text:
 
@@ -506,7 +506,7 @@ A failing gate is a normal answer (`isError: false`, with the failures in the te
 
 ## `cargo triad add aggregate`
 
-Unreleased (0.2.0). `cargo install cargo-triad` (0.1.0) exits 2. The first line of the output is in [unreleased.md](unreleased.md). A git install of the tool still cannot `add` into a project pinned to `triad-rs-core` 0.1.0: the build exits 101 because `Variants` is missing. Both the tool and the libraries have to come from git.
+Shipped in 0.2.0. The crates.io 0.1.0 tool exits 2; the first line of the output is in [unreleased.md](unreleased.md). A 0.2.0 tool still cannot `add` into a project pinned to `triad-rs-core` 0.1.0: the build exits 101 because `Variants` is missing. Use a 0.2.0 pin, or both the tool and the libraries from git.
 
 ```sh
 cargo triad add aggregate LineItem            # EventSourced
@@ -517,7 +517,7 @@ This writes `src/line_item.rs` with a `LineItem` aggregate: a `Create { name }` 
 
 ## `cargo triad add command` and `add event`
 
-Unreleased (0.2.0).
+Shipped in 0.2.0.
 
 ```sh
 cargo triad add command LineItem Archive --emits Archived
@@ -532,7 +532,7 @@ Both commands expect the layout `cargo triad add aggregate` writes (the `Variant
 
 ## `cargo triad add component`
 
-Unreleased (0.2.0).
+Shipped in 0.2.0.
 
 ```sh
 cargo triad -p my-app-web add component stock_card
@@ -549,7 +549,7 @@ gallery with `WebApp::gallery(components::gallery())`; debug builds serve it at
 
 ## `cargo triad dev`
 
-Unreleased (0.2.0). The 0.1.0 tool does not have this command.
+Shipped in 0.2.0. The 0.1.0 tool does not have this command.
 
 ```sh
 cargo triad dev              # gate + server, restarted on every save
