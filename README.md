@@ -39,18 +39,11 @@ cd my-app
 ```
 
 ```text
-cargo-triad 0.1.0
-Created `my-app` in ./my-app (16 files; triad-core and triad-cli from git https://github.com/justhamade/triad-rs).
+cargo-triad 0.2.0
+Created `my-app` in ./my-app (22 files; triad-core and triad-cli from crates.io =0.2.0).
 ```
 
-The published 0.1.0 tool writes a git dependency on this private repository and rejects `--version`. Replace the two lines in `my-app/Cargo.toml`:
-
-```toml
-triad-core = { package = "triad-rs-core", version = "=0.1.0" }
-triad-cli = { package = "triad-rs-cli", version = "=0.1.0" }
-```
-
-Do not `cargo add triad-core`. That name is a different crate.
+`new` pins `=0.2.0` from crates.io. `--version 0.1.0` writes the previous crates. Do not `cargo add triad-core`. That name is a different crate.
 
 ```sh
 cargo triad check
@@ -60,17 +53,11 @@ cargo triad check
 6 scenarios, 0 failed, PASS
 ```
 
-`cargo triad describe` prints the `Task` model. `cargo triad query uncovered_commands` prints `[]`. The longer walk (add a command, watch the gate fail, then pass) is the [quickstart](docs/quickstart.md). Commands that exist only in this repository (`add`, `dev`, `--with`, OpenAPI, `mcp`) are [unreleased](docs/unreleased.md).
-
-On 0.1.0, `cargo triad add aggregate Invoice` exits 2. The first line of the output is:
-
-```text
-error: unknown command `add`
-```
+`cargo triad describe` prints the `Task` model. `cargo triad query uncovered_commands` prints `[]`. The longer walk (add a command, watch the gate fail, then pass) is the [quickstart](docs/quickstart.md). `add`, `dev`, `--with`, OpenAPI and `mcp` shipped in 0.2.0; see the [CLI](docs/cli.md). For work on `main` that is not yet published, install from git: [unreleased](docs/unreleased.md).
 
 ## A 30-second example
 
-This is the API in this repository. CI compiles it from this file. A project from `cargo triad new` on crates.io uses the same idea with names written as strings. `#[derive(Variants, DomainError)]` is not in the published crates.
+This is the API in this repository. CI compiles it from this file. A project from `cargo triad new` on crates.io 0.2.0 can use the same derives.
 
 ```rust
 use triad_core::prelude::*;
@@ -162,11 +149,11 @@ triad_core::assert_passes(&app());
 
 ## What works today
 
-| | This repository | crates.io 0.1.0 |
+| | This repository | crates.io 0.2.0 |
 |---|---|---|
-| Aggregates, scenarios, the gate, `describe` / `check` / `query` | yes | yes, after the pin edit above |
+| Aggregates, scenarios, the gate, `describe` / `check` / `query` | yes | yes |
 | HTTP routes and Postgres (events, state, outbox) | yes | yes |
-| Derives, OpenAPI, web UI, `add` / `dev` / `--with`, projections and queries | yes, [unreleased](docs/unreleased.md) | no |
+| Derives, OpenAPI, web UI, `add` / `dev` / `--with`, projections and queries | yes | yes |
 
 The full table is [status.md](docs/status.md). Coming from another framework: [coming-from.md](docs/coming-from.md).
 
@@ -176,7 +163,7 @@ The full table is [status.md](docs/status.md). Coming from another framework: [c
 
 | | |
 |---|---|
-| Getting started | [quickstart](docs/quickstart.md) · [tutorial](docs/tutorial.md) · [unreleased 0.2.0](docs/unreleased.md) |
+| Getting started | [quickstart](docs/quickstart.md) · [tutorial](docs/tutorial.md) · [unreleased (after 0.2.0)](docs/unreleased.md) |
 | Concepts | [concepts](docs/concepts.md) · [coming from](docs/coming-from.md) · [CQRS](docs/cqrs-comparison.md) |
 | Guides | [discovery](docs/discovery.md) · [migration](docs/migration.md) · [patterns](docs/patterns.md) · [testing](docs/testing.md) · [web](docs/web.md) |
 | Reference | [CLI](docs/cli.md) · [FAQ](docs/faq.md) · [status](docs/status.md) · [upgrading](docs/upgrading.md) |

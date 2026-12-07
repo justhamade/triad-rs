@@ -92,44 +92,66 @@ def probe(packages):
     return existing, missing
 
 
+def command_plan(existing: list[str], missing: list[str]) -> tuple[list[list[str]], list[str]]:
+    """Return cargo argv lists (without the `cargo` prefix) and warning lines.
+
+    Libraries are published first, with `--exclude cargo-triad` and `--exclude`
+    for every library version already on crates.io. `cargo-triad` is last.
+    """
+    existing_names = {ident.split("@", 1)[0] for ident in existing}
+    missing_names = [ident.split("@", 1)[0] for ident in missing]
+    overlap = existing_names & set(missing_names)
+    if overlap:
+        raise ValueError(f"crate listed as both existing and missing: {', '.join(sorted(overlap))}")
+
+    libs_missing = [name for name in missing_names if name != TOOL]
+    libs_existing = sorted(name for name in existing_names if name != TOOL)
+    commands: list[list[str]] = []
+    warnings: list[str] = []
+
+    if TOOL in existing_names and libs_missing:
+        warnings.append(
+            "warning: cargo-triad was already published while some libraries were not; "
+            "the missing libraries will still be uploaded"
+        )
+
+    if libs_missing:
+        cmd = ["publish", "--workspace", "--locked", "--exclude", TOOL]
+        for name in libs_existing:
+            cmd.extend(["--exclude", name])
+        commands.append(cmd)
+
+    if TOOL in missing_names:
+        commands.append(["publish", "-p", TOOL, "--locked"])
+
+    return commands, warnings
+
+
 def run_cargo(args: list[str]) -> None:
     print("+ cargo " + " ".join(args), flush=True)
     subprocess.run(["cargo", *args], check=True)
 
 
 def publish(existing: list[str], missing: list[str]) -> None:
-    existing_names = {name.split("@", 1)[0] for name in existing}
-    missing_names = [name.split("@", 1)[0] for name in missing]
-    libs_missing = [name for name in missing_names if name != TOOL]
-    libs_existing = sorted(name for name in existing_names if name != TOOL)
-
-    if libs_missing:
-        cmd = ["publish", "--workspace", "--locked", "--exclude", TOOL]
-        for name in libs_existing:
-            cmd.extend(["--exclude", name])
-        print(
-            "publishing libraries (cargo-triad excluded"
-            + (f", already on crates.io excluded: {', '.join(libs_existing)}" if libs_existing else "")
-            + ")",
-            flush=True,
-        )
-        run_cargo(cmd)
-    else:
-        print("all library crate versions already exist on crates.io; skipping them", flush=True)
-
-    if TOOL in missing_names:
-        if TOOL in existing_names:
-            raise SystemExit("internal error: cargo-triad listed as both missing and existing")
-        print("publishing cargo-triad last, after the libraries it pins", flush=True)
-        run_cargo(["publish", "-p", TOOL, "--locked"])
-    elif TOOL in existing_names:
-        print("cargo-triad is already on crates.io at this version; skipping it", flush=True)
-        if libs_missing:
+    commands, warnings = command_plan(existing, missing)
+    for warning in warnings:
+        print(warning, file=sys.stderr, flush=True)
+    if not commands:
+        print("nothing to upload", flush=True)
+        return
+    for cmd in commands:
+        if cmd[:4] == ["publish", "--workspace", "--locked", "--exclude"]:
+            excludes = [cmd[i + 1] for i in range(len(cmd)) if cmd[i] == "--exclude"]
+            already = [name for name in excludes if name != TOOL]
             print(
-                "warning: cargo-triad was already published while some libraries were not; "
-                "the missing libraries will still be uploaded",
-                file=sys.stderr,
+                "publishing libraries (cargo-triad excluded"
+                + (f", already on crates.io excluded: {', '.join(already)}" if already else "")
+                + ")",
+                flush=True,
             )
+        elif cmd[:3] == ["publish", "-p", TOOL]:
+            print("publishing cargo-triad last, after the libraries it pins", flush=True)
+        run_cargo(cmd)
 
 
 def main() -> int:
@@ -153,20 +175,14 @@ def main() -> int:
         )
         return 0
 
+    commands, warnings = command_plan(existing, missing)
+    for warning in warnings:
+        print(warning, file=sys.stderr)
     print("plan:")
-    libs_existing = [name.split("@", 1)[0] for name in existing if not name.startswith(f"{TOOL}@")]
-    libs_missing = [name for name in missing if not name.startswith(f"{TOOL}@")]
-    if libs_missing:
-        flags = ["--exclude", TOOL]
-        for name in libs_existing:
-            flags.extend(["--exclude", name])
-        print("  1. cargo publish --workspace --locked " + " ".join(flags))
-    else:
-        print("  1. (no libraries to publish)")
-    if any(name.startswith(f"{TOOL}@") for name in missing):
-        print(f"  2. cargo publish -p {TOOL} --locked")
-    else:
-        print("  2. (cargo-triad already published; skip)")
+    if not commands:
+        print("  (nothing to upload)")
+    for i, cmd in enumerate(commands, start=1):
+        print(f"  {i}. cargo " + " ".join(cmd))
 
     if args.plan:
         return 0

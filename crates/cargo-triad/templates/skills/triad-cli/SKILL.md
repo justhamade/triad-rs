@@ -47,6 +47,12 @@ Exit code 2 means a usage error. Parsing is strict: unknown flags and stray argu
 
 Always check the **exit code** (`scripts/check.sh; echo $?`). Do not rely only on grepping the output.
 
+`cargo triad test` is an alias of `check` (the model binary maps `test` to `check`).
+
+## Shipped in 0.2.0
+
+`describe --openapi`, `describe --mermaid`, `mcp`, `cargo triad add aggregate NAME`, `cargo triad new --with http[,postgres][,web]` and `cargo triad dev` (see `docs/cli.md`). A project pinned to `triad-rs-core` 0.1.0 cannot compile `add` (`Variants` is not in that crate). For work on `main` that is not yet published: `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` and `cargo triad new <name> --git https://github.com/justhamade/triad-rs`.
+
 ## Planned (do not call)
 
-`triad test`, `triad diff`, `triad schema`, and the `affected`/`path`/`explain_error` queries. Each fails with `unknown command` (exit 2). They are not in 0.2.0. `describe --openapi`, `describe --mermaid`, `mcp`, `cargo triad add aggregate NAME`, `cargo triad new --with http[,postgres][,web]` and `cargo triad dev` shipped in 0.2.0 (see `docs/cli.md`). A project pinned to `triad-rs-core` 0.1.0 cannot compile `add` (`Variants` is not in that crate). For work on `main` that is not yet published: `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` and `cargo triad new <name> --git https://github.com/justhamade/triad-rs`.
+`triad diff`, `triad schema`, and the `affected`/`path`/`explain_error` queries. Each fails with `unknown command` (exit 2). They are not in 0.2.0.

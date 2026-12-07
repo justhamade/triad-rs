@@ -51,11 +51,11 @@ Encore and triad-rs share the idea that the framework parses your code into a mo
 
 | Encore | triad-rs |
 |---|---|
-| `encore run` | `cargo triad dev` (unreleased, 0.2.0: gate plus server restart; it does not start databases) |
-| Local development dashboard, API explorer | `/_triad` (`Api::dev_dashboard`, unreleased, 0.2.0) |
+| `encore run` | `cargo triad dev` (0.2.0: gate plus server restart; it does not start databases) |
+| Local development dashboard, API explorer | `/_triad` (`Api::dev_dashboard`, 0.2.0) |
 | Service catalog / architecture diagrams | `describe` (0.1.0). `describe --mermaid` shipped in 0.2.0 |
-| Generated OpenAPI / clients | `describe --openapi` (unreleased, 0.2.0); no client generation |
-| MCP server | `cargo triad mcp` (unreleased, 0.2.0) |
+| Generated OpenAPI / clients | `describe --openapi` (0.2.0); no client generation |
+| MCP server | `cargo triad mcp` (0.2.0) |
 | Pub/Sub topics | Outbox plus a relay you run (`examples/bank-server` sends to SQS) |
 | Cron jobs | `schedule` / `fire_due` timers (you call `fire_due` on a loop) |
 

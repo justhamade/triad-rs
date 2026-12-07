@@ -75,7 +75,7 @@ Projections, process managers, command idempotency and durable timers are in `tr
 ## Not built yet: do not call or import
 
 - `#[derive(Model)]` (use `#[derive(Variants)]` and `#[derive(DomainError)]`, which exist);
-- `triad test` and `triad diff` (snapshot diffs and `check --against` exist);
+- `triad diff` (snapshot diffs and `check --against` exist; `triad test` is an alias of `check`);
 - the `affected`, `path` and `explain_error` queries;
 - MCP resources (the `mcp` server has tools only);
 - `triad-test` (property tests) and `triad-sim`;
