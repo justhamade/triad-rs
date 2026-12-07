@@ -168,6 +168,11 @@ pub const SKILLS: &[(&str, &str)] = &[
 
 /// `--with web`: the web binary, organised by feature.
 const WEB_FILES: &[(&str, &str)] = &[
+    // Committed, so `the_ui_manifest_is_current` passes where `CI` is set and a first run may not write it.
+    (
+        "triad.ui.json",
+        include_str!("../templates/triad.ui.json.tmpl"),
+    ),
     (
         "src/bin/web/main.rs",
         include_str!("../templates/src/bin/web/main.rs.tmpl"),

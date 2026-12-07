@@ -37,7 +37,7 @@ When the project depends on `triad-rs-web`, `doctor` also checks that `maud` is 
 <!-- check-cwd: @tmp -->
 ```console
 $ cargo triad new my-web --with web
-Created `my-web` in ./my-web (27 files; triad-core and triad-cli from crates.io =0.2.0).
+Created `my-web` in ./my-web (28 files; triad-core and triad-cli from crates.io =0.2.0).
 
 Next:
   cd my-web

@@ -1,0 +1,21 @@
+{
+  "app": "{{name}}",
+  "features": [
+    {
+      "aggregate": "Task",
+      "page": "/tasks/{id}",
+      "commands": "/tasks/{id}/commands/{variant}",
+      "views": [
+        {
+          "name": "",
+          "live": "/tasks/{id}/live",
+          "forms": [
+            "Task.Complete",
+            "Task.Create"
+          ]
+        }
+      ]
+    }
+  ],
+  "live_queries": []
+}
