@@ -1,8 +1,10 @@
 # Changelog
 
 All notable changes to triad-rs are documented here. This file is generated
-by [git-cliff](https://git-cliff.org) from Conventional Commits. It is not
-published automatically.
+by [git-cliff](https://git-cliff.org) from Conventional Commits. release-plz
+updates it on the release PR.
+
+## [Unreleased]
 
 ## [0.2.0] — 2026-12-07
 
@@ -75,82 +77,3 @@ Breaking relative to crates.io 0.1.0. Published to crates.io ([docs/publishing.m
 - Declarations are built once per runtime instead of once per stored event.
 - Events are serialized once per command, and the state is serialized only when it is stored.
 - Postgres writes batch all of a command's events: one statement for `triad_events`, one for `triad_log` plus `triad_outbox` (2.3× faster for a 10-event append; a 1-event append is unchanged).
-
-## [Unreleased]
-
-### CI
-
-- Resume a partial crates.io publish by skipping versions already on the registry, publish `cargo-triad` last, wait at least a second between crates.io probes, and require the tagged commit to be on `main`. `scripts/check.sh` runs unit tests for the `--exclude` resume plan (no upload).
-
-- Enable crates.io Trusted Publishing in the release workflow, and read the tag version from `cargo metadata` so the check no longer depends on the old `triad-core` package name.
-
-### Documentation
-
-- State that crates.io 0.2.0 is the current release in the agent guides, quickstart, status table, crate READMEs and the `using-triad` skill.
-
-- Document the Trusted Publishing release flow (tag, approve the `release` environment, publish). The API token used for 0.2.0 is revoked after the first successful Actions publish.
-
-### Bug Fixes
-
-- **cargo-triad:** Correct the default-source e2e test
-
-
-### Build
-
-- **docker:** Add a distroless image and Compose stack for the bank example
-
-- Include the root LICENSE when packaging each crate
-
-
-### CI
-
-- Add docs, Postgres and Ministack smoke jobs to the check workflow
-
-- Add a Conventional Commits check and git-cliff changelog config
-
-
-### Documentation
-
-- Add the install-first guides, tutorial, discovery and migration
-
-- Add the MIT license, matching TriadJS
-
-- Install from the default branch; drop the docs-examples caveat
-
-- Refresh CHANGELOG.md for the latest conventional commits
-
-
-### Features
-
-- **runtime:** Add async Store port, MemoryStore and fail-closed Runtime
-
-- **store-postgres:** Add Postgres store with events, state rows and an outbox
-
-- **http:** Add axum routes and problem+json errors for aggregates
-
-- **examples:** Add bank-server, local-ministack and the tasks tutorial app
-
-- **aws-deploy:** Add Terraform for ECS Fargate, RDS, ALB, SQS and S3
-
-- **cargo-triad:** Add the cargo triad installable subcommand
-
-- **plugin:** Add the Claude Code plugin with skills and slash commands
-
-
-### Miscellaneous
-
-- Add publish-ready crate metadata and a dry-run-only release workflow
-
-- Set the workspace version to 0.1.0
-
-
-### Refactor
-
-- Rename crates to triad-rs-* so they can be published ([breaking])
-
-
-### Testing
-
-- **cargo-triad:** Expect package= in generated path dependencies
-
-

@@ -1,0 +1,87 @@
+# release-plz opens the release PR (shared version + CHANGELOG) and tags
+# `vX.Y.Z`. It does not `cargo publish`: crates.io Trusted Publishers are
+# registered for workflow file `release.yml` and environment `release`, and
+# `scripts/release_publish.py` keeps a resumable, ordered upload (libraries
+# first, cargo-triad last). See docs/publishing.md.
+
+[workspace]
+# Examples and other `publish = false` members are not versioned or tagged
+# here. They inherit `[workspace.package] version` when that is bumped.
+release = false
+publish = false
+semver_check = false
+git_tag_enable = false
+git_release_enable = false
+# Same tag name on every package so the dispatch step sees one `vX.Y.Z`
+# even for packages that do not create the tag.
+git_tag_name = "v{{ version }}"
+git_release_name = "v{{ version }}"
+changelog_update = false
+# Reuse the existing git-cliff template for the root CHANGELOG.
+changelog_config = "cliff.toml"
+
+# The eight crates.io packages share one version (`version.workspace = true`
+# plus this group). The release workflow fails if publishable crates diverge.
+
+[[package]]
+name = "triad-rs-core"
+release = true
+publish = false
+version_group = "triad-rs"
+changelog_update = true
+changelog_path = "./CHANGELOG.md"
+# Root and other-crate commits still count as a patch bump for this package,
+# so the shared workspace version moves together.
+changelog_include = [
+    "triad-rs-macros",
+    "triad-rs-cli",
+    "triad-rs-runtime",
+    "triad-rs-http",
+    "triad-rs-store-postgres",
+    "triad-rs-web",
+    "cargo-triad",
+]
+git_tag_enable = true
+git_release_enable = true
+
+[[package]]
+name = "triad-rs-macros"
+release = true
+publish = false
+version_group = "triad-rs"
+
+[[package]]
+name = "triad-rs-cli"
+release = true
+publish = false
+version_group = "triad-rs"
+
+[[package]]
+name = "triad-rs-runtime"
+release = true
+publish = false
+version_group = "triad-rs"
+
+[[package]]
+name = "triad-rs-http"
+release = true
+publish = false
+version_group = "triad-rs"
+
+[[package]]
+name = "triad-rs-store-postgres"
+release = true
+publish = false
+version_group = "triad-rs"
+
+[[package]]
+name = "triad-rs-web"
+release = true
+publish = false
+version_group = "triad-rs"
+
+[[package]]
+name = "cargo-triad"
+release = true
+publish = false
+version_group = "triad-rs"
