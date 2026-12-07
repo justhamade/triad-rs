@@ -27,7 +27,8 @@ use crate::api::{self, MountedQuery};
 use crate::explore_view as view;
 use crate::{Problem, Shared};
 
-const DATASTAR: &[u8] = include_bytes!("../../triad-web/assets/datastar-1.0.4.js");
+/// A copy of `triad-web/assets/datastar-1.0.4.js`: a published crate cannot `include_bytes!` a file outside its own directory. A test keeps the two identical.
+const DATASTAR: &[u8] = include_bytes!("../assets/datastar-1.0.4.js");
 const PAGE: u32 = 50;
 /// Live tails held in this process. One dashboard tab is one tail.
 const MAX_OPEN_TAILS: usize = 8;
