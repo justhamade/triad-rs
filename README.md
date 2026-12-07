@@ -8,7 +8,7 @@
 
 `decide` turns a command into events or a coded error. `evolve` folds events into state. Scenarios are the tests, and `cargo triad check --strict` fails when a command, event or error has none. People and agents read one model.
 
-crates.io has **0.1.0**. This repository is **0.2.0** and is not published. MSRV 1.85. [status.md](docs/status.md) is the row-by-row list.
+crates.io has **0.2.0**. MSRV 1.85. [status.md](docs/status.md) is the row-by-row list.
 
 ## Principles
 

@@ -1,15 +1,17 @@
 # Publishing to crates.io
 
-> **0.1.0 is on crates.io**, built from commit `316463f` (the crate's `.cargo_vcs_info.json` says so). **0.2.0 is approved and prepared;
-> Justin publishes it by hand** ([The 0.2.0 release](#the-020-release)). Agents never run a command
-> marked **(uploads)**.
+> **0.1.0 and 0.2.0 are on crates.io.** 0.1.0 was built from commit `316463f`. 0.2.0 is
+> `30bc55d` (tag `v0.2.0`). crates.io [Trusted Publishing](https://crates.io/docs/trusted-publishing)
+> is configured for all eight crates. Later releases publish from GitHub Actions after a `v*` tag
+> and approval of the `release` environment ([Cutting a release](#cutting-a-release)). Agents never
+> run a command marked **(uploads)**. Revoke the API token used for the 0.2.0 publish after the
+> first successful Actions publish.
 
-`cargo install cargo-triad` installs **0.1.0**. That binary's `new` still writes a git
-dependency and rejects `--version`. It does not pin `=0.1.0` by itself. A binary built from
-this tree does: the default pin is `=0.2.0` (not on crates.io yet) and `--version 0.1.0` writes
-the crates.io lines. **Never run `cargo add triad-core` or `triad-cli`:** those names on
-crates.io belong to an unrelated project (see [Names](#crate-names)). A checkout of this
-repository is newer than 0.1.0; that code is not published until a release is cut.
+`cargo install cargo-triad` installs **0.2.0**. That binary's `new` pins `=0.2.0` by default, and
+`--version 0.1.0` writes the 0.1.0 crates.io lines. **Never run `cargo add triad-core` or
+`triad-cli`:** those names on crates.io belong to an unrelated project (see
+[Names](#crate-names)). A checkout of this repository may be newer than the latest crates.io
+release; that code is not published until a release is cut.
 
 ## Blockers that need a decision first
 
@@ -17,8 +19,8 @@ repository is newer than 0.1.0; that code is not published until a release is cu
 |---|---|---|
 | 1 | ~~Two crate names are taken~~ **Resolved** | See [Crate names](#crate-names). |
 | 2 | ~~No LICENSE files~~ **Resolved** | The repository is MIT, matching TriadJS (`LICENSE` in that project is MIT, copyright "Triad contributors"). triad-rs uses a single [LICENSE](../LICENSE) (MIT, Copyright (c) 2026 Justin Hamade) rather than the Rust-community dual MIT OR Apache-2.0, so the siblings stay aligned. Every manifest has `license.workspace = true` (`license = "MIT"`). Cargo does not auto-include a workspace-root LICENSE in member packages, so each publishable crate also has a copy of that file as `crates/<name>/LICENSE`. `cargo package --list` includes it. The manifests use only the SPDX `license` field (not `license-file`), because Cargo warns when both are set for a standard SPDX expression. |
-| 3 | First publish needs an API token | crates.io [Trusted Publishing](https://crates.io/docs/trusted-publishing) only works for crates that already exist, so the first version of each crate is published by hand with a token. |
-| 4 | ~~Version number~~ **Resolved for 0.1.0** | **0.1.0** is the published release. This repository's workspace is **0.2.0** and is not published. Under SemVer, 0.x still signals that the API may change without a 1.0 stability promise. See [upgrading.md](upgrading.md). |
+| 3 | ~~First publish needs an API token~~ **Resolved** | All eight crates exist on crates.io, so Trusted Publishing can be used for later versions. A brand-new crate still needs a first manual publish with an API token, because Trusted Publishing only works for crates that already exist. |
+| 4 | ~~Version number~~ **Resolved for 0.1.0 and 0.2.0** | **0.2.0** is the current published release, and this repository's workspace is **0.2.0**. Under SemVer, 0.x still signals that the API may change without a 1.0 stability promise. See [upgrading.md](upgrading.md). |
 | 5 | MSRV of `bank-server` | Not published (`publish = false`), but the AWS SDK needs Rust 1.88. All publishable crates build on Rust 1.85. |
 
 ## Crate names
@@ -102,55 +104,71 @@ never be changed or deleted. It can only be yanked (`cargo yank --version 0.1.0 
 
 ## The 0.2.0 release
 
-Approved by Justin on 2026-12-04. Checked that day:
+Done. Approved by Justin on 2026-12-04 and published by hand with an API token on 2026-12-07
+from `main` at `30bc55d`. Tags `v0.1.0` (`316463f`) and `v0.2.0` (`30bc55d`) are on the
+repository. All eight crates are on crates.io at 0.2.0.
 
-- On crates.io, the six 0.1.0 crates exist; `triad-rs-macros` and `triad-rs-web` were still free (404).
-- `cargo publish --workspace --dry-run --locked` passed for all eight crates on `main`.
+The first version of a crate has to be published with a token, because Trusted Publishing
+only works for crates that already exist. 0.1.0 did that for six crates; 0.2.0 did it for
+`triad-rs-macros` and `triad-rs-web` as well. Trusted Publishing is now configured and is
+the path for later releases.
 
-crates.io Trusted Publishing only works for crates that already exist, and two of the eight are
-new. So 0.2.0 is published once by hand with an API token, and Trusted Publishing takes over
-from the next release:
+## Cutting a release
 
-1. Tag 0.1.0 where it was built: `git tag -a v0.1.0 316463f -m "triad-rs 0.1.0" && git push origin v0.1.0`.
-   The workflow at that commit only dry-runs. (Agent sessions here cannot push tags.)
-2. **(uploads)** From a clean checkout of `main`: `cargo login`, then `cargo publish --workspace --locked`.
-   Re-check the two new names first; a free name can be taken at any time.
-3. Tag the release: `git tag -a v0.2.0 -m "triad-rs 0.2.0" && git push origin v0.2.0`. The tag
-   runs the release workflow's dry run, which uploads nothing.
-4. On crates.io, for each of the eight crates: Settings, Trusted Publishing, add GitHub with owner
-   `justhamade`, repository `triad-rs`, workflow `release.yml`, environment `release`.
-5. In GitHub, create the environment `release` with yourself as a required reviewer.
-6. Revoke the API token on crates.io.
-7. Enable the `publish` job in `.github/workflows/release.yml` (a separate PR). From then on a
-   `v*` tag publishes after the `release` environment's reviewer approves.
+Trusted Publishing is on for all eight crates: owner `justhamade`, repository `triad-rs`,
+workflow `release.yml`, environment `release`. The GitHub `release` environment requires
+Justin as a reviewer and is limited to `v*` tags.
+
+1. Merge the version bump and changelog into `main`. Do not publish from a feature branch.
+   The next release still needs an explicit go-ahead. Agents never tag, push tags, or run a
+   command marked **(uploads)** unless asked.
+2. Tag and push: `git tag -a vX.Y.Z -m "triad-rs X.Y.Z" && git push origin vX.Y.Z`.
+3. The `release` workflow checks that the tag equals the single version of every publishable
+   crate (from `cargo metadata`, not a hard-coded package name), runs `scripts/check.sh`,
+   and runs `cargo publish --workspace --dry-run --locked`.
+4. The `publish` job then waits for Justin to approve the `release` environment deployment.
+5. After approval, the job exchanges a GitHub OIDC identity for a short-lived crates.io
+   token (`rust-lang/crates-io-auth-action`) and runs `cargo publish --workspace --locked`.
+   The action revokes that token when the job ends. The token lasts at most 30 minutes
+   (current docs: <https://crates.io/docs/trusted-publishing>).
+
+**Revoke the API token used for the 0.2.0 publish only after this job has published a
+version successfully.** Until then, keep the token: a failure in the first Actions publish
+may still need a manual retry. After that first success, revoke it at crates.io → Account
+Settings → API Tokens.
+
+### Re-running a publish
+
+`cargo publish --workspace` is not idempotent. If any selected crate version already exists
+on crates.io, the command exits before later crates are uploaded. The `publish` job checks
+crates.io first and fails clearly instead of half-publishing:
+
+- If every publishable crate already has that version, the job exits with an error and
+  uploads nothing. A published version cannot be overwritten (it can only be yanked).
+- If only some crates have that version (a partial publish), the job exits with an error
+  that lists what is already on crates.io and the `cargo publish --workspace --locked
+  --exclude …` command to finish the rest. It does not run `cargo publish --workspace`,
+  which would stop on the first already-published crate.
 
 ## Owner decision checklist for 0.2.0 (#5)
 
-The earlier release approval does not approve merging this branch or uploading
-its new changes. Justin decides:
-
-- [ ] Review the round-2 developer evaluation (`REPORT.md`, section I, in the eval
-  workspace) and the branch's Postgres, projections/processes, idempotency/timers,
-  migration compatibility and breaking-change evidence.
-- [ ] Approve the exact PR/release commit and merge separately; confirm 0.2.0,
-  release notes and migration guide, then authorize tags and manual uploads.
-- [ ] Recheck ownership of all eight crate names and the dry run on that commit;
-  publish the two new crates as part of the documented dependency order.
-- [ ] Configure all eight Trusted Publishers and the protected `release`
-  environment, verify the replacement publishing path, and revoke the API token.
-  Enabling automation requires a separate reviewed PR: the commented publish job
-  and its `if: false` stay disabled meanwhile.
-- [ ] Decide whether to retain the round-1 billing app as a permanent repository,
-  with a name and visibility (optional; not a release blocker).
-
-## After the 0.1.0 release
-
-The **source on this branch** defaults `cargo triad new` to a pinned crates.io version, and
-`--version X.Y.Z` writes `=X.Y.Z`. The **published 0.1.0 binary does not**: it still writes a
-git dependency and rejects `--version`. That gap closes when 0.2.0 is published. Until then the
-[quickstart](quickstart.md#1-install-and-create-a-project) is the path that builds. The next release still needs an
-explicit go-ahead; do not publish from a feature branch. Tag a release only when asked, for
-example `git tag v0.1.1 && git push origin v0.1.1`.
+- [x] Review the round-2 developer evaluation and the branch's Postgres, projections/processes,
+  idempotency/timers, migration compatibility and breaking-change evidence. Done: #98 and #100
+  are merged (release commit `30bc55d`).
+- [x] Approve the exact PR/release commit and merge; confirm 0.2.0, release notes and
+  migration guide, then authorize tags and manual uploads. Done: tags `v0.1.0` and `v0.2.0`,
+  all eight crates published at 0.2.0.
+- [x] Recheck ownership of all eight crate names and the dry run; publish the two new crates
+  in dependency order. Done.
+- [x] Configure all eight Trusted Publishers (owner `justhamade`, repository `triad-rs`,
+  workflow `release.yml`, environment `release`) and the protected `release` environment
+  (required reviewer: justhamade; `v*` tags).
+- [ ] Merge the PR that enables the `publish` job in `.github/workflows/release.yml`, then
+  confirm the replacement path on the next `v*` tag.
+- [ ] After the first successful Actions publish, revoke the API token used for the 0.2.0
+  publish.
+- [ ] Decide whether to retain the round-1 billing app as a permanent repository, with a
+  name and visibility (optional; not a release blocker).
 
 ## Do you need CI/CD to ship a crate?
 
@@ -166,12 +184,11 @@ person can release, because it:
   already, the repository on GitHub or GitLab, and you as an owner);
 - puts a human gate in front of the upload (a GitHub environment with required reviewers).
 
-[`.github/workflows/release.yml`](../.github/workflows/release.yml) is written for this. It runs on
-version tags (`v*`), checks that the tag equals the workspace version, runs `scripts/check.sh`
-(fmt, clippy, tests, denylist) and then `cargo publish --workspace --dry-run --locked`.
-**It only dry-runs.** The real publish job is commented out, with the four steps that must happen
-first (resolve names, first manual publish, add the Trusted Publisher, create the `release`
-environment). It has not been run on GitHub yet.
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) does this. It runs on version
+tags (`v*`), checks that the tag equals the version of every publishable crate, runs
+`scripts/check.sh` (fmt, clippy, tests, denylist) and `cargo publish --workspace --dry-run
+--locked`, then waits for approval of the `release` environment and publishes with Trusted
+Publishing. The flow is in [Cutting a release](#cutting-a-release).
 
 Tools that automate more of the loop (none are set up here; all exist on crates.io):
 
@@ -212,6 +229,8 @@ Run on 2026-12-03 with cargo 1.100.1:
   crate with `warning: aborting upload due to dry run`.
 - `cargo package -p cargo-triad --list` includes the templates and the bundled skills.
 - Dry runs do not check crate name ownership. Re-check the [Crate names](#crate-names)
-  table immediately before the first real publish.
-- **Not verified:** a real publish; crates.io Trusted Publishing; the `release.yml` workflow on
-  GitHub.
+  table immediately before publishing a new crate.
+- **Verified since:** all eight crates are on crates.io at 0.2.0 (manual publish). Trusted
+  Publishing is configured for those crates, and the GitHub `release` environment exists.
+- **Not verified yet:** a real publish from the `release.yml` `publish` job. Do that on the
+  next `v*` tag, then revoke the 0.2.0 API token.

@@ -4,9 +4,9 @@ All notable changes to triad-rs are documented here. This file is generated
 by [git-cliff](https://git-cliff.org) from Conventional Commits. It is not
 published automatically.
 
-## [0.2.0] — not published
+## [0.2.0] — 2026-12-07
 
-Breaking relative to crates.io 0.1.0. Approved for release; Justin publishes it by hand ([docs/publishing.md](docs/publishing.md#the-020-release)). Details and the database steps are in [docs/upgrading.md](docs/upgrading.md).
+Breaking relative to crates.io 0.1.0. Published to crates.io ([docs/publishing.md](docs/publishing.md#the-020-release)). Details and the database steps are in [docs/upgrading.md](docs/upgrading.md).
 
 ### Breaking
 
@@ -77,6 +77,14 @@ Breaking relative to crates.io 0.1.0. Approved for release; Justin publishes it 
 - Postgres writes batch all of a command's events: one statement for `triad_events`, one for `triad_log` plus `triad_outbox` (2.3× faster for a 10-event append; a 1-event append is unchanged).
 
 ## [Unreleased]
+
+### CI
+
+- Enable crates.io Trusted Publishing in the release workflow, and read the tag version from `cargo metadata` so the check no longer depends on the old `triad-core` package name.
+
+### Documentation
+
+- Document the Trusted Publishing release flow (tag, approve the `release` environment, publish). The API token used for 0.2.0 is revoked after the first successful Actions publish.
 
 ### Bug Fixes
 
