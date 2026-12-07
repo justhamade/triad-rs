@@ -158,7 +158,9 @@ These are described in [DESIGN.md](../design/DESIGN.md); none of them exists yet
 - `#[derive(Model)]` to generate the whole declaration (`#[derive(Variants)]` and `#[derive(DomainError)]` already remove the repeated names);
 - property tests;
 - deterministic simulation;
-- a dev loop that also brings up Postgres and the AWS emulators (`cargo triad dev` reruns the gate and restarts your server; the command shipped in 0.2.0);
-- AsyncAPI generation (`describe --openapi` and `GET /openapi.json` shipped in 0.2.0);
+- starting Postgres and the AWS emulators from code as part of the dev loop (see [infra.md](infra.md));
+- AsyncAPI generation;
 - persistent snapshots;
 - IaC generated from the model.
+
+Related pieces shipped in 0.2.0: `cargo triad dev` reruns the gate and restarts your server, and `describe --openapi` and `GET /openapi.json` give you the OpenAPI document.

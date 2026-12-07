@@ -134,16 +134,16 @@ no PAT).
 2. On each push to `main`, the `release-plz PR` job opens or updates a release PR
    (`chore: release vX.Y.Z`). All eight publishable crates stay on one shared
    `[workspace.package]` version (`version_group = "triad-rs"` in `release-plz.toml`);
-   the tag check fails if they diverge. Commits since `v0.2.0` are ci and docs only, so
-   the first PR should be `0.2.1`.
+   the tag check fails if they diverge. release-plz proposes `X.Y.Z` from the changes since
+   the last release; check that number when you review the PR.
 3. GitHub Actions can open that PR only if the repository allows it: Settings → Actions →
    General → Workflow permissions → check **Allow GitHub Actions to create and approve
    pull requests** → Save. The default token remains read-only unless a job asks for write.
    Do not change this setting from a script; the owner does it in the UI. That checkbox
    lets `GITHUB_TOKEN` open the PR. It does **not** approve the `pull_request` workflow
    runs that token starts: GitHub leaves those (`opened`, `synchronize`, `reopened`)
-   pending until someone with write access approves them. The 0.2.1 PR (and later
-   release PRs) will sit with required checks pending until that approval. Keep a human
+   pending until someone with write access approves them. A release PR therefore sits
+   with required checks pending until that approval. Keep a human
    review of the release PR itself; the `release` environment reviewer is still the
    crates.io gate.
 4. Review the release PR (versions, `CHANGELOG.md`, lockfile if it changed). release-plz

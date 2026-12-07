@@ -105,6 +105,15 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual(left, [])
         self.assertEqual(sync(self.root, self.rules, NEXT, write=False), ([], []))
 
+    def test_security_table_only_moves_the_current_row(self):
+        rel = "SECURITY.md"
+        before = (ROOT / rel).read_text()
+        (self.root / rel).write_text(before)
+        sync(self.root, {rel: REAL_RULES[rel]}, NEXT, write=True)
+        row = f"| {self.current} | The published release"
+        self.assertIn(row, before)
+        self.assertEqual(self.read(rel), before.replace(row, f"| {NEXT} | The published release"))
+
     def test_history_is_kept(self):
         before = {rel: self.read(rel) for rel in CURRENT_CLAIMS}
         sync(self.root, self.rules, NEXT, write=True)

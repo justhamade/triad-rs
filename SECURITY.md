@@ -5,7 +5,7 @@
 | Version | Support |
 | --- | --- |
 | 0.2.1 | The published release on crates.io. A report against it is in scope. Fixes are developed on `main`. |
-| 0.1.0 | The previous crates.io release. A report against it is in scope. |
+| 0.2.0, 0.1.0 and any other earlier release | Earlier crates.io releases. A report against one is in scope. |
 | older than 0.1.0 | None. There is no older release. |
 
 A fix is written on `main`. Whether it is also released as a 0.2.x or 0.1.x patch is decided when the report is handled.
