@@ -6,6 +6,24 @@ updates it on the release PR.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-07
+
+### Bug Fixes
+
+- **cargo-triad:** Require version artifacts to match the workspace version ([#106](https://github.com/justhamade/triad-rs/pull/106))
+
+
+### CI
+
+- Resume partial publishes and document crates.io 0.2.0
+
+
+### Documentation
+
+- Finish the 0.2.0 sweep and test publish resume
+
+
+
 ## [0.2.0] — 2026-12-07
 
 Breaking relative to crates.io 0.1.0. Published to crates.io ([docs/publishing.md](docs/publishing.md#the-020-release)). Details and the database steps are in [docs/upgrading.md](docs/upgrading.md).
