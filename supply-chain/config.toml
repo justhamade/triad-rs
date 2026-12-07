@@ -998,9 +998,9 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.serde_json]]
-version = "1.0.154"
+version = "1.0.157"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Bumped from 1.0.154 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650. No imported audit covers 1.0.157 and the 1.0.154 delta has not been audited."
 
 [[exemptions.serde_path_to_error]]
 version = "0.1.20"
