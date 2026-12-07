@@ -422,3 +422,22 @@ async fn a_live_tail_past_the_cap_asks_the_client_to_wait() {
         "{text}"
     );
 }
+
+/// `triad-http` ships its own copy of the Datastar bundle (see `src/explore.rs`). It must stay the
+/// file `triad-web` ships. In a packaged crate there is no sibling directory, so the check skips.
+#[test]
+fn the_datastar_copy_matches_triad_web() {
+    let here = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/datastar-1.0.4.js");
+    let there = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../triad-web/assets/datastar-1.0.4.js"
+    );
+    let Ok(other) = std::fs::read(there) else {
+        return;
+    };
+    assert_eq!(
+        std::fs::read(here).unwrap(),
+        other,
+        "update both copies together"
+    );
+}

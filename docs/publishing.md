@@ -203,6 +203,8 @@ approves a first tag and a crates.io publish.
 
 ## Verified
 
+Run on 2026-12-06 on the `release/0.2.0` branch: `cargo publish --workspace --dry-run --locked` exits 0 for all eight crates, and `cargo semver-checks --baseline-version 0.1.0 --release-type patch` was run for the five crates that have a 0.1.0 baseline (`--release-type patch` forces the checks; a 0.1 to 0.2 bump skips them all). Its two crates with breaks are listed in [upgrading.md](upgrading.md). It also found that `triad-rs-runtime` and `triad-rs-http` could not be packaged on their own; both are fixed. Rerun `cargo check -p <crate> --locked` for each crate alone before publishing, since a workspace build hides missing features.
+
 Run on 2026-12-03 with cargo 1.100.1:
 
 - `cargo publish --workspace --dry-run --locked --allow-dirty` exits 0 and packages and verifies
