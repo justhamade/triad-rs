@@ -12,6 +12,7 @@ Breaking relative to crates.io 0.1.0. Approved for release; Justin publishes it 
 
 - `ExecError::Panicked` (`triad.internal`). A panic in `decide` or `evolve` is this error and saves nothing.
 - `ExecError::IdempotencyMismatch` and `StoreError::IdempotencyMismatch` (`triad.idempotency_mismatch`).
+- `Declaration` and `Runtime` are no longer `UnwindSafe`. `CommandDecl`, `Declaration`, `Catalog`, `CommandModel`, `EventModel` and `CtxModel` gained public fields, so exhaustive struct literals need them ([upgrading](docs/upgrading.md)).
 - `EventDecl` has an `upcasters` field. Struct literals that listed every field need it; `EventDecl::new` does not.
 - `ExecuteOptions` has an `idempotency_key` field.
 - `Policy::react` takes `&PolicyContext`. `Policy` was not in the published 0.1.0 crates.
@@ -22,8 +23,13 @@ Breaking relative to crates.io 0.1.0. Approved for release; Justin publishes it 
 - `triad_outbox.payload` is nullable; new rows read it through `triad_log` via `log_position`. SQL that reads the outbox table directly must join the log (`pending_outbox` does).
 - `LogRecord` has `recorded_at_ms`. A struct literal that named every field needs it. It is when the store recorded the event. `0` is a record rebuilt from a set-aside row.
 
+### Not breaking against 0.1.0
+
+`triad_web::live_stream` and the new `QueryParam` fields changed after `main` moved past 0.1.0, but `triad-rs-web`, declared queries and `QueryParam` are new in 0.2.0. The published 0.1.0 crates have none of them, so no 0.1.0 user has to migrate for these. `cargo semver-checks` against 0.1.0 reports only breaks listed above or in [docs/upgrading.md](docs/upgrading.md).
+
 ### Fixed
 
+- `triad-rs-runtime` did not compile on its own (`tokio::select!` and `tokio::runtime::Handle` need tokio's `macros` and `rt` features, which only dev-dependencies and other workspace crates enabled). It builds standalone now. Found by `cargo semver-checks`, which builds each crate alone.
 - `read_all` could skip events: a transaction holding a lower `triad_log` position could commit after a reader had already moved past a higher one, so projections and policies lost those events for good (reproduced: 4 to 6 lost per 640 concurrent writes). Readers now stop at the first missing position and skip it only once Postgres can prove no open transaction could fill it: on first sight the reader takes a fresh transaction id, and skips once the oldest open transaction is newer than that id. (An earlier draft compared against the noted snapshot's `xmax`, which misses an open holder with a newer id; a test covers that order.) Writers do not take a global lock. `pg_current_xact_id()` runs before the log insert so the writer's id exists before `nextval`. The public `LOG_LOCK` constant is removed. A regression test with 16 concurrent writers never misses an event, and it fails on the next empty page once the writers have finished rather than after a long timeout. A rolled-back write leaves a hole that readers skip, and that rollback wakes them; an open transaction makes them wait, then continue after commit.
 - `drive_policy` decoded log payloads without running upcasters, so a policy failed on events stored before a schema bump. It now upcasts, and `decode_record::<A>` does the same for `project` callbacks. It also writes one checkpoint per page for records that cause no effect, instead of one per record.
 - Two commands with the same idempotency key could both pass the first lookup. The slower one then saw the committed state and returned a domain error instead of the stored result. It looks the key up again before returning that error.
@@ -49,6 +55,12 @@ Breaking relative to crates.io 0.1.0. Approved for release; Justin publishes it 
 - `PostgresStore::prune_published_outbox`.
 - `triad-rs-web` (new crate): a server-rendered UI adapter built on Maud and Datastar. Form posts are decoded as commands with the catalog's command schema, a form contract check catches forms that drift from the model, and live views stream over SSE. Includes CSP and same-site checks and the vendored Datastar 1.0.4 bundle. `examples/bank-web` uses it, and `cargo triad new --with web` adds a web binary.
 - `Store::changes`: a wake-up signal when the global log changes. `MemoryStore` signals after each write; `PostgresStore` forwards `NOTIFY` from a trigger on `triad_log`. It is only a hint: readers still catch up through `read_all`.
+
+- `cargo triad add command AGG NAME --emits EVENT` and `cargo triad add event AGG NAME`. `cargo triad query ui_for AGG.COMMAND` (and the matching MCP tool) shows a command's web slice: its forms, pages and live routes, read from `triad.ui.json`.
+- Dev dashboard: state at a version (time travel), causation traces paged past 200 events, correlation lookup, and typed query parameters (`QueryParam` carries `schema` and `id_of`).
+- `triad-rs-web` multiplexes every live region on a page onto one SSE connection (`/_triad/web/live?s=...`), so a page stays under the browser's six-connections-per-host limit on HTTP/1.1. A custom shell that renders its own `<head>`/body wraps its body with `live_stream`; `triad_web::page` does it for you.
+- `examples/bank-web`: a headless Playwright suite (video and trace in CI) with measured latencies in `docs/web.md`. `demo/pawtrace`: a back office (product list, edit, archive, stock and reorder, price and stock history).
+- `scripts/check-previous-release.sh` and a CI job that run the latest `v*` tag's Postgres tests against the current migrations. It skips while no tag exists.
 
 ### Changed
 

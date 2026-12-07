@@ -20,6 +20,8 @@
 | `new_event_id()` returns a UUIDv7 | Event ids were `<nanos hex>-<counter hex>`, unique only within one process. They are now hyphenated UUIDv7 strings, unique everywhere. Code that parsed the old format must stop; treat the id as opaque. |
 | `triad-core` has a default `derive` feature | It brings in `triad-rs-macros` for `#[derive(Variants, DomainError)]`. `default-features = false` drops it. |
 | `LogRecord.recorded_at_ms` | Struct literals that named every field need this one. It is when the store recorded the event, in milliseconds since the Unix epoch. `0` means the record was rebuilt from a set-aside row, which does not keep the original time. |
+| More public fields on declaration and catalog structs | `cargo semver-checks` against 0.1.0 reports these exhaustive struct literals as broken: `CommandDecl` (`summary`, `route`), `Declaration` (`queries`), `Catalog` (`projections`, `queries`, `processes`), `CommandModel` (`summary`, `route`), `EventModel` (`upcast_from`) and `CtxModel` (`tenant`, `aggregate_id`, `correlation_id`, `causation_id`). Build them with their constructors and builders, or add the fields. The catalog types deserialize old JSON: the new fields default. |
+| `Declaration` and `Runtime` are no longer `UnwindSafe` / `RefUnwindSafe` | Only code that moves them across `std::panic::catch_unwind` unwrapped needs `AssertUnwindSafe`. The runtime turns a panic in `decide` or `evolve` into `ExecError::Panicked` for you. |
 
 `Ctx` is `#[non_exhaustive]`. The actor, tenant, correlation and causation fields added after 0.1.0 are set through `with_*` builders. Old `Ctx::new` / `Ctx::default` code still compiles.
 
