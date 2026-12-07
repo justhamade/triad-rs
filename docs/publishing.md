@@ -197,12 +197,17 @@ On the release PR's branch, as the last step before merging:
 
 ```sh
 gh pr checkout <release PR number>
-python3 scripts/sync_release_version.py
+synced="$(mktemp)"
+python3 scripts/sync_release_version.py > "$synced"   # lists the files it rewrote
 scripts/check.sh
 scripts/check-docs.sh
-git commit -am "chore: sync version artifacts"
+test -s "$synced" && git commit --pathspec-from-file="$synced" -m "chore: sync version artifacts"
 git push
 ```
+
+- The commit takes only the files the script rewrote. Keep the `test -s`: with an empty list,
+  `git commit` would commit whatever is already staged. The list covers one run, so if you run
+  the script again before committing, append with `>>`.
 
 - If `main` moves after that commit, release-plz replaces the release PR (it does not keep
   other people's commits), so run the steps again on the new one.
@@ -210,7 +215,8 @@ git push
   [`sync_release_version.py`](../scripts/sync_release_version.py); "shipped in X" history is
   left alone. When you add a line that names the current release, add its pattern there.
 - If `check-docs.sh` still reports changed console output, the output itself changed:
-  `python3 scripts/check_docs.py --update-cli` rewrites those blocks. Review that diff.
+  `python3 scripts/check_docs.py --update-cli` rewrites those blocks. Review that diff and
+  commit those files by name: `git commit -m "docs: update CLI output" -- <files>`.
 
 ### Re-running a publish
 

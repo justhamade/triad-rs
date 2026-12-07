@@ -10,6 +10,9 @@ say which version `cargo triad new` pins. Run this on the release PR; scripts/ch
 Only the patterns below are rewritten. History ("shipped in 0.2.0") is left alone. A pattern
 that stops matching is an error, so rewording a line cannot silently drop it from the check.
 
+Without `--check`, stdout lists only the files that were rewritten, one per line, so the commit
+can be limited to them (`git commit --pathspec-from-file`).
+
 Usage: scripts/sync_release_version.py [--check]
 """
 from __future__ import annotations
@@ -40,7 +43,11 @@ RULES = {
         VERSION_OUTPUT,
         NEW_OUTPUT,
         r"`new` pins `={V}` from crates\.io",
+        r"`cargo triad new` on crates\.io {V} can use",
+        r"^\| \| This repository \| crates\.io {V} \|$",
+        r"\[unreleased \(after {V}\)\]",
     ],
+    "SECURITY.md": [r"^\| {V} \| The published release on crates\.io\."],
     "docs/README.md": [r"crates\.io has \*\*{V}\*\*"],
     "docs/ai-agent-guide.md": [
         r"`cargo install cargo-triad` is {V}, and `new` pins `={V}`",
@@ -57,9 +64,39 @@ RULES = {
         r"`cargo install cargo-triad` installs \*\*{V}\*\*\. That binary's `new` pins `={V}`",
         r"this repository's workspace is \*\*{V}\*\*",
         r"^`version` is `{V}`\)\.",
+        r"\*\*{V}\*\* is the current published release",
     ],
     "docs/quickstart.md": [r"This page is crates\.io \*\*{V}\*\*", VERSION_OUTPUT, NEW_OUTPUT],
+    "docs/faq.md": [
+        r"^{V} is on crates\.io and the API",
+        r"Install {V} \(`cargo install cargo-triad`\)",
+        r"that release pins `={V}`",
+        r"with a {V} tool\.",
+        r"`cargo triad add` is in crates\.io {V}\.",
+        r"Pin {V}, or install from git",
+    ],
+    "docs/skills.md": [r"That is {V} and includes"],
+    "docs/status.md": [
+        r"^triad-rs \*\*{V}\*\* is published",
+        r"^Last checked against the code: \d{4}-\d\d-\d\d\. {V} is on crates\.io\.",
+        r"`cargo install cargo-triad` \({V} is on crates\.io\)",
+        r"^- \*\*{V} is on crates\.io\.\*\*",
+        r"^\| `cargo install cargo-triad` \({V}\) \|",
+        r"pins `={V}`\. That is the current crates\.io release; a checkout newer than {V} ",
+    ],
+    "docs/tutorial.md": [
+        r"The published {V} `cargo triad new` pins `={V}`",
+        r'^# +triad-runtime = .*version = "={V}"',
+        r'^# +triad-http = .*version = "={V}"',
+        r'^# +triad-store-postgres = .*version = "={V}"',
+        r"\(crates\.io {V}, or a binary built",
+    ],
+    "docs/upgrading.md": [r"pins new projects at `={V}`"],
+    "docs/web.md": [r"Use {V}, or `--git`"],
     "docs/unreleased.md": [
+        r"^# Unreleased \(after {V}\)$",
+        r"^{V} is on crates\.io\. The \[quickstart\]",
+        r"^Upgrade to {V} instead\.",
         r'pins `version = "={V}"`',
         r"`cargo install cargo-triad` of {V} prints",
         r"pins crates\.io {V}, which",
@@ -67,6 +104,22 @@ RULES = {
         NEW_OUTPUT,
     ],
     "crates/cargo-triad/README.md": [r"\(crates\.io {V}\):", r"pins `={V}` from crates\.io"],
+    # Packaged with each library: crates.io shows these.
+    **{
+        f"crates/{name}/README.md": [r"Part of triad-rs\. {V} is on crates\.io"]
+        for name in (
+            "triad-cli",
+            "triad-core",
+            "triad-http",
+            "triad-runtime",
+            "triad-store-postgres",
+        )
+    },
+    "crates/triad-web/README.md": [r"^{V} is on crates\.io\."],
+    "plugin/README.md": [r"`cargo install cargo-triad` \({V}\)"],
+    "plugin/commands/aggregate.md": [
+        r"`cargo triad --version` prints {V} and the project is pinned to {V} "
+    ],
     "plugin/commands/new.md": [r"\(crates\.io {V}\)", r"The {V} tool pins `={V}`"],
     # The packaged copies must stay byte-identical to plugin/skills (a cargo-triad test).
     **{
@@ -83,7 +136,11 @@ def workspace_version(root: pathlib.Path) -> str:
 
 
 def compile_pattern(pattern: str) -> re.Pattern[str]:
-    return re.compile(pattern.replace("{V}", r"(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)"), re.M)
+    """Each `{V}` becomes a group named `v0`, `v1`, ...; only those groups are rewritten."""
+    head, *tails = pattern.split("{V}")
+    for number, tail in enumerate(tails):
+        head += rf"(?P<v{number}>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)" + tail
+    return re.compile(head, re.M)
 
 
 def rewrite(text: str, pattern: str, version: str) -> tuple[str, int, list[int]]:
@@ -92,7 +149,8 @@ def rewrite(text: str, pattern: str, version: str) -> tuple[str, int, list[int]]
 
     def replace(match: re.Match[str]) -> str:
         out, last = [], match.start()
-        for group in range(1, match.re.groups + 1):
+        for number in range(pattern.count("{V}")):
+            group = f"v{number}"
             if match.group(group) != version:
                 stale.append(text.count("\n", 0, match.start(group)) + 1)
             out += [text[last : match.start(group)], version]
@@ -146,8 +204,13 @@ def main(argv: list[str]) -> int:
         print("fix: python3 scripts/sync_release_version.py", file=sys.stderr)
     if problems or (check and stale):
         return 1
-    verb = "name" if check or not stale else "now name"
-    print(f"release version: {len(rules)} files {verb} {version}")
+    if check:
+        print(f"release version: {len(rules)} files name {version}")
+        return 0
+    rewritten = sorted({entry.rsplit(":", 1)[0] for entry in stale})
+    for rel in rewritten:
+        print(rel)
+    print(f"release version: rewrote {len(rewritten)} files to {version}", file=sys.stderr)
     return 0
 
 
