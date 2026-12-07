@@ -44,38 +44,19 @@ jobs:
           version: "0.5.0"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Start verify and publish on the new tag
-        if: steps.release-plz.outputs.releases_created == 'true'
+      # Always run this step, even when release-plz reports no new releases.
+      # If a previous run created vX.Y.Z but gh workflow run failed, a re-run
+      # sees the existing tag, returns no releases, and must still dispatch
+      # when that tag points at this commit. scripts/release_dispatch.py
+      # skips only if a release.yml run on the tag is already in progress or
+      # succeeded, or the crates are already on crates.io at that version.
+      # The ref must be vX.Y.Z and peel to GITHUB_SHA. workflow_dispatch
+      # works with GITHUB_TOKEN (no PAT).
+      - name: Start verify and publish on the release tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASES: ${{ steps.release-plz.outputs.releases }}
-        run: |
-          set -euo pipefail
-          tag=$(python3 - <<'PY'
-          import json, os, sys
-
-          releases = json.loads(os.environ.get("RELEASES") or "[]")
-          if not isinstance(releases, list) or not releases:
-              print("release-plz produced no releases", file=sys.stderr)
-              sys.exit(1)
-          versions = {item.get("version") for item in releases}
-          if len(versions) != 1 or not next(iter(versions)):
-              print(f"expected one shared version, got {sorted(versions)!r}", file=sys.stderr)
-              sys.exit(1)
-          print(f"v{next(iter(versions))}")
-          PY
-          )
-          # The tag was just pushed; retry if GitHub has not listed it yet.
-          # workflow_dispatch works with GITHUB_TOKEN (no PAT).
-          for _ in 1 2 3 4 5; do
-            if gh workflow run release.yml --repo "${GITHUB_REPOSITORY}" --ref "$tag"; then
-              echo "dispatched release.yml on $tag"
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "failed to dispatch release.yml on $tag" >&2
-          exit 1
+        run: python3 scripts/release_dispatch.py
 
   release-plz-pr:
     name: release-plz PR

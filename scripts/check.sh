@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 unset TRIAD_UPDATE # a leaked variable would make the snapshot tests rewrite instead of compare
 python3 scripts/check_migrations.py
 python3 scripts/test_release_publish.py
+python3 scripts/test_release_dispatch.py
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked

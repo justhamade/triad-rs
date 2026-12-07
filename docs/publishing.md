@@ -139,12 +139,20 @@ no PAT).
 3. GitHub Actions can open that PR only if the repository allows it: Settings → Actions →
    General → Workflow permissions → check **Allow GitHub Actions to create and approve
    pull requests** → Save. The default token remains read-only unless a job asks for write.
-   Do not change this setting from a script; the owner does it in the UI.
-4. Review the release PR (versions, `CHANGELOG.md`, lockfile if it changed). Merge it when
-   you want to cut that release.
+   Do not change this setting from a script; the owner does it in the UI. That checkbox
+   lets `GITHUB_TOKEN` open the PR. It does **not** approve the `pull_request` workflow
+   runs that token starts: GitHub leaves those (`opened`, `synchronize`, `reopened`)
+   pending until someone with write access approves them. The 0.2.1 PR (and later
+   release PRs) will sit with required checks pending until that approval. Keep a human
+   review of the release PR itself; the `release` environment reviewer is still the
+   crates.io gate.
+4. Review the release PR (versions, `CHANGELOG.md`, lockfile if it changed). release-plz
+   may omit commits that only touched `.github/`, `docs/`, or `scripts/`; add those
+   notes on the PR if they matter. Merge it when you want to cut that release.
 5. The merge push to `main` runs `release-plz tag`, which creates the annotated tag
-   `vX.Y.Z` and a GitHub Release, then dispatches this same `release.yml` workflow on
-   that tag.
+   `vX.Y.Z` and a GitHub Release, then `scripts/release_dispatch.py` dispatches this
+   same `release.yml` workflow on that tag. The script only accepts a `vX.Y.Z` ref that
+   peels to the commit that triggered the job.
 6. On the tag, the workflow checks that the tagged commit is on `origin/main`, that the
    tag equals the single version of every publishable crate (from `cargo metadata`, not a
    hard-coded package name), runs `scripts/check.sh`, and runs
@@ -162,6 +170,13 @@ To tag by hand instead (for example if release-plz did not run): from a commit a
 `main`, `git tag -a vX.Y.Z -m "triad-rs X.Y.Z" && git push origin vX.Y.Z`. A human tag
 push starts the same verify, dry-run, and publish jobs. Do not add a PAT secret to this
 repository for releases.
+
+If `gh workflow run` fails after the tag exists, the tag job is red and release-plz will
+not create the tag again. Re-run the `release-plz tag` job: when `vX.Y.Z` points at that
+commit, `scripts/release_dispatch.py` dispatches again, unless a `release.yml` run on the
+tag is already in progress or has succeeded, or all eight crates are already on crates.io
+at that version. It does not go green after skipping a needed dispatch. Manual recovery
+is `gh workflow run release.yml --ref vX.Y.Z`.
 
 **Revoke the API token used for the 0.2.0 publish only after this job has published a
 version successfully.** Until then, keep the token: a failure in the first Actions publish

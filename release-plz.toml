@@ -9,6 +9,7 @@
 # here. They inherit `[workspace.package] version` when that is bumped.
 release = false
 publish = false
+# Deliberately off while 0.x: breaking changes are documented in docs/upgrading.md.
 semver_check = false
 git_tag_enable = false
 git_release_enable = false
@@ -30,8 +31,10 @@ publish = false
 version_group = "triad-rs"
 changelog_update = true
 changelog_path = "./CHANGELOG.md"
-# Root and other-crate commits still count as a patch bump for this package,
-# so the shared workspace version moves together.
+# Copies commits from these packages into this changelog. Commits that only
+# touch root paths (`.github/`, `docs/`, `scripts/`) are omitted; edit the
+# release PR if those notes are needed. Crate-directory changes still drive
+# the lockstep patch bump.
 changelog_include = [
     "triad-rs-macros",
     "triad-rs-cli",
