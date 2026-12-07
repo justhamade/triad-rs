@@ -642,6 +642,17 @@ mod tests {
         assert!(version_requirement("not a version").is_err());
     }
 
+    /// A version bump that skips scripts/sync_release_version.py would package a README
+    /// naming a pin this binary does not write.
+    #[test]
+    fn the_packaged_readme_names_the_pin_this_binary_writes() {
+        let pin = format!("pins `={}`", env!("CARGO_PKG_VERSION"));
+        assert!(
+            include_str!("../README.md").contains(&pin),
+            "README.md must say {pin}: run python3 scripts/sync_release_version.py"
+        );
+    }
+
     #[test]
     fn a_git_source_is_listed_in_the_generated_deny_policy() {
         let root = std::env::temp_dir().join(format!("triad-deny-{}", std::process::id()));

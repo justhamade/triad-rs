@@ -148,7 +148,9 @@ no PAT).
    crates.io gate.
 4. Review the release PR (versions, `CHANGELOG.md`, lockfile if it changed). release-plz
    may omit commits that only touched `.github/`, `docs/`, or `scripts/`; add those
-   notes on the PR if they matter. Merge it when you want to cut that release.
+   notes on the PR if they matter. Then
+   [regenerate the version artifacts](#after-a-version-bump) on that PR's branch; its
+   `check` job fails until you do. Merge it when you want to cut that release.
 5. The merge push to `main` runs `release-plz tag`, which creates the annotated tag
    `vX.Y.Z` and a GitHub Release, then `scripts/release_dispatch.py` dispatches this
    same `release.yml` workflow on that tag. The script only accepts a `vX.Y.Z` ref that
@@ -182,6 +184,33 @@ is `gh workflow run release.yml --ref vX.Y.Z`.
 version successfully.** Until then, keep the token: a failure in the first Actions publish
 may still need a manual retry. After that first success, revoke it at crates.io → Account
 Settings → API Tokens.
+
+### After a version bump
+
+release-plz changes `Cargo.toml`, `Cargo.lock` and `CHANGELOG.md` only. Other files also
+name the version: the `generator` line in each `triad.model.json`, the documented
+`cargo triad` output, and the lines (some packaged inside `cargo-triad`) that say what
+`cargo triad new` pins. `scripts/check.sh` fails while any of them is stale, both on the
+release PR and in the tag's `verify` job.
+
+On the release PR's branch, as the last step before merging:
+
+```sh
+gh pr checkout <release PR number>
+python3 scripts/sync_release_version.py
+scripts/check.sh
+scripts/check-docs.sh
+git commit -am "chore: sync version artifacts"
+git push
+```
+
+- If `main` moves after that commit, release-plz replaces the release PR (it does not keep
+  other people's commits), so run the steps again on the new one.
+- The script rewrites only the lines listed in `RULES` in
+  [`sync_release_version.py`](../scripts/sync_release_version.py); "shipped in X" history is
+  left alone. When you add a line that names the current release, add its pattern there.
+- If `check-docs.sh` still reports changed console output, the output itself changed:
+  `python3 scripts/check_docs.py --update-cli` rewrites those blocks. Review that diff.
 
 ### Re-running a publish
 

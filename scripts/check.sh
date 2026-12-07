@@ -8,6 +8,8 @@ unset TRIAD_UPDATE # a leaked variable would make the snapshot tests rewrite ins
 python3 scripts/check_migrations.py
 python3 scripts/test_release_publish.py
 python3 scripts/test_release_dispatch.py
+python3 scripts/test_sync_release_version.py
+python3 scripts/sync_release_version.py --check # a version bump must regenerate these
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
