@@ -6,6 +6,30 @@ updates it on the release PR.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-07
+
+### Security
+
+- Require `serde_json` 1.0.157 or later for [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649) and [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650) ([#105](https://github.com/justhamade/triad-rs/pull/105))
+
+### Bug Fixes
+
+- **cargo-triad:** Require version artifacts to match the workspace version ([#106](https://github.com/justhamade/triad-rs/pull/106))
+
+
+### CI
+
+- Enable crates.io Trusted Publishing in `release.yml` and fix the release version check ([#101](https://github.com/justhamade/triad-rs/pull/101))
+- Resume partial publishes and document crates.io 0.2.0
+- Set up release-plz and dispatch Trusted Publishing on the tag ([#103](https://github.com/justhamade/triad-rs/pull/103))
+
+
+### Documentation
+
+- Finish the 0.2.0 sweep and test publish resume
+
+
+
 ## [0.2.0] — 2026-12-07
 
 Breaking relative to crates.io 0.1.0. Published to crates.io ([docs/publishing.md](docs/publishing.md#the-020-release)). Details and the database steps are in [docs/upgrading.md](docs/upgrading.md).

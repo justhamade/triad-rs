@@ -247,6 +247,11 @@ version = "0.2.0"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
+[[exemptions.cargo-triad]]
+version = "0.2.1"
+criteria = "safe-to-deploy"
+notes = "First-party crate from this workspace, released as 0.2.1. Same treatment as the 0.2.0 exemption: no third-party audit covers it."
+
 [[exemptions.cc]]
 version = "1.12.0"
 criteria = "safe-to-deploy"
@@ -1237,25 +1242,50 @@ version = "0.2.0"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
+[[exemptions.triad-rs-cli]]
+version = "0.2.1"
+criteria = "safe-to-deploy"
+notes = "First-party crate from this workspace, released as 0.2.1. Same treatment as the 0.2.0 exemption: no third-party audit covers it."
+
 [[exemptions.triad-rs-core]]
 version = "0.2.0"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+
+[[exemptions.triad-rs-core]]
+version = "0.2.1"
+criteria = "safe-to-deploy"
+notes = "First-party crate from this workspace, released as 0.2.1. Same treatment as the 0.2.0 exemption: no third-party audit covers it."
 
 [[exemptions.triad-rs-http]]
 version = "0.2.0"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
+[[exemptions.triad-rs-http]]
+version = "0.2.1"
+criteria = "safe-to-deploy"
+notes = "First-party crate from this workspace, released as 0.2.1. Same treatment as the 0.2.0 exemption: no third-party audit covers it."
+
 [[exemptions.triad-rs-runtime]]
 version = "0.2.0"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
+[[exemptions.triad-rs-runtime]]
+version = "0.2.1"
+criteria = "safe-to-deploy"
+notes = "First-party crate from this workspace, released as 0.2.1. Same treatment as the 0.2.0 exemption: no third-party audit covers it."
+
 [[exemptions.triad-rs-store-postgres]]
 version = "0.2.0"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+
+[[exemptions.triad-rs-store-postgres]]
+version = "0.2.1"
+criteria = "safe-to-deploy"
+notes = "First-party crate from this workspace, released as 0.2.1. Same treatment as the 0.2.0 exemption: no third-party audit covers it."
 
 [[exemptions.typenum]]
 version = "1.20.1"

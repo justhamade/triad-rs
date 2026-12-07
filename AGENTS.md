@@ -23,8 +23,8 @@ Principles, in order. The decision-rule form is [docs/ai-agent-guide.md](docs/ai
 When two of these conflict, prefer the one that keeps the feature easy to reason about, without weakening security or the compiler's guarantees. Performance comes next. Escape hatches exist so the happy path can stay strict.
 
 This file is for working **inside the triad-rs repository**. To build an app, follow
-`docs/quickstart.md`. `cargo install cargo-triad` installs 0.2.0. That release's `new` pins
-`=0.2.0` from crates.io. Pass `--version 0.1.0` for the previous crates, or `--git` for this
+`docs/quickstart.md`. `cargo install cargo-triad` installs 0.2.1. That release's `new` pins
+`=0.2.1` from crates.io. Pass `--version 0.1.0` for the previous crates, or `--git` for this
 repository when you need work that is not yet published. Starting from a vague idea: `docs/discovery.md`.
 Moving an existing service over: `docs/migration.md`. Every `cargo triad` command below works from
 a clone too; with several apps choose one with `-p`, or run every app with

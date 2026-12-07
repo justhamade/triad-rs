@@ -8,7 +8,7 @@
 
 `decide` turns a command into events or a coded error. `evolve` folds events into state. Scenarios are the tests, and `cargo triad check --strict` fails when a command, event or error has none. People and agents read one model.
 
-crates.io has **0.2.0**. MSRV 1.85. [status.md](docs/status.md) is the row-by-row list.
+crates.io has **0.2.1**. MSRV 1.85. [status.md](docs/status.md) is the row-by-row list.
 
 ## Principles
 
@@ -39,11 +39,11 @@ cd my-app
 ```
 
 ```text
-cargo-triad 0.2.0
-Created `my-app` in ./my-app (22 files; triad-core and triad-cli from crates.io =0.2.0).
+cargo-triad 0.2.1
+Created `my-app` in ./my-app (22 files; triad-core and triad-cli from crates.io =0.2.1).
 ```
 
-`new` pins `=0.2.0` from crates.io. `--version 0.1.0` writes the previous crates. Do not `cargo add triad-core`. That name is a different crate.
+`new` pins `=0.2.1` from crates.io. `--version 0.1.0` writes the previous crates. Do not `cargo add triad-core`. That name is a different crate.
 
 ```sh
 cargo triad check
@@ -57,7 +57,7 @@ cargo triad check
 
 ## A 30-second example
 
-This is the API in this repository. CI compiles it from this file. A project from `cargo triad new` on crates.io 0.2.0 can use the same derives.
+This is the API in this repository. CI compiles it from this file. A project from `cargo triad new` on crates.io 0.2.1 can use the same derives.
 
 ```rust
 use triad_core::prelude::*;
@@ -149,7 +149,7 @@ triad_core::assert_passes(&app());
 
 ## What works today
 
-| | This repository | crates.io 0.2.0 |
+| | This repository | crates.io 0.2.1 |
 |---|---|---|
 | Aggregates, scenarios, the gate, `describe` / `check` / `query` | yes | yes |
 | HTTP routes and Postgres (events, state, outbox) | yes | yes |
@@ -163,7 +163,7 @@ The full table is [status.md](docs/status.md). Coming from another framework: [c
 
 | | |
 |---|---|
-| Getting started | [quickstart](docs/quickstart.md) · [tutorial](docs/tutorial.md) · [unreleased (after 0.2.0)](docs/unreleased.md) |
+| Getting started | [quickstart](docs/quickstart.md) · [tutorial](docs/tutorial.md) · [unreleased (after 0.2.1)](docs/unreleased.md) |
 | Concepts | [concepts](docs/concepts.md) · [coming from](docs/coming-from.md) · [CQRS](docs/cqrs-comparison.md) |
 | Guides | [discovery](docs/discovery.md) · [migration](docs/migration.md) · [patterns](docs/patterns.md) · [testing](docs/testing.md) · [web](docs/web.md) |
 | Reference | [CLI](docs/cli.md) · [FAQ](docs/faq.md) · [status](docs/status.md) · [upgrading](docs/upgrading.md) |
