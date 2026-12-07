@@ -1,6 +1,6 @@
 # What works today, and what is planned
 
-triad-rs 0.1.0 is published to crates.io. This repository is 0.2.0 and is **not published**; the API is still 0.x, so it can change. Every other page uses the three labels below and links here. Changes on a branch are not a release until they are published; do not `cargo publish` unless asked. Breaking changes from 0.1.0 are in [upgrading.md](upgrading.md).
+triad-rs **0.2.0** is published to crates.io. The API is still 0.x, so it can change. Every other page uses the three labels below and links here. Changes on a branch are not a release until they are published; do not `cargo publish` unless asked. Breaking changes from 0.1.0 are in [upgrading.md](upgrading.md).
 
 - **Works today** means the feature is in this repository, documented with output from a real run, and verified — either by `scripts/check.sh` (fmt, clippy `-D warnings`, tests, dependency denylist) or **manually**, as the row itself says. A 'verified manually' row is still works-today; it is not covered by CI until that job has actually run on GitHub.
 - **Written, not yet run** means the files exist and have been checked statically (hadolint, `compose config`, `terraform fmt`/`validate`, trivy) but have not been started or applied. Do not treat these as verified.
@@ -56,13 +56,13 @@ close #16's fresh-project timing or #9's public API example gap.
 - The dev dashboard has no auth and shows every stored event. Mount it only on a developer machine.
 - **Web UI:** forms cannot send nested objects, lists or files (multipart is refused). A store without a global log serves pages and forms but not live updates. Load is measured on one machine with up to 50 tabs ([web.md](web.md#measured)); many accounts and several servers are not.
 - The MCP server offers tools only (no resources or prompts), and runs over stdio only.
-- **0.1.0 is on crates.io. This tree is 0.2.0 and is not published.** Do not `cargo add triad-core`. The packages are `triad-rs-*` and `cargo-triad` ([publishing.md](publishing.md#crate-names)). `triad-rs-macros` and `triad-rs-web` are not published. Which binary you run:
+- **0.2.0 is on crates.io.** Do not `cargo add triad-core`. The packages are `triad-rs-*` and `cargo-triad` ([publishing.md](publishing.md#crate-names)). Which binary you run:
 
 | How you install | What works | What breaks |
 |---|---|---|
-| `cargo install cargo-triad` (0.1.0), then replace the two git lines with `version = "=0.1.0"` | `new`, `doctor`, `describe`, `check`, `query` | `add` exits 2 (unknown command). No `--with`, OpenAPI, `mcp`, derives, projections or queries. `--version` is rejected |
-| `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` and `new --git` the same URL | `add`, `dev`, `--with`, OpenAPI, `mcp`, projections, queries, live queries, projection tracing, and web shutdown. Checked on 2026-12-04 against `main` | The repository is private. `new` with no `--git` pins `=0.2.0`, which crates.io does not have (`check` exits 2) |
-| That git binary with `new --version 0.1.0` | Writes the crates.io pins. `check` passes | `add` writes a file, then the build exits 101 (`Variants` is not in 0.1.0) |
+| `cargo install cargo-triad` (0.2.0) | `new`, `add`, `dev`, `--with`, OpenAPI, `mcp`, derives, projections, queries, live queries | `new --version 0.1.0` writes the 0.1.0 pins; `add` then fails to build (`Variants` is not in 0.1.0) |
+| `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` and `new --git` the same URL | The same commands against `main`, including work that is not yet published | `new` with no `--git` pins `=0.2.0`. That is the current crates.io release; a checkout newer than 0.2.0 will not match until the next publish |
+| That git binary with `new --version 0.1.0` | Writes the 0.1.0 crates.io pins. `check` passes | `add` writes a file, then the build exits 101 (`Variants` is not in 0.1.0) |
 
 - The domain crate is pure and synchronous by rule (the denylist enforces it inside this repository). All async code lives in adapter crates. A standalone project does not run that denylist; keep the domain crate free of tokio/sqlx/axum yourself.
 
