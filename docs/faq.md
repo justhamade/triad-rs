@@ -3,19 +3,19 @@
 ## General
 
 **Is this production-ready?**
-0.2.0 is on crates.io and the API is still 0.x ([upgrading.md](upgrading.md)). Authentication is a hook you supply. Command idempotency keys exist (`Idempotency-Key`). The Docker and AWS examples have never been started or applied. See [status.md](status.md).
+0.2.1 is on crates.io and the API is still 0.x ([upgrading.md](upgrading.md)). Authentication is a hook you supply. Command idempotency keys exist (`Idempotency-Key`). The Docker and AWS examples have never been started or applied. See [status.md](status.md).
 
 **`cargo triad new` tries to fetch a git repository**
-The crates.io 0.1.0 tool's `new` writes `git = "https://github.com/justhamade/triad-rs"` and rejects `--version` (exit 2). Install 0.2.0 (`cargo install cargo-triad`) and run `new` again: that release pins `=0.2.0` from crates.io. To keep a 0.1.0 project, replace the two dependency lines with `version = "=0.1.0"`, or run `cargo triad new my-app --version 0.1.0` with a 0.2.0 tool. Do not `cargo add triad-core`.
+The crates.io 0.1.0 tool's `new` writes `git = "https://github.com/justhamade/triad-rs"` and rejects `--version` (exit 2). Install 0.2.1 (`cargo install cargo-triad`) and run `new` again: that release pins `=0.2.1` from crates.io. To keep a 0.1.0 project, replace the two dependency lines with `version = "=0.1.0"`, or run `cargo triad new my-app --version 0.1.0` with a 0.2.1 tool. Do not `cargo add triad-core`.
 
 **`cargo triad add` is an unknown command**
-`cargo triad add` is in crates.io 0.2.0. On the 0.1.0 tool the command exits 2:
+`cargo triad add` is in crates.io 0.2.1. On the 0.1.0 tool the command exits 2:
 
 ```text
 error: unknown command `add`
 ```
 
-Upgrade with `cargo install cargo-triad`. If the project is pinned to `triad-rs-core` 0.1.0, `add` writes `src/invoice.rs` and then the build exits 101 because `Variants` is not in that crate. Pin 0.2.0, or install from git when you need work that is not yet published: [unreleased.md](unreleased.md).
+Upgrade with `cargo install cargo-triad`. If the project is pinned to `triad-rs-core` 0.1.0, `add` writes `src/invoice.rs` and then the build exits 101 because `Variants` is not in that crate. Pin 0.2.1, or install from git when you need work that is not yet published: [unreleased.md](unreleased.md).
 
 **How does this relate to TriadJS?**
 It is a sibling, not a port. Both aim for "one model, many outputs" and a shared catalog idea. triad-rs is built around a pure `decide`/`evolve` core; TriadJS is built around HTTP endpoint definitions. See [DESIGN.md §6](../design/DESIGN.md).
