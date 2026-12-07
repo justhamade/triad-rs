@@ -123,14 +123,18 @@ Justin as a reviewer and is limited to `v*` tags.
    The next release still needs an explicit go-ahead. Agents never tag, push tags, or run a
    command marked **(uploads)** unless asked.
 2. Tag and push: `git tag -a vX.Y.Z -m "triad-rs X.Y.Z" && git push origin vX.Y.Z`.
-3. The `release` workflow checks that the tag equals the single version of every publishable
-   crate (from `cargo metadata`, not a hard-coded package name), runs `scripts/check.sh`,
-   and runs `cargo publish --workspace --dry-run --locked`.
+3. The `release` workflow checks that the tagged commit is on `origin/main`, that the tag
+   equals the single version of every publishable crate (from `cargo metadata`, not a
+   hard-coded package name), runs `scripts/check.sh`, and runs
+   `cargo publish --workspace --dry-run --locked`.
 4. The `publish` job then waits for Justin to approve the `release` environment deployment.
 5. After approval, the job exchanges a GitHub OIDC identity for a short-lived crates.io
-   token (`rust-lang/crates-io-auth-action`) and runs `cargo publish --workspace --locked`.
-   The action revokes that token when the job ends. The token lasts at most 30 minutes
-   (current docs: <https://crates.io/docs/trusted-publishing>).
+   token (`rust-lang/crates-io-auth-action`) and runs `scripts/release_publish.py --publish`.
+   That script skips crate versions already on crates.io, publishes the remaining libraries
+   with `cargo publish --workspace --locked --exclude cargo-triad` (and `--exclude` for
+   already-published libraries), then publishes `cargo-triad` last. The action revokes the
+   token when the job ends. The token lasts at most 30 minutes (current docs:
+   <https://crates.io/docs/trusted-publishing>).
 
 **Revoke the API token used for the 0.2.0 publish only after this job has published a
 version successfully.** Until then, keep the token: a failure in the first Actions publish
@@ -139,16 +143,25 @@ Settings → API Tokens.
 
 ### Re-running a publish
 
-`cargo publish --workspace` is not idempotent. If any selected crate version already exists
-on crates.io, the command exits before later crates are uploaded. The `publish` job checks
-crates.io first and fails clearly instead of half-publishing:
+`cargo publish --workspace` is not idempotent: if any selected crate version already exists
+on crates.io, the command exits before later crates are uploaded. It can also upload
+`cargo-triad` in the first batch, because that crate has no path dependencies, even though
+`new` pins the libraries and should be published last.
 
-- If every publishable crate already has that version, the job exits with an error and
-  uploads nothing. A published version cannot be overwritten (it can only be yanked).
-- If only some crates have that version (a partial publish), the job exits with an error
-  that lists what is already on crates.io and the `cargo publish --workspace --locked
-  --exclude …` command to finish the rest. It does not run `cargo publish --workspace`,
-  which would stop on the first already-published crate.
+`scripts/release_publish.py` is the job's publisher. It probes crates.io at most once per
+second (the [crates.io rate limit](https://crates.io/data-access)), with a socket timeout,
+and then:
+
+- If every publishable crate already has that version, the job exits 0 and uploads nothing.
+  A published version cannot be overwritten (it can only be yanked).
+- If only some crates have that version, the job publishes the missing libraries first
+  (`cargo publish --workspace --locked --exclude cargo-triad`, plus `--exclude` for each
+  already-published library) and publishes `cargo-triad` last, only if it is still missing.
+  Re-running the job after a partial publish (for example an index wait timeout) finishes
+  the rest.
+
+A tag whose commit is not on `origin/main` fails in `verify` and in `publish` before any
+upload.
 
 ## Owner decision checklist for 0.2.0 (#5)
 
@@ -185,10 +198,11 @@ person can release, because it:
 - puts a human gate in front of the upload (a GitHub environment with required reviewers).
 
 [`.github/workflows/release.yml`](../.github/workflows/release.yml) does this. It runs on version
-tags (`v*`), checks that the tag equals the version of every publishable crate, runs
-`scripts/check.sh` (fmt, clippy, tests, denylist) and `cargo publish --workspace --dry-run
---locked`, then waits for approval of the `release` environment and publishes with Trusted
-Publishing. The flow is in [Cutting a release](#cutting-a-release).
+tags (`v*`), checks that the tagged commit is on `main` and that the tag equals the version of
+every publishable crate, runs `scripts/check.sh` (fmt, clippy, tests, denylist) and
+`cargo publish --workspace --dry-run --locked`, then waits for approval of the `release`
+environment and publishes with Trusted Publishing (`scripts/release_publish.py`). The flow is
+in [Cutting a release](#cutting-a-release).
 
 Tools that automate more of the loop (none are set up here; all exist on crates.io):
 

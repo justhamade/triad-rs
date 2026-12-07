@@ -2,14 +2,14 @@
 
 Read in this order when you are new. Each page says whether a feature works today, is written but not yet run, or is planned. Those labels are defined in [status.md](status.md).
 
-crates.io has 0.1.0. This repository is 0.2.0 and is not published. `new`, `doctor`, `describe`, `check` and `query` are in 0.1.0. `add`, `dev`, `new --with`, `describe --openapi`, `describe --mermaid`, `check --against`, `mcp`, declared projections and declared queries are **unreleased (0.2.0)**: on `main`, not on crates.io. `Lifecycle::Inline` is not available. The [quickstart](quickstart.md) is the path that builds from crates.io. Commands that exist only in this tree are [unreleased.md](unreleased.md).
+crates.io has **0.2.0**, including `add`, `dev`, `new --with`, `describe --openapi`, `describe --mermaid`, `check --against`, `mcp`, declared projections and declared queries. `Lifecycle::Inline` is not available. The [quickstart](quickstart.md) is the path that builds from crates.io. Work on `main` that is not yet published is [unreleased.md](unreleased.md).
 
 ## Getting started
 
 | Page | For | Time |
 |---|---|---|
 | [quickstart.md](quickstart.md) | Install `cargo-triad`, create a project that builds from crates.io, run the gate, add a command | 10 min |
-| [unreleased.md](unreleased.md) | What is on `main` and not on crates.io, and how to install it from git | 5 min |
+| [unreleased.md](unreleased.md) | How to install from git when you need work on `main` that is not yet on crates.io | 5 min |
 | [tutorial.md](tutorial.md) | Build a `Task` aggregate by hand, then HTTP and Postgres | 45 min |
 
 ## Concepts
@@ -74,7 +74,7 @@ Architecture decision records in [adr/](adr/):
 
 - [0001](adr/0001-web-adapter-axum-maud-datastar.md) builds the UI on the server. The result is [web.md](web.md), and it works today.
 - [0002](adr/0002-ordered-log-without-a-global-lock.md) is accepted and built. Writers do not take a global log lock. The write benchmark has not been re-run ([bench/README.md](../bench/README.md)).
-- [0003](adr/0003-the-read-side.md) records declared projections, the runner and declared queries. Those are in this repository and unreleased (0.2.0). `Lifecycle::Inline` is refused. Live queries are built (`QueryDecl::live`). See [patterns.md](patterns.md).
+- [0003](adr/0003-the-read-side.md) records declared projections, the runner and declared queries. Those shipped in 0.2.0. `Lifecycle::Inline` is refused. Live queries are built (`QueryDecl::live`). See [patterns.md](patterns.md).
 - [0004](adr/0004-migrations.md) sets who migrates what: triad-rs's tables, your tables, projection tables, and why stored events are never rewritten.
 - [0005](adr/0005-self-contained-ddd-blocks.md) is accepted and built: self-contained blocks for aggregates, commands, events, projections, queries and processes. The long samples are in [design/adr-0005-blocks.md](../design/adr-0005-blocks.md). Ledger, tasks and dunning stay on the legacy trait through 0.3.
 - [0006](adr/0006-one-dev-explorer.md) is **proposed**: keep one dev explorer (`/_triad` or `/_triad/x`) or both. The options are written down; the owner decides.

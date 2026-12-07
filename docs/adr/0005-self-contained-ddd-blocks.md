@@ -1,6 +1,6 @@
 # ADR 0005: Self-contained blocks for aggregates, commands, events, projections, queries and processes
 
-- **Status:** Accepted. Implemented in this repository (not published). The builders live in
+- **Status:** Accepted. Implemented in this repository and published in 0.2.0. The builders live in
   `triad_core::blocks` (`aggregate`, `command`, `event`, `projection`, `query`, `process`) and
   `triad_http::endpoint`. `examples/bank` and `examples/bank-web` are written with them.
   Ledger, tasks and dunning stay on the legacy `Aggregate` trait through 0.3. Deprecate that

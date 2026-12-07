@@ -1,8 +1,6 @@
-# Unreleased (0.2.0)
+# Unreleased (after 0.2.0)
 
-This page includes `feat/close-open-issues` (PR #98) changes not yet merged or on crates.io. The [quickstart](quickstart.md) is the path that builds from the published 0.1.0 crates.
-
-Branch documentation reviewed on 2026-12-06; the git-install walkthrough below was checked on 2026-12-04 against `main`. The repository is private, so the git commands need read access. `cargo install --git` builds the current `main`, not a pinned commit.
+0.2.0 is on crates.io. The [quickstart](quickstart.md) is the path that builds from those crates. This page is for installing from git when you need work on `main` that is not yet published. `cargo install --git` builds the current `main`, not a pinned commit. The repository is public.
 
 ## Install the tool and the libraries from git
 
@@ -17,17 +15,21 @@ cargo triad check --strict
 
 `check` prints `6 scenarios, 0 failed, PASS` before `add`, and `9 scenarios, 0 failed, PASS` after it.
 
-`cargo triad new` with no `--git` pins `version = "=0.2.0"`. That version is not on crates.io, and `check` exits 2.
+`cargo triad new` with no `--git` pins `version = "=0.2.0"`, which is on crates.io. Use `--git` only when you need commits that are not in that release.
 
 A project pinned to `triad-rs-core` 0.1.0 cannot use `add`, even with this binary. The command writes `src/invoice.rs`, then the build exits 101: `cannot find derive macro 'Variants'`. `--with`, OpenAPI and `mcp` need the 0.2.0 libraries too.
 
-On the published 0.1.0 tool, `cargo triad add aggregate Invoice` exits 2. The first line is:
+On the published 0.1.0 tool, `cargo triad add aggregate Invoice` exits 2:
 
 ```text
 error: unknown command `add`
 ```
 
+Upgrade to 0.2.0 instead.
+
 ## What this tree adds
+
+These features shipped in 0.2.0 and are in the crates.io release. The git install is for commits on `main` that are not in that release yet.
 
 | Command or feature | Notes |
 |---|---|
@@ -47,14 +49,14 @@ error: unknown command `add`
 | Traces and correlation | A trace past 200 events is paged (`GET /_triad/trace/{position}?from=N`, `next` in the body) instead of cut short. `GET /_triad/log?correlation=ID` and `?causation=EVENT_ID` look the id up in the store in pages. `/_triad/x/correlation/{id}` pages too |
 | Typed query parameters | `QueryDecl::param_type::<T>`, `param_id_of` and `param_doc` (and the same on the `query` block). The catalog's `params[]` gains `schema` and `id_of` (left out when unset, so older catalogs load), OpenAPI publishes the schema, and both dashboards show the type and choose the input. **Breaking:** `QueryParam` and `QueryParamModel` have new public fields, so a struct literal of either needs `schema` and `id_of` |
 | `query ui_for` | `cargo triad query ui_for Account.Deposit` (and the MCP tool `ui_for`) lists the views that render a command's form, their page, `POST` and live routes, and the live queries its events reach. It reads `triad.ui.json`, written by `triad_web::assert_ui_snapshot(&web.ui_manifest(), path)` in a test; `new --with web` generates that test. Debug-build form errors also name the aggregate type and the line that registers it |
-| `triad-rs-web` | not published. `new --with web --git` the URL above |
+| `triad-rs-web` | published in 0.2.0. `new --with web` from crates.io; `--git` the URL above for unreleased work |
 | Self-contained blocks | `triad_core::blocks`: aggregate, command, event, projection, query, process. `triad_http::endpoint` for health and other odd routes. `examples/bank` is written this way. `triad test` runs the behaviors (same gate as `check`). [ADR 0005](adr/0005-self-contained-ddd-blocks.md) |
 
-`cargo triad new my-api --with http --git https://github.com/justhamade/triad-rs` writes `src/bin/server.rs`. The published `triad-rs-http` 0.1.0 has `aggregate_routes`, not `Api`.
+`cargo triad new my-api --with http` writes `src/bin/server.rs`. The published `triad-rs-http` 0.2.0 has `Api`. 0.1.0 had `aggregate_routes` only.
 
 ## Output this checkout prints
 
-The blocks below are this repository's binary. `scripts/check-docs.sh` re-runs them. They are not what `cargo install cargo-triad` prints.
+The blocks below are this repository's binary. `scripts/check-docs.sh` re-runs them. A `cargo install cargo-triad` of 0.2.0 prints the same `--version` and `new` lines when it matches this tree.
 
 ```console
 $ cargo triad --version
@@ -72,7 +74,7 @@ Next:
   cargo triad describe
 ```
 
-That project does not build: crates.io has no `0.2.0`. `cargo triad new my-app --version 0.1.0` writes the pins the [quickstart](quickstart.md) uses by hand, and `check` then passes. Do not run `add` in that project.
+That `new` (no `--git`) pins crates.io 0.2.0, which is also what the [quickstart](quickstart.md) installs. `cargo triad new my-app --version 0.1.0` writes the 0.1.0 pins; do not run `add` in that project (`Variants` is missing).
 
 <!-- check-cwd: @my-app -->
 ```console

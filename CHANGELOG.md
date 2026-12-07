@@ -80,9 +80,13 @@ Breaking relative to crates.io 0.1.0. Published to crates.io ([docs/publishing.m
 
 ### CI
 
+- Resume a partial crates.io publish by skipping versions already on the registry, publish `cargo-triad` last, wait at least a second between crates.io probes, and require the tagged commit to be on `main`.
+
 - Enable crates.io Trusted Publishing in the release workflow, and read the tag version from `cargo metadata` so the check no longer depends on the old `triad-core` package name.
 
 ### Documentation
+
+- State that crates.io 0.2.0 is the current release in the agent guides, quickstart, status table, crate READMEs and the `using-triad` skill.
 
 - Document the Trusted Publishing release flow (tag, approve the `release` environment, publish). The API token used for 0.2.0 is revoked after the first successful Actions publish.
 

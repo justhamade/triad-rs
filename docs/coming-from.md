@@ -25,9 +25,9 @@ What triad-rs adds to all of them: the declaration is checked. A command can onl
 | Snapshots | `Runtime::with_state_cache` (in memory) | Persistent snapshots are **planned** |
 | Idempotent command / dedupe key | `Idempotency-Key` header, `ExecuteOptions::idempotent(key)` | Stored with the commit; replays the committed result |
 | API definitions, service catalog | `App` registry plus `describe --json` / `GET /model` | The registry is a plain function, `app()` |
-| Generated OpenAPI | `describe --openapi`, `GET /openapi.json` from `triad_http::Api` | unreleased (0.2.0). 0.1.0 has no `--openapi` flag and no `Api` |
-| Local dev dashboard | `Api::dev_dashboard()` at `/_triad` | unreleased (0.2.0). Model browser, command forms, stream viewer, log tail. Local only |
-| MCP server for agents | `cargo triad mcp` | unreleased (0.2.0). Tools only (describe, check, query, openapi, mermaid) |
+| Generated OpenAPI | `describe --openapi`, `GET /openapi.json` from `triad_http::Api` | shipped in 0.2.0. 0.1.0 has no `--openapi` flag and no `Api` |
+| Local dev dashboard | `Api::dev_dashboard()` at `/_triad` | shipped in 0.2.0. Model browser, command forms, stream viewer, log tail. Local only |
+| MCP server for agents | `cargo triad mcp` | shipped in 0.2.0. Tools only (describe, check, query, openapi, mermaid) |
 
 ## From cqrs-es (Rust)
 
@@ -53,7 +53,7 @@ Encore and triad-rs share the idea that the framework parses your code into a mo
 |---|---|
 | `encore run` | `cargo triad dev` (unreleased, 0.2.0: gate plus server restart; it does not start databases) |
 | Local development dashboard, API explorer | `/_triad` (`Api::dev_dashboard`, unreleased, 0.2.0) |
-| Service catalog / architecture diagrams | `describe` (0.1.0). `describe --mermaid` is unreleased (0.2.0) |
+| Service catalog / architecture diagrams | `describe` (0.1.0). `describe --mermaid` shipped in 0.2.0 |
 | Generated OpenAPI / clients | `describe --openapi` (unreleased, 0.2.0); no client generation |
 | MCP server | `cargo triad mcp` (unreleased, 0.2.0) |
 | Pub/Sub topics | Outbox plus a relay you run (`examples/bank-server` sends to SQS) |
@@ -61,4 +61,4 @@ Encore and triad-rs share the idea that the framework parses your code into a mo
 
 ## From Axon, Marten or Wolverine
 
-See [cqrs-comparison.md](cqrs-comparison.md). In short: aggregates, given/when/then tests, declared projections (background and on request; inline is refused), queries, process managers, timers, an outbox and upcasting exist in this repository and are unreleased (0.2.0) where the crates.io 0.1.0 crates do not have them. An inbox, sagas with correlation, persistent snapshots, live subscription queries and a broker abstraction do not. Writers do not take a global log lock ([ADR 0002](adr/0002-ordered-log-without-a-global-lock.md)).
+See [cqrs-comparison.md](cqrs-comparison.md). In short: aggregates, given/when/then tests, declared projections (background and on request; inline is refused), queries, process managers, timers, an outbox and upcasting exist in this repository and shipped in 0.2.0; the crates.io 0.1.0 crates do not have them. An inbox, sagas with correlation, persistent snapshots, live subscription queries and a broker abstraction do not. Writers do not take a global log lock ([ADR 0002](adr/0002-ordered-log-without-a-global-lock.md)).

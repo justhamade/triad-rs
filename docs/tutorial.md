@@ -17,11 +17,11 @@ You will build `Task`, a to-do item that can be created, completed and reopened.
 | 8 | Tests and the committed model snapshot |
 | 9 | An HTTP service |
 | 10 | Postgres persistence |
-| 11 | A server-rendered UI (this repository's binary; not the published 0.1.0 tool) |
+| 11 | A server-rendered UI (`cargo triad new --with web`) |
 
 > **Where do you build it?** Two ways. The model code is the same. If you only want a project that already passes the gate, stop after the [quickstart](quickstart.md). This tutorial writes the aggregate by hand.
 >
-> - **A. Standalone.** Follow the [quickstart install](quickstart.md#1-install-and-create-a-project). The published 0.1.0 `cargo triad new` writes a git dependency; replace it with `version = "=0.1.0"` as that page shows, or use this repository's binary with `cargo triad new tasks --version 0.1.0`. Commands below are written `cargo triad -p tasks-triad ...`. In a standalone project, drop `-p tasks-triad`. Steps 9 and 10 need the HTTP and Postgres crates. On 0.1.0 those crates exist, but `cargo triad new --with postgres` exists only in this tree's binary. A 0.1.0 project does not have `#[derive(Variants, DomainError)]`; this tutorial writes the declaration by hand, which 0.1.0 accepts.
+> - **A. Standalone.** Follow the [quickstart install](quickstart.md#1-install-and-create-a-project). The published 0.2.0 `cargo triad new` pins `=0.2.0` from crates.io. For a 0.1.0 project, use `cargo triad new tasks --version 0.1.0`. Commands below are written `cargo triad -p tasks-triad ...`. In a standalone project, drop `-p tasks-triad`. Steps 9 and 10 need the HTTP and Postgres crates; `cargo triad new --with postgres` is in 0.2.0. A 0.1.0 project does not have `#[derive(Variants, DomainError)]`; this tutorial writes the declaration by hand, which 0.1.0 also accepts.
 > - **B. In a clone of this repository.** What CI checks. The `$ ` blocks below are re-run from the clone by `scripts/check-docs.sh`. See [CONTRIBUTING.md](../CONTRIBUTING.md).
 >
 > The finished `examples/tasks/src/lib.rs`, dropped into a project from this tree's `cargo triad new tasks`, passes `cargo triad check --strict` with 9 scenarios. Step 8's snapshot test is written for the clone. In a standalone project, the generated `tests/spec.rs` is the spec test, and the snapshot file is optional.
@@ -562,9 +562,9 @@ role = "adapter"
 [dependencies]
 tasks = { path = "../tasks" }
 # Option B, inside this repository. Option A (standalone) uses the crates.io names instead:
-#   triad-runtime = { package = "triad-rs-runtime", version = "=0.1.0" }
-#   triad-http = { package = "triad-rs-http", version = "=0.1.0" }
-#   triad-store-postgres = { package = "triad-rs-store-postgres", version = "=0.1.0" }
+#   triad-runtime = { package = "triad-rs-runtime", version = "=0.2.0" }
+#   triad-http = { package = "triad-rs-http", version = "=0.2.0" }
+#   triad-store-postgres = { package = "triad-rs-store-postgres", version = "=0.2.0" }
 triad-runtime = { path = "../../crates/triad-runtime" }
 triad-http = { path = "../../crates/triad-http" }
 triad-store-postgres = { path = "../../crates/triad-store-postgres" }
@@ -673,11 +673,11 @@ Create a task, stop the server, start it again, and `GET` the task: it is still 
 - `triad_outbox`: every change, in the same transaction, for a relay;
 - `triad_log`: a global ordered log (state-stored events are in it too).
 
-It also creates `triad_checkpoints`, `triad_idempotency` and `triad_timers` for projections, idempotency keys and timers ([patterns.md](patterns.md)). The published 0.1.0 store created only events, states and the outbox. This repository's store is the longer list. The migration history is in [upgrading.md](upgrading.md#postgres).
+It also creates `triad_checkpoints`, `triad_idempotency` and `triad_timers` for projections, idempotency keys and timers ([patterns.md](patterns.md)). The published 0.1.0 store created only events, states and the outbox; 0.2.0 is the longer list. The migration history is in [upgrading.md](upgrading.md#postgres).
 
 ## Step 11 — add a UI
 
-This step is not part of the published 0.1.0 walk. `cargo triad new tasks --with web`, from a binary built in this repository, scaffolds the same `Task` aggregate with a server-rendered UI: Maud templates, forms that post commands, and a live page. The guide is [web.md](web.md). `examples/bank-web` is the reference account page. There is no separate `tasks-web` crate; the scaffold is the tasks UI.
+`cargo triad new tasks --with web` (crates.io 0.2.0, or a binary built in this repository) scaffolds the same `Task` aggregate with a server-rendered UI: Maud templates, forms that post commands, and a live page. The guide is [web.md](web.md). `examples/bank-web` is the reference account page. There is no separate `tasks-web` crate; the scaffold is the tasks UI.
 
 Templates format values through domain types. A `Money` type with `Display` shows `$12.99`. Dividing cents in the template shows the wrong dollars. That rule is also in [AGENTS.md](../AGENTS.md).
 
