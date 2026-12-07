@@ -12,7 +12,7 @@ authors = ["triad-rs contributors"]
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 schemars = "1"
 thiserror = "2"
 triad-core = { package = "triad-rs-core", path = "crates/triad-core", version = "0.2.1" }
