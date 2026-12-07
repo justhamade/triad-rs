@@ -1,19 +1,92 @@
 name: release
-# On a version tag (v*) this verifies the release, dry-runs a workspace publish,
-# then (after approval of the `release` environment) publishes to crates.io with
-# Trusted Publishing. See docs/publishing.md.
+# On push to main, release-plz opens or updates a lockstep release PR, and
+# after that PR merges it tags vX.Y.Z. A tag created with GITHUB_TOKEN does
+# not start other workflows, so this file then dispatches itself on the new
+# tag (`workflow_dispatch` is an official exception; no PAT).
+# On a v* tag (that dispatch, or a human tag push): verify, dry-run, then
+# publish to crates.io with Trusted Publishing in environment `release`.
+# The OIDC job must stay in this file: crates.io publishers are registered
+# for workflow `release.yml` + environment `release`. See docs/publishing.md.
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
-# Least privilege. Only the publish job sets id-token: write, and only at the job
-# level (a job's permissions replace these rather than adding to them).
+# Least privilege. Job permissions replace these rather than adding to them.
+# Only the publish job sets id-token: write.
 permissions:
   contents: read
 
 jobs:
+  release-plz-release:
+    name: release-plz tag
+    if: github.repository == 'justhamade/triad-rs' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write # gh workflow run of this file on the new tag
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # action pin; toolchain input selects the compiler
+        with:
+          toolchain: stable
+      # publish = false in release-plz.toml: this step tags and creates the
+      # GitHub Release only. crates.io upload stays in the publish job below.
+      - name: Tag the release
+        id: release-plz
+        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+        with:
+          command: release
+          version: "0.5.0"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Always run this step, even when release-plz reports no new releases.
+      # If a previous run created vX.Y.Z but gh workflow run failed, a re-run
+      # sees the existing tag, returns no releases, and must still dispatch
+      # when that tag points at this commit. scripts/release_dispatch.py
+      # skips only if a release.yml run on the tag is already in progress or
+      # succeeded, or the crates are already on crates.io at that version.
+      # The ref must be vX.Y.Z and peel to GITHUB_SHA. workflow_dispatch
+      # works with GITHUB_TOKEN (no PAT).
+      - name: Start verify and publish on the release tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASES: ${{ steps.release-plz.outputs.releases }}
+        run: python3 scripts/release_dispatch.py
+
+  release-plz-pr:
+    name: release-plz PR
+    needs: [release-plz-release]
+    if: github.repository == 'justhamade/triad-rs' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency:
+      group: release-plz-pr-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # action pin; toolchain input selects the compiler
+        with:
+          toolchain: stable
+      - name: Open or update the release PR
+        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+        with:
+          command: release-pr
+          version: "0.5.0"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   verify:
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -37,7 +110,6 @@ jobs:
         with:
           fetch-depth: 0
       - name: The tagged commit is on main
-        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           set -euo pipefail
           git fetch origin main --no-tags
@@ -58,7 +130,6 @@ jobs:
             target
           key: cargo-release-${{ hashFiles('**/Cargo.lock') }}
       - name: The tag matches the workspace version
-        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -92,6 +163,7 @@ jobs:
           TRIAD_TEST_DATABASE_URL: postgres://triad:triad@localhost:5432/triad
 
   dry-run:
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: verify
     runs-on: ubuntu-latest
     steps:

@@ -117,24 +117,66 @@ the path for later releases.
 
 Trusted Publishing is on for all eight crates: owner `justhamade`, repository `triad-rs`,
 workflow `release.yml`, environment `release`. The GitHub `release` environment requires
-Justin as a reviewer and is limited to `v*` tags.
+Justin as a reviewer and is limited to `v*` tags. Agents never merge the release PR, tag,
+push tags, or run a command marked **(uploads)** unless asked.
 
-1. Merge the version bump and changelog into `main`. Do not publish from a feature branch.
-   The next release still needs an explicit go-ahead. Agents never tag, push tags, or run a
-   command marked **(uploads)** unless asked.
-2. Tag and push: `git tag -a vX.Y.Z -m "triad-rs X.Y.Z" && git push origin vX.Y.Z`.
-3. The `release` workflow checks that the tagged commit is on `origin/main`, that the tag
-   equals the single version of every publishable crate (from `cargo metadata`, not a
+[release-plz](https://release-plz.dev) prepares the version bump and changelog, and it
+tags `vX.Y.Z` after that PR merges. It does **not** publish to crates.io. Publishing stays
+in `.github/workflows/release.yml` so the OIDC token is issued for the workflow file and
+environment registered on crates.io, and so `scripts/release_publish.py` can skip versions
+already on the registry, publish remaining libraries first, and publish `cargo-triad` last.
+A tag created with `GITHUB_TOKEN` does not start other workflows, so the same workflow
+dispatches itself on the new tag (`workflow_dispatch` is an official exception; there is
+no PAT).
+
+1. Merge ordinary work into `main` with Conventional Commits. Do not bump crate versions
+   or write the release changelog by hand, and do not publish from a feature branch.
+2. On each push to `main`, the `release-plz PR` job opens or updates a release PR
+   (`chore: release vX.Y.Z`). All eight publishable crates stay on one shared
+   `[workspace.package]` version (`version_group = "triad-rs"` in `release-plz.toml`);
+   the tag check fails if they diverge. Commits since `v0.2.0` are ci and docs only, so
+   the first PR should be `0.2.1`.
+3. GitHub Actions can open that PR only if the repository allows it: Settings → Actions →
+   General → Workflow permissions → check **Allow GitHub Actions to create and approve
+   pull requests** → Save. The default token remains read-only unless a job asks for write.
+   Do not change this setting from a script; the owner does it in the UI. That checkbox
+   lets `GITHUB_TOKEN` open the PR. It does **not** approve the `pull_request` workflow
+   runs that token starts: GitHub leaves those (`opened`, `synchronize`, `reopened`)
+   pending until someone with write access approves them. The 0.2.1 PR (and later
+   release PRs) will sit with required checks pending until that approval. Keep a human
+   review of the release PR itself; the `release` environment reviewer is still the
+   crates.io gate.
+4. Review the release PR (versions, `CHANGELOG.md`, lockfile if it changed). release-plz
+   may omit commits that only touched `.github/`, `docs/`, or `scripts/`; add those
+   notes on the PR if they matter. Merge it when you want to cut that release.
+5. The merge push to `main` runs `release-plz tag`, which creates the annotated tag
+   `vX.Y.Z` and a GitHub Release, then `scripts/release_dispatch.py` dispatches this
+   same `release.yml` workflow on that tag. The script only accepts a `vX.Y.Z` ref that
+   peels to the commit that triggered the job.
+6. On the tag, the workflow checks that the tagged commit is on `origin/main`, that the
+   tag equals the single version of every publishable crate (from `cargo metadata`, not a
    hard-coded package name), runs `scripts/check.sh`, and runs
    `cargo publish --workspace --dry-run --locked`.
-4. The `publish` job then waits for Justin to approve the `release` environment deployment.
-5. After approval, the job exchanges a GitHub OIDC identity for a short-lived crates.io
+7. The `publish` job then waits for Justin to approve the `release` environment deployment.
+8. After approval, the job exchanges a GitHub OIDC identity for a short-lived crates.io
    token (`rust-lang/crates-io-auth-action`) and runs `scripts/release_publish.py --publish`.
    That script skips crate versions already on crates.io, publishes the remaining libraries
    with `cargo publish --workspace --locked --exclude cargo-triad` (and `--exclude` for
    already-published libraries), then publishes `cargo-triad` last. The action revokes the
    token when the job ends. The token lasts at most 30 minutes (current docs:
    <https://crates.io/docs/trusted-publishing>).
+
+To tag by hand instead (for example if release-plz did not run): from a commit already on
+`main`, `git tag -a vX.Y.Z -m "triad-rs X.Y.Z" && git push origin vX.Y.Z`. A human tag
+push starts the same verify, dry-run, and publish jobs. Do not add a PAT secret to this
+repository for releases.
+
+If `gh workflow run` fails after the tag exists, the tag job is red and release-plz will
+not create the tag again. Re-run the `release-plz tag` job: when `vX.Y.Z` points at that
+commit, `scripts/release_dispatch.py` dispatches again, unless a `release.yml` run on the
+tag is already in progress or has succeeded, or all eight crates are already on crates.io
+at that version. It does not go green after skipping a needed dispatch. Manual recovery
+is `gh workflow run release.yml --ref vX.Y.Z`.
 
 **Revoke the API token used for the 0.2.0 publish only after this job has published a
 version successfully.** Until then, keep the token: a failure in the first Actions publish
@@ -176,8 +218,9 @@ upload.
 - [x] Configure all eight Trusted Publishers (owner `justhamade`, repository `triad-rs`,
   workflow `release.yml`, environment `release`) and the protected `release` environment
   (required reviewer: justhamade; `v*` tags).
-- [ ] Merge the PR that enables the `publish` job in `.github/workflows/release.yml`, then
-  confirm the replacement path on the next `v*` tag.
+- [x] Merge the PR that enables the `publish` job in `.github/workflows/release.yml`
+  (#101, #102). Confirm the replacement path on the next `v*` tag (the first
+  release-plz release, expected `0.2.1`).
 - [ ] After the first successful Actions publish, revoke the API token used for the 0.2.0
   publish.
 - [ ] Decide whether to retain the round-1 billing app as a permanent repository, with a
@@ -197,19 +240,19 @@ person can release, because it:
   already, the repository on GitHub or GitLab, and you as an owner);
 - puts a human gate in front of the upload (a GitHub environment with required reviewers).
 
-[`.github/workflows/release.yml`](../.github/workflows/release.yml) does this. It runs on version
-tags (`v*`), checks that the tagged commit is on `main` and that the tag equals the version of
-every publishable crate, runs `scripts/check.sh` (fmt, clippy, tests, denylist) and
-`cargo publish --workspace --dry-run --locked`, then waits for approval of the `release`
-environment and publishes with Trusted Publishing (`scripts/release_publish.py`). The flow is
-in [Cutting a release](#cutting-a-release).
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) does this, together with
+[`release-plz.toml`](../release-plz.toml). release-plz opens the version-and-changelog PR
+and tags `vX.Y.Z`. The tag run checks that the commit is on `main` and that the tag equals
+the version of every publishable crate, runs `scripts/check.sh` (fmt, clippy, tests,
+denylist) and `cargo publish --workspace --dry-run --locked`, then waits for approval of
+the `release` environment and publishes with Trusted Publishing
+(`scripts/release_publish.py`). The flow is in [Cutting a release](#cutting-a-release).
 
-Tools that automate more of the loop (none are set up here; all exist on crates.io):
+Other tools that exist on crates.io, not set up here:
 
 | Tool | What it does |
 |---|---|
-| [release-plz](https://release-plz.dev) | Opens a release PR that bumps versions and the changelog from conventional commits, and publishes on merge. Works with Trusted Publishing |
-| [cargo-release](https://github.com/crate-ci/cargo-release) | Local command: bumps versions, tags, publishes, pushes. Good for manual releases |
+| [cargo-release](https://github.com/crate-ci/cargo-release) | Local command: bumps versions, tags, publishes, pushes. Good for a one-off manual release if release-plz is not used |
 | [cargo-dist](https://github.com/axodotdev/cargo-dist) | Builds prebuilt binaries for several platforms and attaches them to a GitHub Release, with installer scripts. The right tool for shipping `cargo-triad` without a Rust toolchain |
 | [cargo-binstall](https://github.com/cargo-bins/cargo-binstall) | Lets users run `cargo binstall cargo-triad` and download a prebuilt binary instead of compiling. It reads `[package.metadata.binstall]` from `Cargo.toml` (or guesses the GitHub Releases layout), so it pairs with cargo-dist. **Planned**; not configured |
 
@@ -217,20 +260,18 @@ For a framework whose users are Rust developers, `cargo install cargo-triad` (co
 fine. Prebuilt binaries become worthwhile when people who do not have Rust installed need the tool.
 
 
-## Release notes (prepared, not enabled)
+## Release notes
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
 (see [CONTRIBUTING.md](../CONTRIBUTING.md#commit-messages)). CI lints them on
 every push to `main` (`.github/workflows/commitlint.yml`,
 `commitlint.config.mjs`).
 
-[git-cliff](https://git-cliff.org) reads `cliff.toml` and writes `CHANGELOG.md`.
-Until a release is tagged, the latest changes stay under **Unreleased**. Regenerate
-with `git-cliff --unreleased -o CHANGELOG.md` (git-cliff 2.10 is enough). This is
-**not wired to publish**: there is no workflow that creates a GitHub Release or
-runs `git-cliff` on a tag. Tools such as [release-plz](https://release-plz.dev/)
-or `cargo-release` can be added later; they must stay dry-run until Justin
-approves a first tag and a crates.io publish.
+[release-plz](https://release-plz.dev) uses [git-cliff](https://git-cliff.org) with
+`cliff.toml` to write `CHANGELOG.md` on the release PR, then creates the GitHub
+Release when it tags `vX.Y.Z`. To preview locally: `git-cliff --unreleased -o CHANGELOG.md`
+(git-cliff 2.10 is enough). Regenerating that file by hand is optional; do not tag or
+publish from it.
 
 ## Verified
 

@@ -1,16 +1,16 @@
 # git-cliff configuration for triad-rs release notes.
-# Generate (does not publish or tag):
+# release-plz uses this file (`changelog_config` in release-plz.toml) when it
+# writes CHANGELOG.md on the release PR. Generate locally without tagging:
 #   git-cliff --unreleased -o CHANGELOG.md
-# The first published release is not tagged yet; keep the output under
-# [Unreleased] until Justin approves a tag. See docs/publishing.md.
+# See docs/publishing.md.
 
 [changelog]
 header = """
 # Changelog
 
 All notable changes to triad-rs are documented here. This file is generated
-by [git-cliff](https://git-cliff.org) from Conventional Commits. It is not
-published automatically.
+by [git-cliff](https://git-cliff.org) from Conventional Commits. release-plz
+updates it on the release PR.
 """
 body = """
 {% if version %}\
