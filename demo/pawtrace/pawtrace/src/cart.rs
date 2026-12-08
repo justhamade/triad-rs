@@ -885,6 +885,14 @@ fn check_out() -> Command<Cart, CheckOut> {
                         ..ok.clone()
                     })
                     .then("command is rejected with invalid_postal_code"),
+                scenario("The checkout email is stored trimmed and lower-case")
+                    .given_events(ready_cart())
+                    .when(CheckOut {
+                        email: "  Maya@Example.COM ".into(),
+                        ..ok.clone()
+                    })
+                    .then("command emits CheckedOut")
+                    .and(r#"event has email "maya@example.com""#),
                 scenario("An email without a domain is rejected")
                     .given_events(ready_cart())
                     .when(CheckOut {

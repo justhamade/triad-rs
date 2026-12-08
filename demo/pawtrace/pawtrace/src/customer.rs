@@ -504,6 +504,11 @@ fn register() -> Command<Customer, Register> {
                 scenario("A bad email is rejected")
                     .when(Register { name: "Maya".into(), email: "maya".into() })
                     .then("command is rejected with invalid_email"),
+                scenario("The email is stored trimmed and lower-case, as login reads it")
+                    .when(Register { name: "Maya Chen".into(), email: "  Maya@Example.COM ".into() })
+                    .then("command emits Registered")
+                    .and(r#"event has email "maya@example.com""#)
+                    .and(r#"state has email "maya@example.com""#),
             ]
         })
 }
@@ -558,6 +563,16 @@ fn update_profile() -> Command<Customer, UpdateProfile> {
                         phone: String::new(),
                     })
                     .then("command is rejected with missing_name"),
+                scenario("An updated email is stored trimmed and lower-case")
+                    .given_events([signed.clone().into()])
+                    .when(UpdateProfile {
+                        name: "Maya Chen".into(),
+                        email: " Maya.Chen@Example.COM ".into(),
+                        phone: String::new(),
+                    })
+                    .then("command emits ProfileUpdated")
+                    .and(r#"event has email "maya.chen@example.com""#)
+                    .and(r#"state has email "maya.chen@example.com""#),
                 scenario("Updating to a bad email is rejected")
                     .given_events([signed.into()])
                     .when(UpdateProfile {
