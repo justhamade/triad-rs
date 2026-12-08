@@ -10,20 +10,77 @@ use triad_core::catalog::{AggregateModel, Catalog};
 
 /// Form fields whose name starts with this prefix are UI-only: they are never decoded into the
 /// command (for example the idempotency key [`CommandForm`] adds).
+///
+/// ```
+/// use triad_web::{IDEMPOTENCY_FIELD, UI_FIELD_PREFIX, decode_command};
+///
+/// let catalog = bank::app().catalog();
+/// let account = catalog.aggregate("Account").unwrap();
+/// let pairs = [
+///     (IDEMPOTENCY_FIELD.to_owned(), "k-1".to_owned()),
+///     ("_hint".to_owned(), "ignored".to_owned()),
+///     ("amount_cents".to_owned(), "5".to_owned()),
+/// ];
+/// assert!(IDEMPOTENCY_FIELD.starts_with(UI_FIELD_PREFIX));
+/// let command = decode_command(account, "Deposit", &pairs).unwrap();
+/// assert_eq!(command, serde_json::json!({"Deposit": {"amount_cents": 5}}));
+/// ```
 pub const UI_FIELD_PREFIX: &str = "_";
 
 /// The hidden field naming the [`Feature::view`](crate::Feature::view) a form wants back.
+///
+/// ```
+/// use triad_web::CommandForm;
+/// use triad_web::VIEW_FIELD;
+/// use triad_web::maud::html;
+///
+/// let id = "acc-1".to_owned();
+/// let html = CommandForm::new::<bank::Account>(&id, "Deposit").view("badge").render(html! {}).into_string();
+/// assert!(html.contains(&format!(r#"name="{VIEW_FIELD}" value="badge""#)));
+/// ```
 pub const VIEW_FIELD: &str = "_triad_view";
 
 /// The hidden field telling apart several forms for one command on one page (one per cart
 /// line). See [`CommandForm::instance`].
+///
+/// ```
+/// use triad_web::CommandForm;
+/// use triad_web::INSTANCE_FIELD;
+/// use triad_web::maud::html;
+///
+/// let id = "acc-1".to_owned();
+/// let html = CommandForm::new::<bank::Account>(&id, "Withdraw").instance("line-2").render(html! {}).into_string();
+/// assert!(html.contains(&format!(r#"name="{INSTANCE_FIELD}" value="line-2""#)));
+/// ```
 pub const INSTANCE_FIELD: &str = "_triad_form";
 
 /// The hidden field holding a fresh idempotency key, so a double-submitted form runs once.
+///
+/// ```
+/// use triad_web::CommandForm;
+/// use triad_web::IDEMPOTENCY_FIELD;
+/// use triad_web::maud::html;
+///
+/// let id = "acc-1".to_owned();
+/// let first = CommandForm::new::<bank::Account>(&id, "Deposit").render(html! {}).into_string();
+/// let second = CommandForm::new::<bank::Account>(&id, "Deposit").render(html! {}).into_string();
+/// assert!(first.contains(&format!(r#"name="{IDEMPOTENCY_FIELD}""#)));
+/// assert_ne!(first, second, "every render gets a fresh key");
+/// ```
 pub const IDEMPOTENCY_FIELD: &str = "_triad_key";
 
 /// The hidden field holding the aggregate version the form was rendered at. See
 /// [`CommandForm::expect_version`].
+///
+/// ```
+/// use triad_web::CommandForm;
+/// use triad_web::VERSION_FIELD;
+/// use triad_web::maud::html;
+///
+/// let id = "acc-1".to_owned();
+/// let html = CommandForm::new::<bank::Account>(&id, "Deposit").expect_version(3).render(html! {}).into_string();
+/// assert!(html.contains(&format!(r#"name="{VERSION_FIELD}" value="3""#)));
+/// ```
 pub const VERSION_FIELD: &str = "_triad_version";
 
 /// A form that sends one command of aggregate `A` with Datastar's form mode.
@@ -56,6 +113,15 @@ impl CommandForm {
     /// A form for `variant` (a command's wire name; use the `Variants` constants, for example
     /// `AccountCommand::DEPOSIT`, so a typo fails to compile) on the aggregate with this id,
     /// mounted at the default base path (`Account` → `/accounts`).
+    ///
+    /// ```
+    /// use bank::AccountCommand;
+    /// use triad_web::CommandForm;
+    ///
+    /// let id = "acc-1".to_owned();
+    /// let form = CommandForm::new::<bank::Account>(&id, AccountCommand::DEPOSIT);
+    /// assert_eq!(form.url(), "/accounts/acc-1/commands/Deposit");
+    /// ```
     pub fn new<A: Aggregate>(id: &A::Id, variant: &str) -> Self {
         Self {
             aggregate: A::NAME,
@@ -69,6 +135,14 @@ impl CommandForm {
     }
 
     /// The same form for a feature mounted under another base path.
+    ///
+    /// ```
+    /// use triad_web::CommandForm;
+    ///
+    /// let id = "acc-1".to_owned();
+    /// let form = CommandForm::new::<bank::Account>(&id, "Deposit").at("/app/accounts/");
+    /// assert_eq!(form.url(), "/app/accounts/acc-1/commands/Deposit");
+    /// ```
     #[must_use]
     pub fn at(mut self, base: &str) -> Self {
         base.trim_end_matches('/').clone_into(&mut self.base);
@@ -79,6 +153,17 @@ impl CommandForm {
     /// view: for a form that sits outside the view it changes (an "Add to cart" button on a
     /// product page, whose result is the cart badge). Such a form gets a new key after each
     /// send but keeps its inputs.
+    ///
+    /// ```
+    /// use triad_web::CommandForm;
+    /// use triad_web::maud::html;
+    ///
+    /// // On the account page, outside the badge view: the answer re-renders the badge.
+    /// let id = "acc-1".to_owned();
+    /// let form = CommandForm::new::<bank::Account>(&id, "Deposit").view("badge");
+    /// let html = form.render(html! { input name="amount_cents" value="100" type="hidden"; button { "Add $1" } });
+    /// assert!(html.into_string().contains(r#"value="badge""#));
+    /// ```
     #[must_use]
     pub fn view(mut self, name: &'static str) -> Self {
         self.view = Some(name);
@@ -87,6 +172,17 @@ impl CommandForm {
 
     /// Tells this form apart from other forms for the same command on the same page (a
     /// "Remove" button on every cart line): it gets its own element id, error slot and key.
+    ///
+    /// ```
+    /// use triad_web::CommandForm;
+    ///
+    /// let id = "acc-1".to_owned();
+    /// let one = CommandForm::new::<bank::Account>(&id, "Withdraw").instance("rent");
+    /// let two = CommandForm::new::<bank::Account>(&id, "Withdraw").instance("food");
+    /// assert_ne!(one.dom_id(), two.dom_id());
+    /// assert_ne!(one.error_id(), two.error_id());
+    /// assert_eq!(one.url(), two.url());
+    /// ```
     #[must_use]
     pub fn instance(mut self, name: &str) -> Self {
         self.instance = Some(name.to_owned());
@@ -99,6 +195,21 @@ impl CommandForm {
     /// edit) is a conflict: the command is not run, the view is rendered again from the saved
     /// state, and the form says why. Use it for edits that overwrite a value; leave it off for
     /// changes that add up, such as a stock movement.
+    ///
+    /// ```
+    /// use triad_web::maud::{Markup, html};
+    /// use triad_web::{CommandForm, View};
+    ///
+    /// fn rename(view: View<'_, bank::Account>) -> Markup {
+    ///     CommandForm::new::<bank::Account>(view.id, "Deposit")
+    ///         .expect_version(view.version)
+    ///         .render(html! { input name="amount_cents" type="number" required; button { "Deposit" } })
+    /// }
+    /// let id = "acc-1".to_owned();
+    /// let state = bank::Account::default();
+    /// let html = rename(View { id: &id, state: &state, version: 7 }).into_string();
+    /// assert!(html.contains(r#"name="_triad_version" value="7""#));
+    /// ```
     #[must_use]
     pub fn expect_version(mut self, version: u64) -> Self {
         self.version = Some(version);
@@ -106,12 +217,27 @@ impl CommandForm {
     }
 
     /// `Aggregate.Variant`, as the catalog and `cargo triad query` name the command.
+    ///
+    /// ```
+    /// use triad_web::CommandForm;
+    ///
+    /// let id = "acc-1".to_owned();
+    /// assert_eq!(CommandForm::new::<bank::Account>(&id, "Deposit").command(), "Account.Deposit");
+    /// ```
     #[must_use]
     pub fn command(&self) -> String {
         format!("{}.{}", self.aggregate, self.variant)
     }
 
     /// The URL the form posts to.
+    ///
+    /// ```
+    /// use triad_web::CommandForm;
+    ///
+    /// // Ids and variants are percent-encoded as path segments.
+    /// let id = "acc 1/2".to_owned();
+    /// assert_eq!(CommandForm::new::<bank::Account>(&id, "Deposit").url(), "/accounts/acc%201%2F2/commands/Deposit");
+    /// ```
     #[must_use]
     pub fn url(&self) -> String {
         format!(
@@ -123,6 +249,15 @@ impl CommandForm {
     }
 
     /// The form element's `id`.
+    ///
+    /// ```
+    /// use triad_web::CommandForm;
+    ///
+    /// let id = "acc-1".to_owned();
+    /// let form = CommandForm::new::<bank::Account>(&id, "Deposit");
+    /// assert_eq!(form.dom_id(), "account-acc-1-deposit");
+    /// assert_eq!(form.instance("a").dom_id(), "account-acc-1-deposit--a");
+    /// ```
     #[must_use]
     pub fn dom_id(&self) -> String {
         instance_dom_id(
@@ -132,6 +267,17 @@ impl CommandForm {
     }
 
     /// The `id` of the element that shows this form's error.
+    ///
+    /// ```
+    /// use triad_web::CommandForm;
+    /// use triad_web::maud::html;
+    ///
+    /// let id = "acc-1".to_owned();
+    /// let form = CommandForm::new::<bank::Account>(&id, "Deposit");
+    /// assert_eq!(form.error_id(), "account-acc-1-deposit-error");
+    /// // The slot is inside the rendered form; point `aria-describedby` at it.
+    /// assert!(form.render(html! {}).into_string().contains(&format!(r#"id="{}""#, form.error_id())));
+    /// ```
     #[must_use]
     pub fn error_id(&self) -> String {
         format!("{}-error", self.dom_id())
@@ -139,6 +285,22 @@ impl CommandForm {
 
     /// The `<form>` element around your inputs, with the Datastar submit action, a fresh
     /// idempotency key and an empty error slot.
+    ///
+    /// ```
+    /// use triad_web::CommandForm;
+    /// use triad_web::maud::html;
+    ///
+    /// let id = "acc-1".to_owned();
+    /// let form = CommandForm::new::<bank::Account>(&id, "Withdraw");
+    /// let html = form
+    ///     .render(html! {
+    ///         label { "Amount (cents)" input name="amount_cents" type="number" min="1" required; }
+    ///         button { "Withdraw" }
+    ///     })
+    ///     .into_string();
+    /// assert!(html.starts_with(r#"<form id="account-acc-1-withdraw" class="triad-form""#));
+    /// assert!(html.contains(r#"role="alert""#));
+    /// ```
     #[must_use]
     pub fn render(&self, fields: Markup) -> Markup {
         let action = format!(
@@ -177,6 +339,17 @@ pub(crate) fn error_slot(id: &str, message: &str) -> Markup {
 
 /// A signal name Datastar sets to `true` while the form's request is in flight. Use it to
 /// disable the submit button: `button data-attr:disabled=(triad_web::busy(&form))`.
+///
+/// ```
+/// use triad_web::maud::html;
+/// use triad_web::{CommandForm, busy};
+///
+/// let id = "acc-1".to_owned();
+/// let form = CommandForm::new::<bank::Account>(&id, "Deposit");
+/// let html = form.render(html! { button data-attr:disabled=(busy(&form)) { "Deposit" } }).into_string();
+/// assert_eq!(busy(&form), "$_busy_account_acc_1_deposit");
+/// assert!(html.contains(r#"data-attr:disabled="$_busy_account_acc_1_deposit""#));
+/// ```
 #[must_use]
 pub fn busy(form: &CommandForm) -> String {
     format!("${}", indicator_signal(&form.dom_id()))
@@ -250,6 +423,15 @@ fn js_string(raw: &str) -> String {
 
 /// Why a submitted form could not become a command. `detail` is for developers (shown on the
 /// page in debug builds); release builds show a generic message.
+///
+/// ```
+/// use triad_web::decode_command;
+///
+/// let catalog = bank::app().catalog();
+/// let pairs = [("amount_cent".to_owned(), "5".to_owned())];
+/// let error = decode_command(catalog.aggregate("Account").unwrap(), "Deposit", &pairs).unwrap_err();
+/// assert!(error.detail.contains("amount_cent"), "{error}");
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FormError {
     /// What went wrong, naming the command and field.
@@ -305,6 +487,19 @@ pub(crate) enum Kind {
 /// # Errors
 /// The command is not declared, a field is unknown, missing, repeated or not a valid value, or
 /// the field's type cannot come from a form (nested objects and lists).
+///
+/// ```
+/// use triad_web::decode_command;
+///
+/// let catalog = bank::app().catalog();
+/// let account = catalog.aggregate("Account").unwrap();
+/// let pairs = |list: &[(&str, &str)]| -> Vec<(String, String)> {
+///     list.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect()
+/// };
+/// let open = decode_command(account, "Open", &pairs(&[("owner", "ada"), ("overdraft_limit_cents", "0")])).unwrap();
+/// assert_eq!(open, serde_json::json!({"Open": {"owner": "ada", "overdraft_limit_cents": 0}}));
+/// assert!(decode_command(account, "Deposit", &pairs(&[("amount_cents", "ten")])).is_err());
+/// ```
 pub fn decode_command(
     model: &AggregateModel,
     variant: &str,
@@ -608,6 +803,17 @@ fn distance(a: &str, b: &str) -> usize {
 }
 
 /// A form that does not match the catalog, found by [`check_forms`].
+///
+/// ```
+/// use triad_web::check_forms;
+///
+/// let catalog = bank::app().catalog();
+/// let html = r#"<form data-triad-command="Account.Depost"><button>Go</button></form>"#;
+/// let problem = &check_forms(&catalog, "accounts::views", html)[0];
+/// assert_eq!(problem.source, "accounts::views");
+/// assert_eq!(problem.command, "Account.Depost");
+/// assert!(problem.to_string().starts_with("accounts::views: form for Account.Depost: "));
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FormProblem {
     /// Where the form was rendered (the label you passed, for example a view's name).
@@ -634,6 +840,23 @@ impl std::fmt::Display for FormProblem {
 ///
 /// [`WebApp::check_forms`](crate::WebApp::check_forms) runs this over every feature's example
 /// states; call it directly for pages you render yourself.
+///
+/// ```
+/// use triad_web::CommandForm;
+/// use triad_web::check_forms;
+/// use triad_web::maud::html;
+///
+/// let catalog = bank::app().catalog();
+/// let id = "acc-1".to_owned();
+/// let good = CommandForm::new::<bank::Account>(&id, "Deposit")
+///     .render(html! { input name="amount_cents" type="number" required; button { "Deposit" } })
+///     .into_string();
+/// assert!(check_forms(&catalog, "home", &good).is_empty());
+///
+/// // The required `amount_cents` has no input.
+/// let missing = CommandForm::new::<bank::Account>(&id, "Deposit").render(html! { button { "Deposit" } }).into_string();
+/// assert_eq!(check_forms(&catalog, "home", &missing).len(), 1);
+/// ```
 #[must_use]
 pub fn check_forms(catalog: &Catalog, source: &str, html: &str) -> Vec<FormProblem> {
     let mut problems = Vec::new();

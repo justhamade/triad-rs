@@ -26,6 +26,19 @@ use crate::live::{Hub, QueryHub, Render, WatchQuery};
 use crate::sse::{Mode, PatchElements, patch_elements};
 
 /// What a view gets: the aggregate's id, its current state and version.
+///
+/// ```
+/// use triad_web::maud::{Markup, html};
+/// use triad_web::View;
+///
+/// fn summary(view: View<'_, bank::Account>) -> Markup {
+///     html! { p { (view.id) ": " (view.state.balance_cents) " cents, v" (view.version) } }
+/// }
+/// let id = "acc-1".to_owned();
+/// let state = bank::Account::default();
+/// let html = summary(View { id: &id, state: &state, version: 0 }).into_string();
+/// assert_eq!(html, "<p>acc-1: 0 cents, v0</p>");
+/// ```
 #[derive(Debug)]
 pub struct View<'a, A: Aggregate> {
     /// The aggregate instance being shown.
@@ -37,6 +50,14 @@ pub struct View<'a, A: Aggregate> {
 }
 
 /// Why a request was refused by [`Feature::authorize`]. The message is shown to the user.
+///
+/// ```
+/// use axum::http::StatusCode;
+/// use triad_web::Denied;
+///
+/// let denied = Denied::forbidden("Only the owner can see this account.");
+/// assert_eq!(denied.status, StatusCode::FORBIDDEN);
+/// ```
 #[derive(Clone, Debug)]
 pub struct Denied {
     /// The status for page requests (live and command requests always answer 200 so Datastar
@@ -48,6 +69,13 @@ pub struct Denied {
 
 impl Denied {
     /// 401: the user must sign in.
+    ///
+    /// ```
+    /// use axum::http::StatusCode;
+    /// use triad_web::Denied;
+    ///
+    /// assert_eq!(Denied::unauthenticated("Sign in first.").status, StatusCode::UNAUTHORIZED);
+    /// ```
     #[must_use]
     pub fn unauthenticated(message: impl Into<String>) -> Self {
         Self {
@@ -57,6 +85,14 @@ impl Denied {
     }
 
     /// 403: signed in, but not allowed.
+    ///
+    /// ```
+    /// use axum::http::StatusCode;
+    /// use triad_web::Denied;
+    ///
+    /// let denied = Denied::forbidden("Not your account.");
+    /// assert_eq!((denied.status, denied.message.as_str()), (StatusCode::FORBIDDEN, "Not your account."));
+    /// ```
     #[must_use]
     pub fn forbidden(message: impl Into<String>) -> Self {
         Self {
@@ -81,6 +117,20 @@ type MapIdFn<A> = Arc<dyn Fn(&Ctx, &str) -> Result<<A as Aggregate>::Id, Denied>
 /// | `GET {base}/{id}` | The page, with the view rendered and kept live |
 /// | `GET {base}/{id}/live` | SSE: the view again whenever the aggregate changes |
 /// | `POST {base}/{id}/commands/{Variant}` | A form: decode, run the command, patch the page |
+///
+/// ```
+/// use std::sync::Arc;
+///
+/// use bank::Account;
+/// use triad_runtime::{MemoryStore, Runtime};
+/// use triad_web::maud::html;
+/// use triad_web::{Feature, WebApp};
+///
+/// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+/// let accounts = Feature::<Account, _>::new(|view| html! { p { (view.state.balance_cents) } });
+/// let web = WebApp::new(runtime).feature(accounts);
+/// assert_eq!(web.mounted(), [("Account".to_owned(), "/accounts".to_owned())]);
+/// ```
 pub struct Feature<A: Aggregate, S> {
     base: String,
     view: ViewFn<A>,
@@ -95,6 +145,18 @@ pub struct Feature<A: Aggregate, S> {
 impl<A: Aggregate, S: Store + 'static> Feature<A, S> {
     /// A feature whose view is `view`. The view is wrapped in an element with
     /// [`view_id`](crate::view_id), so live updates and form results morph it in place.
+    ///
+    /// ```
+    /// # use std::sync::Arc;
+    /// # use bank::Account;
+    /// # use triad_runtime::{MemoryStore, Runtime};
+    /// # use triad_web::maud::html;
+    /// # use triad_web::{Feature, WebApp};
+    /// # let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// let feature = Feature::<Account, _>::new(|view| html! { p { "Balance: " (view.state.balance_cents) } });
+    /// let web = WebApp::new(runtime).feature(feature);
+    /// assert_eq!(web.ui_manifest().features[0].page, "/accounts/{id}");
+    /// ```
     pub fn new<F>(view: F) -> Self
     where
         F: Fn(View<'_, A>) -> Markup + Send + Sync + 'static,
@@ -121,6 +183,19 @@ impl<A: Aggregate, S: Store + 'static> Feature<A, S> {
     /// [`named_view_id`](crate::named_view_id); embed it with [`live_view`](crate::live_view),
     /// which keeps it live at `GET {base}/{id}/live?view={name}`. A form that sends
     /// [`CommandForm::view`](crate::CommandForm::view) gets this view back as its result.
+    ///
+    /// ```
+    /// # use std::sync::Arc;
+    /// # use bank::Account;
+    /// # use triad_runtime::{MemoryStore, Runtime};
+    /// # use triad_web::maud::html;
+    /// # use triad_web::{Feature, WebApp};
+    /// # let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// let feature = Feature::<Account, _>::new(|view| html! { p { (view.state.balance_cents) } })
+    ///     .view("badge", |view| html! { span.badge { (view.state.balance_cents) } });
+    /// let manifest = WebApp::new(runtime).feature(feature).ui_manifest();
+    /// assert_eq!(manifest.features[0].views[1].live, "/accounts/{id}/live?view=badge");
+    /// ```
     #[must_use]
     pub fn view<F>(mut self, name: &'static str, view: F) -> Self
     where
@@ -132,6 +207,19 @@ impl<A: Aggregate, S: Store + 'static> Feature<A, S> {
 
     /// Mounts the feature under another path. Forms must then use
     /// [`CommandForm::at`](crate::CommandForm::at) with the same path.
+    ///
+    /// ```
+    /// # use std::sync::Arc;
+    /// # use bank::Account;
+    /// # use triad_runtime::{MemoryStore, Runtime};
+    /// # use triad_web::maud::html;
+    /// # use triad_web::{Feature, WebApp};
+    /// # let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// let feature = Feature::<Account, _>::new(|view| html! { p { (view.state.balance_cents) } })
+    ///     .at("/app/accounts/");
+    /// let web = WebApp::new(runtime).feature(feature);
+    /// assert_eq!(web.mounted()[0].1, "/app/accounts");
+    /// ```
     #[must_use]
     pub fn at(mut self, base: &str) -> Self {
         base.trim_end_matches('/').clone_into(&mut self.base);
@@ -139,6 +227,26 @@ impl<A: Aggregate, S: Store + 'static> Feature<A, S> {
     }
 
     /// The page around the live view. The default is a heading and the view.
+    ///
+    /// ```
+    /// # use std::sync::Arc;
+    /// # use bank::Account;
+    /// # use triad_runtime::{MemoryStore, Runtime};
+    /// # use triad_web::maud::html;
+    /// # use triad_web::{Feature, WebApp};
+    /// # use tower::ServiceExt as _;
+    /// # #[tokio::main(flavor = "current_thread")]
+    /// # async fn main() {
+    /// # let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// let feature = Feature::<Account, _>::new(|view| html! { p { (view.state.balance_cents) } })
+    ///     .page(|view, live| html! { h1 { "Account " (view.id) } (live) });
+    /// let app = WebApp::new(runtime).feature(feature).build();
+    /// let request = axum::http::Request::get("/accounts/acc-1").body(axum::body::Body::empty()).unwrap();
+    /// let response = app.oneshot(request).await.unwrap();
+    /// let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    /// assert!(String::from_utf8_lossy(&body).contains("<h1>Account acc-1</h1>"));
+    /// # }
+    /// ```
     #[must_use]
     pub fn page<F>(mut self, page: F) -> Self
     where
@@ -150,6 +258,27 @@ impl<A: Aggregate, S: Store + 'static> Feature<A, S> {
 
     /// Builds the [`Ctx`] for a request, or refuses it. The default uses the unauthenticated
     /// `x-actor` header (as `triad-http` does); replace it with your session or auth layer.
+    ///
+    /// ```
+    /// # use std::sync::Arc;
+    /// # use bank::Account;
+    /// # use triad_runtime::{MemoryStore, Runtime};
+    /// # use triad_web::maud::html;
+    /// # use triad_web::{Feature, WebApp};
+    /// # let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// use triad_core::Ctx;
+    /// use triad_web::Denied;
+    ///
+    /// let feature = Feature::<Account, _>::new(|view| html! { p { (view.state.balance_cents) } })
+    ///     .authorize(|headers| {
+    ///         let user = headers
+    ///             .get("x-user")
+    ///             .and_then(|value| value.to_str().ok())
+    ///             .ok_or_else(|| Denied::unauthenticated("Sign in to see your account."))?;
+    ///         Ok(Ctx::new(0).with_actor(user))
+    ///     });
+    /// let _web = WebApp::new(runtime).feature(feature);
+    /// ```
     #[must_use]
     pub fn authorize<F>(mut self, authorize: F) -> Self
     where
@@ -161,6 +290,24 @@ impl<A: Aggregate, S: Store + 'static> Feature<A, S> {
 
     /// Replaces id parsing; `ctx` is what [`authorize`](Self::authorize) returned, so an id can
     /// be scoped to the signed-in tenant.
+    ///
+    /// ```
+    /// # use std::sync::Arc;
+    /// # use bank::Account;
+    /// # use triad_runtime::{MemoryStore, Runtime};
+    /// # use triad_web::maud::html;
+    /// # use triad_web::{Feature, WebApp};
+    /// # let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// use triad_web::Denied;
+    ///
+    /// // Every id is scoped to the signed-in tenant: `/accounts/acc-1` is `t1:acc-1` for tenant t1.
+    /// let feature = Feature::<Account, _>::new(|view| html! { p { (view.state.balance_cents) } })
+    ///     .map_id(|ctx, raw| {
+    ///         let tenant = ctx.tenant.as_deref().ok_or_else(|| Denied::forbidden("No tenant."))?;
+    ///         Ok(format!("{tenant}:{raw}"))
+    ///     });
+    /// let _web = WebApp::new(runtime).feature(feature);
+    /// ```
     #[must_use]
     pub fn map_id<F>(mut self, map_id: F) -> Self
     where
@@ -172,6 +319,35 @@ impl<A: Aggregate, S: Store + 'static> Feature<A, S> {
 
     /// A state the form check renders the view in. Add one per screen that shows different
     /// forms (for example a new account and an open one).
+    ///
+    /// ```
+    /// # use std::sync::Arc;
+    /// # use bank::Account;
+    /// # use triad_runtime::{MemoryStore, Runtime};
+    /// # use triad_web::maud::html;
+    /// # use triad_web::{Feature, WebApp};
+    /// # let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// use bank::Status;
+    /// use triad_web::CommandForm;
+    ///
+    /// // A new account shows Open; an open one shows Deposit. The form check renders both.
+    /// let feature = Feature::<Account, _>::new(|view| match view.state.status {
+    ///     Status::New => CommandForm::new::<Account>(view.id, "Open").render(html! {
+    ///         input name="owner" required;
+    ///         input name="overdraft_limit_cents" type="number" min="0" required;
+    ///         button { "Open" }
+    ///     }),
+    ///     Status::Open => CommandForm::new::<Account>(view.id, "Deposit").render(html! {
+    ///         input name="amount_cents" type="number" min="1" required;
+    ///         button { "Deposit" }
+    ///     }),
+    /// })
+    /// .example("acc-new", Account::default())
+    /// .example("acc-open", Account { status: Status::Open, ..Account::default() });
+    /// let web = WebApp::new(runtime).feature(feature);
+    /// assert_eq!(web.ui_manifest().features[0].views[0].forms, ["Account.Deposit", "Account.Open"]);
+    /// assert!(web.check_forms().is_empty());
+    /// ```
     #[must_use]
     pub fn example(mut self, id: &str, state: A) -> Self {
         self.examples.push((id.to_owned(), state));
@@ -816,6 +992,27 @@ pub struct WebApp<S> {
 
 /// Renders one live query: the element id to patch, the parameters, and the JSON answer
 /// (`None` when the query returns not found).
+///
+/// ```
+/// use std::sync::Arc;
+///
+/// use serde_json::{Map, Value};
+/// use triad_web::QueryView;
+/// use triad_web::maud::html;
+///
+/// let balance: QueryView = Arc::new(|element_id: String, _params: Map<String, Value>, answer: Option<Value>| {
+///     html! {
+///         div id=(element_id) {
+///             @match answer.as_ref().and_then(|row| row["balance_cents"].as_i64()) {
+///                 Some(cents) => { (cents) " cents" }
+///                 None => { "No such account." }
+///             }
+///         }
+///     }
+/// });
+/// let html = balance("query-balance-id-acc-1".into(), Map::new(), Some(serde_json::json!({"balance_cents": 500})));
+/// assert_eq!(html.into_string(), r#"<div id="query-balance-id-acc-1">500 cents</div>"#);
+/// ```
 pub type QueryView = Arc<dyn Fn(String, Map<String, Value>, Option<Value>) -> Markup + Send + Sync>;
 
 struct MountedLive<S> {
@@ -825,6 +1022,18 @@ struct MountedLive<S> {
 
 impl<S: Store + 'static> WebApp<S> {
     /// An app over the shared runtime (the same `Arc` you pass to `triad-http`, if any).
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    ///
+    /// use triad_runtime::{MemoryStore, Runtime};
+    /// use triad_web::WebApp;
+    ///
+    /// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// // The same Arc can also go to `triad_http::Api::new`.
+    /// let web = WebApp::new(Arc::clone(&runtime));
+    /// assert!(web.mounted().is_empty());
+    /// ```
     pub fn new(runtime: Shared<S>) -> Self {
         let shutdown = Shutdown::new();
         let hub = Hub::new(Arc::clone(&runtime), shutdown.clone());
@@ -852,6 +1061,19 @@ impl<S: Store + 'static> WebApp<S> {
     ///
     /// The answer is JSON inside a `<pre>`. [`live_query_rendered`](Self::live_query_rendered)
     /// draws it instead.
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    ///
+    /// use triad_http::QueryRoute;
+    /// use triad_runtime::{MemoryStore, Runtime};
+    /// use triad_web::WebApp;
+    ///
+    /// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// // `GET /accounts/{id}/balance/live`, answering with the JSON in a `<pre>`.
+    /// let web = WebApp::new(runtime).live_query(QueryRoute::new("Balance"));
+    /// assert_eq!(web.ui_manifest().live_queries[0].live, "/accounts/{id}/balance/live");
+    /// ```
     #[must_use]
     pub fn live_query(mut self, route: QueryRoute<S>) -> Self {
         self.live.push(MountedLive { route, view: None });
@@ -860,6 +1082,25 @@ impl<S: Store + 'static> WebApp<S> {
 
     /// [`live_query`](Self::live_query) with a view. The closure receives the element id, the
     /// parameters after scope, and the JSON answer (`None` when the query returns not found).
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    ///
+    /// use triad_http::QueryRoute;
+    /// use triad_runtime::{MemoryStore, Runtime};
+    /// use triad_web::WebApp;
+    /// use triad_web::maud::html;
+    ///
+    /// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// let web = WebApp::new(runtime).live_query_rendered(QueryRoute::new("Balance"), |id, _params, answer| {
+    ///     html! {
+    ///         p id=(id) {
+    ///             (answer.map_or_else(|| "—".to_owned(), |row| row["balance_cents"].to_string()))
+    ///         }
+    ///     }
+    /// });
+    /// assert_eq!(web.ui_manifest().live_queries.len(), 1);
+    /// ```
     #[must_use]
     pub fn live_query_rendered<F>(mut self, route: QueryRoute<S>, render: F) -> Self
     where
@@ -873,6 +1114,18 @@ impl<S: Store + 'static> WebApp<S> {
     }
 
     /// Mounts a feature.
+    ///
+    /// ```
+    /// # use std::sync::Arc;
+    /// # use bank::Account;
+    /// # use triad_runtime::{MemoryStore, Runtime};
+    /// # use triad_web::maud::html;
+    /// # use triad_web::{Feature, WebApp};
+    /// # let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// let web = WebApp::new(runtime)
+    ///     .feature(Feature::<Account, _>::new(|view| html! { p { (view.state.balance_cents) } }));
+    /// assert_eq!(web.mounted()[0].0, "Account");
+    /// ```
     #[must_use]
     pub fn feature<A: Aggregate>(mut self, feature: Feature<A, S>) -> Self {
         self.mounted
@@ -888,6 +1141,19 @@ impl<S: Store + 'static> WebApp<S> {
     /// view's forms are the ones it renders in the feature's [`example`](Feature::example)
     /// states (or its initial state). Keep it in `triad.ui.json` with
     /// [`assert_ui_snapshot`](crate::assert_ui_snapshot); `cargo triad query ui_for` reads it.
+    ///
+    /// ```
+    /// # use std::sync::Arc;
+    /// # use bank::Account;
+    /// # use triad_runtime::{MemoryStore, Runtime};
+    /// # use triad_web::maud::html;
+    /// # use triad_web::{Feature, WebApp};
+    /// # let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// let web = WebApp::new(runtime)
+    ///     .feature(Feature::<Account, _>::new(|view| html! { p { (view.state.balance_cents) } }));
+    /// let manifest = web.ui_manifest();
+    /// assert_eq!(manifest.features[0].views[0].live, "/accounts/{id}/live");
+    /// ```
     #[must_use]
     pub fn ui_manifest(&self) -> crate::ui::UiManifest {
         let catalog = self.runtime.catalog();
@@ -911,6 +1177,18 @@ impl<S: Store + 'static> WebApp<S> {
 
     /// The app's stylesheet, served at a content-hashed URL that [`page`](crate::page) links.
     /// Usually `include_str!("../assets/app.css")`.
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    ///
+    /// use triad_runtime::{MemoryStore, Runtime};
+    /// use triad_web::WebApp;
+    ///
+    /// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// let _web = WebApp::new(runtime).stylesheet("body { font-family: system-ui; }");
+    /// // One stylesheet per process: `page` now links its hashed URL.
+    /// assert!(triad_web::assets::stylesheet_path().unwrap().starts_with("/_triad/web/app-"));
+    /// ```
     #[must_use]
     pub fn stylesheet(self, css: &'static str) -> Self {
         crate::assets::set_stylesheet(css);
@@ -921,6 +1199,19 @@ impl<S: Store + 'static> WebApp<S> {
     /// `.ico` fallback served at `/favicon.ico` for browsers and tools that ask for it there.
     /// Usually `include_bytes!("../assets/favicon.svg")` and `include_bytes!("../assets/favicon.ico")`.
     /// Without it, pages declare an empty icon and `/favicon.ico` is not a route.
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    ///
+    /// use triad_runtime::{MemoryStore, Runtime};
+    /// use triad_web::WebApp;
+    ///
+    /// const SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>"#;
+    /// const ICO: &[u8] = &[0, 0, 1, 0];
+    /// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// let _web = WebApp::new(runtime).favicon(SVG, ICO);
+    /// assert!(triad_web::assets::favicon_path().unwrap().starts_with("/_triad/web/icon-"));
+    /// ```
     #[must_use]
     pub fn favicon(self, svg: &'static [u8], ico: &'static [u8]) -> Self {
         crate::assets::set_favicon(svg, ico);
@@ -931,6 +1222,17 @@ impl<S: Store + 'static> WebApp<S> {
     /// in the path (`/assets/fonts/inter-4.1.woff2`). Use it for fonts, icons and images that
     /// the stylesheet or the markup points at. Text types are gzipped when the browser accepts
     /// it; already-compressed types (`font/woff2`, images) are sent as they are.
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    ///
+    /// use triad_runtime::{MemoryStore, Runtime};
+    /// use triad_web::WebApp;
+    ///
+    /// const LOGO: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>"#;
+    /// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// let _router = WebApp::new(runtime).asset("/assets/logo-v1.svg", LOGO, "image/svg+xml").build();
+    /// ```
     #[must_use]
     pub fn asset(mut self, path: &str, bytes: &'static [u8], content_type: &'static str) -> Self {
         self.assets.push(crate::assets::Asset::new(
@@ -945,6 +1247,24 @@ impl<S: Store + 'static> WebApp<S> {
     /// The component gallery, at `/_triad/components` in debug builds. Release builds ignore
     /// it, so the example code is never reached and is left out of the binary. See
     /// [`gallery`](crate::gallery).
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    ///
+    /// use triad_runtime::{MemoryStore, Runtime};
+    /// use triad_web::WebApp;
+    /// use triad_web::gallery::{Component, Gallery};
+    /// use triad_web::maud::{Markup, html};
+    ///
+    /// #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+    /// struct BadgeProps { label: String }
+    /// fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+    ///
+    /// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// let gallery = Gallery::new()
+    ///     .component(Component::new("badge", badge).example("ok", BadgeProps { label: "In stock".into() }));
+    /// let _router = WebApp::new(runtime).gallery(gallery).build();
+    /// ```
     #[must_use]
     #[cfg_attr(not(debug_assertions), allow(unused_mut, unused_variables))]
     pub fn gallery(mut self, gallery: crate::gallery::Gallery) -> Self {
@@ -957,6 +1277,19 @@ impl<S: Store + 'static> WebApp<S> {
 
     /// Adds other routes (your index page, or a `triad-http` [`Api`](triad_http::Api) router).
     /// They get the same security headers.
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    ///
+    /// use axum::routing::get;
+    /// use triad_runtime::{MemoryStore, Runtime};
+    /// use triad_web::WebApp;
+    ///
+    /// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// let index = axum::Router::new().route("/", get(|| async { "Welcome" }));
+    /// let api = triad_http::Api::new(Arc::clone(&runtime)).aggregate::<bank::Account>().build();
+    /// let _router = WebApp::new(runtime).merge(index).merge(api).build();
+    /// ```
     #[must_use]
     pub fn merge(mut self, router: Router) -> Self {
         self.extra = self.extra.merge(router);
@@ -964,6 +1297,18 @@ impl<S: Store + 'static> WebApp<S> {
     }
 
     /// `(aggregate, base path)` for every mounted feature.
+    ///
+    /// ```
+    /// # use std::sync::Arc;
+    /// # use bank::Account;
+    /// # use triad_runtime::{MemoryStore, Runtime};
+    /// # use triad_web::maud::html;
+    /// # use triad_web::{Feature, WebApp};
+    /// # let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// let web = WebApp::new(runtime)
+    ///     .feature(Feature::<Account, _>::new(|view| html! { p { (view.state.balance_cents) } }).at("/acct"));
+    /// assert_eq!(web.mounted(), [("Account".to_owned(), "/acct".to_owned())]);
+    /// ```
     #[must_use]
     pub fn mounted(&self) -> &[(String, String)] {
         &self.mounted
@@ -972,6 +1317,27 @@ impl<S: Store + 'static> WebApp<S> {
     /// Renders every feature's view (in its [`example`](Feature::example) states) and checks
     /// each form against the catalog. Put this in a test: renaming a command field then fails
     /// the build's tests with the form that still uses the old name.
+    ///
+    /// ```
+    /// # use std::sync::Arc;
+    /// # use bank::Account;
+    /// # use triad_runtime::{MemoryStore, Runtime};
+    /// # use triad_web::maud::html;
+    /// # use triad_web::{Feature, WebApp};
+    /// # let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// use triad_web::CommandForm;
+    ///
+    /// // `amount` is not a field of `Deposit` (it is `amount_cents`): the check names it.
+    /// let web = WebApp::new(runtime).feature(Feature::<Account, _>::new(|view| {
+    ///     CommandForm::new::<Account>(view.id, "Deposit").render(html! {
+    ///         input name="amount" type="number";
+    ///         button { "Deposit" }
+    ///     })
+    /// }));
+    /// let problems = web.check_forms();
+    /// assert!(!problems.is_empty());
+    /// assert!(problems.iter().any(|p| p.to_string().contains("amount")), "{problems:?}");
+    /// ```
     #[must_use]
     pub fn check_forms(&self) -> Vec<FormProblem> {
         let catalog = self.runtime.catalog();
@@ -1031,6 +1397,26 @@ impl<S: Store + 'static> WebApp<S> {
     ///
     /// Logs the store type and the mounted features. The binary logs the URL: this method does
     /// not bind a port.
+    ///
+    /// ```
+    /// # use std::sync::Arc;
+    /// # use bank::Account;
+    /// # use triad_runtime::{MemoryStore, Runtime};
+    /// # use triad_web::maud::html;
+    /// # use triad_web::{Feature, WebApp};
+    /// # use tower::ServiceExt as _;
+    /// # #[tokio::main(flavor = "current_thread")]
+    /// # async fn main() {
+    /// # let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+    /// let router: axum::Router = WebApp::new(runtime)
+    ///     .feature(Feature::<Account, _>::new(|view| html! { p { (view.state.balance_cents) } }))
+    ///     .build();
+    /// let request = axum::http::Request::get("/accounts/acc-1").body(axum::body::Body::empty()).unwrap();
+    /// let response = router.oneshot(request).await.unwrap();
+    /// assert_eq!(response.status(), 200);
+    /// assert!(response.headers().contains_key("content-security-policy"));
+    /// # }
+    /// ```
     pub fn build(self) -> Router {
         let features: Vec<&str> = self
             .mounted

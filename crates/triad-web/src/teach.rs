@@ -27,6 +27,12 @@ pub use triad_http::flow::{CSS as FLOW_CSS, Stage};
 /// Rust source, escaped and highlighted with `<span class="hl-…">` (see
 /// [`triad_http::code`] for the classes). Wrap it in `pre` and `code` yourself, so the
 /// component decides the frame.
+///
+/// ```
+/// let html = triad_web::teach::rust("let x = 1;").into_string();
+/// assert!(html.contains("<span class=\"hl-k\">let</span>"));
+/// assert!(html.contains("<span class=\"hl-n\">1</span>"));
+/// ```
 #[must_use]
 pub fn rust(src: &str) -> Markup {
     PreEscaped(triad_http::code::highlight_rust(src))
@@ -34,6 +40,16 @@ pub fn rust(src: &str) -> Markup {
 
 /// The data-flow diagram with `on` highlighted, its element ids starting `{id}-` so a page can
 /// show it more than once.
+///
+/// ```
+/// use triad_web::maud::html;
+/// use triad_web::teach::{self, Stage};
+///
+/// let page = html! { figure { (teach::flow("step-1", &[Stage::Decide, Stage::Log])) } };
+/// let svg = page.into_string();
+/// assert!(svg.contains("id=\"step-1-t\""));
+/// assert!(svg.contains("data-stage=\"log\" class=\"flow-stage flow-on\""));
+/// ```
 #[must_use]
 pub fn flow(id: &str, on: &[Stage]) -> Markup {
     PreEscaped(triad_http::flow::svg_with_id(id, on))
