@@ -45,6 +45,21 @@ jobs:
     # accepts until 2027-06-01. The pinned release still declares `node20`
     # (rustsec/audit-check#53). cargo-deny above is the gate that honors
     # deny.toml. This job is not a second pull-request failure.
+    #
+    # cargo-audit reads every crate in Cargo.lock, so it also reports crates
+    # that are never built, or that cargo-deny lets through because only an
+    # example reaches them (`unmaintained` and `unsound` are "workspace" in
+    # deny.toml). These are ignored here, and only here, because cargo-deny
+    # fails on an ignore that matches nothing (`unused-ignored-advisory`):
+    # - RUSTSEC-2026-0459 (libsqlite3-sys) and RUSTSEC-2023-0071 (rsa): in
+    #   Cargo.lock through sqlx-sqlite and sqlx-mysql, which no crate enables.
+    #   `cargo tree -i libsqlite3-sys --target all` prints nothing.
+    # - RUSTSEC-2026-0253 and RUSTSEC-2026-0002 (lru 0.12, unsound) and
+    #   RUSTSEC-2026-0441 (pin-utils) and RUSTSEC-2025-0134 (rustls-pemfile),
+    #   both unmaintained: only examples/bank-server reaches them, through
+    #   aws-sdk-s3 and the AWS SDK's rustls 0.21 stack. The aws-sdk-s3 that
+    #   rustc 1.85 (the MSRV) can build is 1.96. Revisit when the MSRV or
+    #   the AWS SDK moves, and by 2027-06-01 with the deny.toml ignores.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
@@ -56,4 +71,4 @@ jobs:
       - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          ignore: RUSTSEC-2026-0098,RUSTSEC-2026-0099,RUSTSEC-2026-0104,RUSTSEC-2026-0258,RUSTSEC-2026-0346,RUSTSEC-2026-0349,RUSTSEC-2026-0382,RUSTSEC-2026-0387
+          ignore: RUSTSEC-2026-0098,RUSTSEC-2026-0099,RUSTSEC-2026-0104,RUSTSEC-2026-0258,RUSTSEC-2026-0346,RUSTSEC-2026-0349,RUSTSEC-2026-0382,RUSTSEC-2026-0387,RUSTSEC-2026-0459,RUSTSEC-2023-0071,RUSTSEC-2026-0253,RUSTSEC-2026-0002,RUSTSEC-2026-0441,RUSTSEC-2025-0134
