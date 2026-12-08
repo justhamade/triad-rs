@@ -552,7 +552,7 @@ the maximum sample; treat the tail numbers as descriptive, not a stable latency 
 - **Field types:** nested objects and lists cannot come from a form. Split them into simple
   fields or separate commands.
 - **Uploads:** multipart forms are refused with a clear message.
-- **Time travel and `ui_for`:** the dev dashboard's stream view has a version slider that
+- **Time travel and `ui_for`:** the dev dashboard's stream page (`/_triad/x/streams/{aggregate}/{id}?at=N`)
   replays the state at any version. `cargo triad query ui_for Account.Deposit` lists the
   views that render a command's form and their live routes, from `triad.ui.json`
   (`WebApp::ui_manifest` and `assert_ui_snapshot` in a test; see [cli.md](cli.md)).

@@ -139,24 +139,51 @@ function walkthroughTarget(hash, guideHref) {
 // end:walkthrough-target
 // begin:data-target
 // The data views moved to the server-rendered pages (ADR 0006). An old hash link to one of them,
-// such as #stream/Account/a1 or #trace=7, opens the same thing under /_triad/x.
+// such as #stream/Account/a1 or #trace=7, opens the same thing under /_triad/x. Parameters are
+// carried across where the new page reads them; a broken escape in an old link is kept as typed.
 function dataTarget(hash) {
   const raw = String(hash || "").replace(/^#/, "");
   const legacy = /^trace=(\d+)$/.exec(raw);
   if (legacy) return "/_triad/x/trace/" + legacy[1];
-  const [path, query] = raw.split("?");
-  const parts = path.split("/").filter(Boolean);
-  const tail = (n) => parts.slice(n).map((p) => encodeURIComponent(decodeURIComponent(p))).join("/");
-  const search = query ? "?" + query : "";
+  const cut = raw.indexOf("?");
+  const path = cut < 0 ? raw : raw.slice(0, cut);
+  const params = new URLSearchParams(cut < 0 ? "" : raw.slice(cut + 1));
+  const decode = (p) => { try { return decodeURIComponent(p); } catch { return p; } };
+  const parts = path.split("/").filter(Boolean).map(decode);
+  const tail = (n) => parts.slice(n).map(encodeURIComponent).join("/");
+  const only = (...keys) => {
+    const kept = new URLSearchParams();
+    for (const k of keys) for (const v of params.getAll(k)) if (v !== "") kept.append(k, v);
+    const text = kept.toString();
+    return text ? "?" + text : "";
+  };
   switch (parts[0]) {
-    case "streams": return "/_triad/x/streams" + (parts[1] ? "/" + tail(1) : "");
-    case "stream": return parts.length >= 3 ? "/_triad/x/streams/" + tail(1) + search : "/_triad/x/streams";
+    case "streams": return parts[1] ? "/_triad/x/streams/" + tail(1) + only("q") : "/_triad/x/streams";
+    case "stream": {
+      // The old timeline could tick several types; the page filters by one.
+      const types = params.getAll("type");
+      params.delete("type");
+      if (types[0]) params.set("type", types[0]);
+      return parts.length >= 3 ? "/_triad/x/streams/" + tail(1) + only("type", "at") : "/_triad/x/streams";
+    }
     case "event": return /^\d+$/.test(parts[1] || "") ? "/_triad/x/trace/" + parts[1] : "/_triad/x/log";
     case "trace": return "/_triad/x/trace" + (/^\d+$/.test(parts[1] || "") ? "/" + parts[1] : "");
-    case "events": return "/_triad/x/events" + search;
-    case "log": return "/_triad/x/log" + search;
-    case "queries": return "/_triad/x/queries" + (parts[1] ? "/" + tail(1) : "") + search;
-    case "projections": return "/_triad/x/projections" + (parts[1] ? "/" + tail(1) : "");
+    case "events":
+    case "log": {
+      // A correlation link lists that correlation's events, which has its own page.
+      const correlation = params.get("correlation");
+      if (correlation) return "/_triad/x/correlation/" + encodeURIComponent(correlation);
+      // The old facet named a stream `Aggregate/id`; the log filters the two separately.
+      const stream = params.get("stream") || "";
+      const slash = stream.indexOf("/");
+      if (slash > 0) {
+        params.set("aggregate", stream.slice(0, slash));
+        params.set("stream", stream.slice(slash + 1));
+      }
+      return "/_triad/x/" + parts[0] + only("type", "aggregate", "stream", "actor", "process", "tenant", "q", "after");
+    }
+    case "queries": return "/_triad/x/queries" + (parts[1] ? "/" + tail(1) : "") + (cut < 0 ? "" : "?" + params.toString());
+    case "projections": return "/_triad/x/projections" + (parts[1] ? "/" + tail(1) + only("q") : "");
     default: return null;
   }
 }

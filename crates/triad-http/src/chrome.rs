@@ -165,6 +165,16 @@ mod tests {
              ['#trace=7', '/_triad/x/trace/7'],\n\
              ['#queries/Balance', '/_triad/x/queries/Balance'],\n\
              ['#projections/AccountBalance', '/_triad/x/projections/AccountBalance'],\n\
+             ['#projections/AccountBalance?q=acc&page=2', '/_triad/x/projections/AccountBalance?q=acc'],\n\
+             ['#streams/Account?q=ada&page=3', '/_triad/x/streams/Account?q=ada'],\n\
+             ['#stream/Account/a1?type=Opened&type=Deposited&order=old', '/_triad/x/streams/Account/a1?type=Opened'],\n\
+             ['#log?correlation=c%201', '/_triad/x/correlation/c%201'],\n\
+             ['#events?correlation=c1&type=Opened', '/_triad/x/correlation/c1'],\n\
+             ['#log?stream=Account/a1', '/_triad/x/log?aggregate=Account&stream=a1'],\n\
+             ['#log?process=Dunning&after=50&open=60', '/_triad/x/log?process=Dunning&after=50'],\n\
+             ['#log?q=a%20b&tenant=t1', '/_triad/x/log?tenant=t1&q=a+b'],\n\
+             ['#stream/Account/a%ZZ', '/_triad/x/streams/Account/a%25ZZ'],\n\
+             ['#queries/Balance?id=a1', '/_triad/x/queries/Balance?id=a1'],\n\
              ['#model', null],\n\
              ['#model/query/Balance', null],\n\
              ['#try=Account/Open/a1', null],\n\

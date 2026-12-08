@@ -137,7 +137,7 @@ The process's `decide` receives events as commands (`On<PaymentFailed>`), its ow
 
 ### 3.7 Time travel
 
-Built: `Runtime::load_at::<A>(&id, version)`, `Runtime::state_at` for an aggregate known by name, and a version slider on the `/_triad` stream view (`?at=N` on `/_triad/x`). It replays the stream's prefix through the same upcasters and `evolve`; nothing new is stored.
+Built: `Runtime::load_at::<A>(&id, version)`, `Runtime::state_at` for an aggregate known by name, and `?at=N` on the `/_triad/x` stream page. It replays the stream's prefix through the same upcasters and `evolve`; nothing new is stored.
 
 ## 4. Roadmap: copy, adapt, skip
 
