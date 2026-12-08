@@ -15,6 +15,7 @@ use crate::product::{
     Transferred,
 };
 use crate::purchase_order::Received;
+use crate::shared::lines_by_sku;
 
 /// Checkout: cart → order → payment → paid or cancelled, then stock, cart and CRM follow.
 pub fn checkout() -> Process {
@@ -63,10 +64,10 @@ pub fn checkout() -> Process {
         // region: tour-checkout-paid
         .on::<Paid, _>(|e, ctx| {
             let order_id = ctx.stream_id().to_owned();
-            let mut out: Vec<_> = e
-                .lines
-                .iter()
-                .map(|line| ctx.send::<Product, Commit>(line.sku.clone(), Commit { cart_id: e.cart_id.clone(), order_id: order_id.clone() }))
+            // One Commit per product, even if an order repeats a SKU: Commit takes every unit the cart holds.
+            let mut out: Vec<_> = lines_by_sku(&e.lines)
+                .into_iter()
+                .map(|line| ctx.send::<Product, Commit>(line.sku, Commit { cart_id: e.cart_id.clone(), order_id: order_id.clone() }))
                 .collect();
             out.push(ctx.send::<Cart, Clear>(e.cart_id.clone(), Clear { order_id: order_id.clone() }));
             out.push(ctx.send::<Customer, RecordPurchase>(
@@ -81,10 +82,10 @@ pub fn checkout() -> Process {
             if e.retry {
                 vec![ctx.send::<Cart, Reopen>(e.cart_id.clone(), Reopen { reason: e.reason.clone() })]
             } else {
-                let mut out: Vec<_> = e
-                    .lines
-                    .iter()
-                    .map(|line| ctx.send::<Product, Release>(line.sku.clone(), Release { cart_id: e.cart_id.clone(), qty: line.qty }))
+                // One Release per product, with the units of a repeated SKU summed.
+                let mut out: Vec<_> = lines_by_sku(&e.lines)
+                    .into_iter()
+                    .map(|line| ctx.send::<Product, Release>(line.sku, Release { cart_id: e.cart_id.clone(), qty: line.qty }))
                     .collect();
                 out.push(ctx.send::<Cart, Abandon>(e.cart_id.clone(), Abandon { reason: e.reason.clone() }));
                 out
@@ -128,8 +129,29 @@ pub fn checkout() -> Process {
                     .when_event("ord_1", Cancelled { cart_id: "cart_1".into(), reason: "Timed out".into(), retry: false, lines: lines.clone(), at_ms: 3 })
                     .then(format!("sends Release to Product {}", lines[0].sku))
                     .and("sends Abandon to Cart cart_1"),
+                scenario("a paid order that repeats a SKU commits that product once")
+                    .when_event("ord_1", crate::order::sample_paid(repeated_sku_lines(), 6_499, 3))
+                    .then("sends Commit to Product DOG-1")
+                    .and("sends Commit to Product CAT-1")
+                    .and("sends Clear to Cart cart_1"),
+                scenario("a timed-out order that repeats a SKU releases that product once")
+                    .when_event("ord_1", Cancelled { cart_id: "cart_1".into(), reason: "Timed out".into(), retry: false, lines: repeated_sku_lines(), at_ms: 3 })
+                    .then("sends Release to Product DOG-1")
+                    .and("sends Release to Product CAT-1")
+                    .and("sends Abandon to Cart cart_1"),
             ]
         })
+}
+
+/// Order lines that name DOG-1 twice (2 + 3 units) around one CAT-1 line.
+fn repeated_sku_lines() -> Vec<crate::shared::Line> {
+    let line = |sku: &str, qty| crate::shared::Line {
+        sku: sku.into(),
+        name: sku.into(),
+        unit_cents: 1_000,
+        qty,
+    };
+    vec![line("DOG-1", 2), line("CAT-1", 1), line("DOG-1", 3)]
 }
 
 /// Stock: a cart line holds stock while it is in the cart, at the product's price.
@@ -255,4 +277,54 @@ pub fn merge() -> Process {
 #[must_use]
 pub fn all() -> Vec<Process> {
     vec![checkout(), stock(), restock(), merge()]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use triad_core::blocks::CommandIntent;
+
+    /// Commands sent for `event` on `Order ord_1`. Building the app registers the command names.
+    fn react(event: serde_json::Value) -> Vec<CommandIntent> {
+        let _ = crate::app();
+        checkout().react("Order", "ord_1", &event)
+    }
+
+    fn sent(intents: &[CommandIntent], command: &str) -> Vec<(String, serde_json::Value)> {
+        intents
+            .iter()
+            .filter(|i| i.command_name() == command)
+            .map(|i| (i.id.clone(), i.command[command].clone()))
+            .collect()
+    }
+
+    #[test]
+    fn a_paid_order_commits_each_product_once() {
+        let paid = crate::order::sample_paid(repeated_sku_lines(), 6_000, 3);
+        let intents = react(json!({ "Paid": paid }));
+        let commits = sent(&intents, "Commit");
+        let skus: Vec<_> = commits.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(skus, ["DOG-1", "CAT-1"]);
+    }
+
+    #[test]
+    fn a_timed_out_order_releases_each_product_once_with_the_units_summed() {
+        let cancelled = Cancelled {
+            cart_id: "cart_1".into(),
+            reason: "Timed out".into(),
+            retry: false,
+            lines: repeated_sku_lines(),
+            at_ms: 3,
+        };
+        let intents = react(json!({ "Cancelled": cancelled }));
+        let releases = sent(&intents, "Release");
+        assert_eq!(
+            releases,
+            [
+                ("DOG-1".to_owned(), json!({ "cart_id": "cart_1", "qty": 5 })),
+                ("CAT-1".to_owned(), json!({ "cart_id": "cart_1", "qty": 1 })),
+            ]
+        );
+    }
 }

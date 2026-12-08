@@ -174,6 +174,13 @@ async fn a_product_page_changes_the_price() {
     )
     .await;
     assert!(sse.contains("price must be between"), "{sse}");
+    let (_, sse) = post(
+        &app,
+        "/admin/forms/products/SKU-3002/commands/ChangePrice",
+        "price=29.99&_triad_key=p3&_triad_view=price",
+    )
+    .await;
+    assert!(sse.contains("that is already the price"), "{sse}");
 }
 
 #[tokio::test]

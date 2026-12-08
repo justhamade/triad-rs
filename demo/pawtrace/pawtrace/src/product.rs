@@ -174,6 +174,9 @@ pub enum ProductError {
     /// Price is zero or above the maximum.
     #[error("price must be between $0.01 and $1,000.00")]
     InvalidPrice,
+    /// `ChangePrice` to the price it already has.
+    #[error("that is already the price")]
+    PriceUnchanged,
     /// Quantity is zero or above the maximum.
     #[error("quantity must be between 1 and 10,000")]
     InvalidQuantity,
@@ -216,6 +219,7 @@ impl DomainError for ProductError {
             Self::NotListed => "product.not_listed",
             Self::AlreadyArchived => "product.archived",
             Self::InvalidPrice => "product.invalid_price",
+            Self::PriceUnchanged => "product.price_unchanged",
             Self::InvalidQuantity => "product.invalid_quantity",
             Self::BlankName => "product.blank_name",
             Self::UnknownSupplier => "product.unknown_supplier",
@@ -1006,6 +1010,11 @@ fn change_price() -> Command<Product, ChangePrice> {
             "Send a price from $0.01 to $1,000.00.",
         )
         .rejects(
+            ProductError::PriceUnchanged,
+            422,
+            "Send a price that differs from the current one.",
+        )
+        .rejects(
             ProductError::Forbidden,
             403,
             "Only an admin can change a price.",
@@ -1015,8 +1024,14 @@ fn change_price() -> Command<Product, ChangePrice> {
                 return Err(ProductError::Forbidden);
             }
             on_sale(product)?;
+            let price_cents = price_cents(&input.price)?;
+            // A rejection, not a silent no-op: the form says why nothing changed, and the log
+            // holds no PriceChanged that changes nothing.
+            if price_cents == product.price_cents {
+                return Err(ProductError::PriceUnchanged);
+            }
             Ok(PriceChanged {
-                price_cents: price_cents(&input.price)?,
+                price_cents,
                 previous_cents: product.price_cents,
                 by: actor(ctx),
                 at_ms: ctx.now_ms,
@@ -1080,6 +1095,13 @@ fn change_price() -> Command<Product, ChangePrice> {
                         price: "free".into(),
                     })
                     .then("command is rejected with invalid_price"),
+                scenario("Changing to the current price is rejected")
+                    .given_events(listed_only())
+                    .as_tenant("admin")
+                    .when(ChangePrice {
+                        price: "64.99".into(),
+                    })
+                    .then("command is rejected with price_unchanged"),
             ]
         })
 }

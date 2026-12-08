@@ -202,6 +202,40 @@ async fn sign_up_rotates_the_session_and_keeps_the_account() {
 }
 
 #[tokio::test]
+async fn sign_up_stores_one_lower_case_email_for_the_log_and_the_login() {
+    let runtime = seeded().await;
+    let app = router(&runtime);
+    let token = "signupcase0001";
+    let accounts = pawtrace_web::accounts::Accounts::shared();
+    let guest = accounts.shop(token).expect("a guest session");
+    let request = axum::http::Request::post("/signup")
+        .header(axum::http::header::COOKIE, format!("pt_session={token}"))
+        .header(
+            axum::http::header::CONTENT_TYPE,
+            "application/x-www-form-urlencoded",
+        )
+        .header(axum::http::header::HOST, "127.0.0.1")
+        .header(axum::http::header::ORIGIN, "http://127.0.0.1")
+        .header("sec-fetch-site", "same-origin")
+        .body(axum::body::Body::from(
+            "name=Grace+Hopper&email=+Grace.Hopper%40Example.COM+&password=demo-shopper",
+        ))
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER, "{response:?}");
+    let customer = runtime
+        .load::<pawtrace::customer::Customer>(&guest.customer_id)
+        .await
+        .unwrap()
+        .state;
+    assert_eq!(customer.email, "grace.hopper@example.com");
+    let login = accounts
+        .check_customer("GRACE.HOPPER@example.com", "demo-shopper")
+        .expect("the login finds the same account");
+    assert_eq!(login.email, "grace.hopper@example.com");
+}
+
+#[tokio::test]
 async fn order_history_is_empty_for_a_new_visitor() {
     let app = router(&seeded().await);
     let (status, html) = get(&app, "/account/orders").await;

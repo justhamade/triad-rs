@@ -2,6 +2,8 @@
 //! aggregates that share an id fold into one row: `Order` and `Payment` (the order id) make one
 //! order row, and every product event makes one catalog row.
 
+use std::collections::VecDeque;
+
 use triad_core::blocks::{Projection, projection};
 use triad_core::prelude::*;
 
@@ -63,8 +65,8 @@ pub struct CatalogRow {
     pub sold: u32,
     /// Revenue, in cents.
     pub revenue_cents: u64,
-    /// The latest movements, newest last.
-    pub movements: Vec<Movement>,
+    /// The latest movements, newest last, at most [`MOVEMENTS_KEPT`].
+    pub movements: VecDeque<Movement>,
     /// Taken off sale: hidden from the shop, the reorder queue and new carts.
     #[serde(default)]
     pub archived: bool,
@@ -102,14 +104,14 @@ impl CatalogRow {
     }
 
     fn moved(&mut self, kind: &str, qty: u32, reference: &str) {
-        self.movements.push(Movement {
+        if self.movements.len() == MOVEMENTS_KEPT {
+            self.movements.pop_front();
+        }
+        self.movements.push_back(Movement {
             kind: kind.into(),
             qty,
             reference: reference.into(),
         });
-        if self.movements.len() > MOVEMENTS_KEPT {
-            self.movements.remove(0);
-        }
     }
 }
 
@@ -257,10 +259,46 @@ pub fn catalog_view() -> Projection<CatalogRow> {
                                     qty: 1,
                                     reference: "ord_1".into(),
                                 },
-                            ],
+                            ]
+                            .into(),
                             ..CatalogRow::default()
                         },
                     ),
+                {
+                    // Ten deliveries: the row keeps the newest eight, oldest first.
+                    let mut ten = scenario("only the newest eight movements are kept")
+                        .given::<crate::product::Product>("DOG-1", kibble_listed());
+                    for n in 1..=10 {
+                        ten = ten.given::<crate::product::Product>(
+                            "DOG-1",
+                            ProductEvent::from(Restocked {
+                                reference: format!("PO-{n}"),
+                                qty: 1,
+                                ..Restocked::default()
+                            }),
+                        );
+                    }
+                    ten.then_row(
+                        "DOG-1",
+                        CatalogRow {
+                            name: "Trailhead Salmon Kibble 12 kg".into(),
+                            category: Category::Dog,
+                            price_cents: 6_499,
+                            description: "Wild salmon first.".into(),
+                            reorder_point: 10,
+                            supplier_id: "sup-northwood".into(),
+                            on_hand: 10,
+                            movements: (3..=10)
+                                .map(|n| Movement {
+                                    kind: "Restocked".into(),
+                                    qty: 1,
+                                    reference: format!("PO-{n}"),
+                                })
+                                .collect(),
+                            ..CatalogRow::default()
+                        },
+                    )
+                },
                 scenario("an edited, recounted, re-pointed and archived product")
                     .given::<crate::product::Product>("DOG-1", kibble_listed())
                     .given::<crate::product::Product>("DOG-1", restocked.clone())
@@ -318,7 +356,8 @@ pub fn catalog_view() -> Projection<CatalogRow> {
                                     qty: 2,
                                     reference: "torn bags".into(),
                                 },
-                            ],
+                            ]
+                            .into(),
                             archived: true,
                             images: vec!["/assets/products/DOG-1.webp".into()],
                             ..CatalogRow::default()
@@ -880,11 +919,11 @@ pub struct Note {
 /// A customer as the CRM shows them.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CustomerRow {
-    /// Name from the latest order.
+    /// Account name, or the latest order's for a guest.
     pub name: String,
-    /// Email from the latest order.
+    /// Account email, or the latest order's for a guest.
     pub email: String,
-    /// City from the latest order.
+    /// City from the latest order, or the first order's for a registered account.
     pub city: String,
     /// Paid orders.
     pub orders: u32,
@@ -912,9 +951,17 @@ pub fn customer_view() -> Projection<CustomerRow> {
         .doc("One row per customer: contact details, orders, lifetime spend and notes.")
         .lifecycle(Lifecycle::Background)
         .on::<PurchaseRecorded, _>(|row, e| {
-            row.name.clone_from(&e.name);
-            row.email.clone_from(&e.email);
-            row.city.clone_from(&e.city);
+            // Checkout details fill in a guest. A registered account keeps its own profile,
+            // the same rule as the Customer aggregate.
+            if !row.registered || row.name.is_empty() {
+                row.name.clone_from(&e.name);
+            }
+            if !row.registered || row.email.is_empty() {
+                row.email.clone_from(&e.email);
+            }
+            if !row.registered || row.city.is_empty() {
+                row.city.clone_from(&e.city);
+            }
             row.orders += 1;
             row.spent_cents = row.spent_cents.saturating_add(e.total_cents);
             if row.first_order_at == 0 {
@@ -1005,6 +1052,62 @@ pub fn customer_view() -> Projection<CustomerRow> {
                                 at_ms: 30,
                             }],
                             registered: false,
+                            phone: String::new(),
+                            addresses: vec![],
+                        },
+                    ),
+                scenario("a purchase does not overwrite a registered profile")
+                    .given::<crate::customer::Customer>(
+                        "cus_7",
+                        CustomerEvent::from(CustomerRegistered {
+                            name: "Maya Chen".into(),
+                            email: "maya@example.com".into(),
+                            at_ms: 1,
+                        }),
+                    )
+                    .given::<crate::customer::Customer>(
+                        "cus_7",
+                        CustomerEvent::from(ProfileUpdated {
+                            name: "Maya C.".into(),
+                            email: "maya.c@example.com".into(),
+                            phone: String::new(),
+                        }),
+                    )
+                    .given::<crate::customer::Customer>(
+                        "cus_7",
+                        CustomerEvent::from(PurchaseRecorded {
+                            order_id: "ord_1".into(),
+                            name: "Maya C.".into(),
+                            email: "maya.c@example.com".into(),
+                            city: "Vancouver".into(),
+                            total_cents: 1_000,
+                            at_ms: 10,
+                        }),
+                    )
+                    .given::<crate::customer::Customer>(
+                        "cus_7",
+                        CustomerEvent::from(PurchaseRecorded {
+                            order_id: "ord_2".into(),
+                            name: "Gift for Sam".into(),
+                            email: "sam@example.com".into(),
+                            city: "Burnaby".into(),
+                            total_cents: 2_000,
+                            at_ms: 20,
+                        }),
+                    )
+                    .then_row(
+                        "cus_7",
+                        CustomerRow {
+                            name: "Maya C.".into(),
+                            email: "maya.c@example.com".into(),
+                            city: "Vancouver".into(),
+                            orders: 2,
+                            spent_cents: 3_000,
+                            first_order_at: 10,
+                            last_order_at: 20,
+                            order_ids: vec!["ord_1".into(), "ord_2".into()],
+                            notes: vec![],
+                            registered: true,
                             phone: String::new(),
                             addresses: vec![],
                         },

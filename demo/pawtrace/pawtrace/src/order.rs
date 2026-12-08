@@ -77,6 +77,9 @@ pub enum OrderError {
     /// The caller's role cannot ship or deliver.
     #[error("your role cannot do that")]
     Forbidden,
+    /// `Place` with no lines.
+    #[error("an order needs at least one line")]
+    EmptyOrder,
 }
 
 impl DomainError for OrderError {
@@ -86,6 +89,7 @@ impl DomainError for OrderError {
             Self::WrongStatus => "order.wrong_status",
             Self::MissingCarrier => "order.missing_carrier",
             Self::Forbidden => "order.forbidden",
+            Self::EmptyOrder => "order.empty",
         }
     }
 }
@@ -357,9 +361,13 @@ fn place() -> Command<Order, Place> {
         .input::<Place>()
         .emits::<Placed>()
         .rejects(OrderError::AlreadyPlaced, 409, "The order exists.")
+        .rejects(OrderError::EmptyOrder, 422, "Send at least one line.")
         .decide_with_ctx(|order, input, ctx| {
             if order.status != OrderStatus::New {
                 return Err(OrderError::AlreadyPlaced);
+            }
+            if input.lines.is_empty() {
+                return Err(OrderError::EmptyOrder);
             }
             Ok(placed_from(input, ctx.now_ms))
         })
@@ -376,6 +384,12 @@ fn place() -> Command<Order, Place> {
                     .given_events([placed()])
                     .when(sample_place())
                     .then("command is rejected with already_placed"),
+                scenario("An order with no lines is rejected")
+                    .when(Place {
+                        lines: Vec::new(),
+                        ..sample_place()
+                    })
+                    .then("command is rejected with empty"),
             ]
         })
 }
@@ -412,16 +426,16 @@ fn mark_paid() -> Command<Order, MarkPaid> {
 fn cancel() -> Command<Order, Cancel> {
     command::<Order>("Cancel")
         .summary("Cancel")
-        .description("Cancels an order that has not shipped. A decline reopens the cart; a timeout releases the stock.")
+        .description("Cancels an order that is waiting for payment. A decline reopens the cart; a timeout releases the stock. A paid order cannot be cancelled: its stock is already committed, and there is no refund step.")
         .input::<Cancel>()
         .emits::<Cancelled>()
         .rejects(
             OrderError::WrongStatus,
             409,
-            "A shipped or cancelled order cannot be cancelled.",
+            "Only an order waiting for payment can be cancelled.",
         )
         .decide_with_ctx(|order, input, ctx| {
-            if !matches!(order.status, OrderStatus::Placed | OrderStatus::Paid) {
+            if order.status != OrderStatus::Placed {
                 return Err(OrderError::WrongStatus);
             }
             Ok(Cancelled {
@@ -445,6 +459,10 @@ fn cancel() -> Command<Order, Cancel> {
                     .when(Cancel { reason: "Timed out".into(), retry: false })
                     .then("command emits Cancelled")
                     .and("event has retry false"),
+                scenario("Cancelling a paid order is rejected")
+                    .given_events([placed(), paid()])
+                    .when(Cancel { reason: "Card declined".into(), retry: true })
+                    .then("command is rejected with wrong_status"),
                 scenario("Cancelling an order that was never placed is rejected")
                     .when(Cancel { reason: "Card declined".into(), retry: true })
                     .then("command is rejected with wrong_status"),

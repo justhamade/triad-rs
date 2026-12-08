@@ -4,7 +4,7 @@ use thiserror::Error;
 use triad_core::blocks::{Aggregate, AggregateBlock, Command, aggregate, command};
 use triad_core::prelude::*;
 
-use crate::shared::is_email;
+use crate::shared::normalize_email;
 
 /// A supplier.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -118,14 +118,13 @@ impl Aggregate for Supplier {
     }
 }
 
-fn check_terms(email: &str, lead_time_days: u32) -> Result<(), SupplierError> {
-    if !is_email(email) {
-        return Err(SupplierError::InvalidEmail);
-    }
+/// The normalized order email, once the terms are valid.
+fn check_terms(email: &str, lead_time_days: u32) -> Result<String, SupplierError> {
+    let email = normalize_email(email).ok_or(SupplierError::InvalidEmail)?;
     if lead_time_days == 0 || lead_time_days > 120 {
         return Err(SupplierError::InvalidLeadTime);
     }
-    Ok(())
+    Ok(email)
 }
 
 fn register_input() -> Register {
@@ -167,10 +166,10 @@ fn register() -> Command<Supplier, Register> {
             if input.name.trim().is_empty() {
                 return Err(SupplierError::MissingName);
             }
-            check_terms(&input.email, input.lead_time_days)?;
+            let email = check_terms(&input.email, input.lead_time_days)?;
             Ok(Registered {
                 name: input.name.trim().to_owned(),
-                email: input.email.trim().to_lowercase(),
+                email,
                 lead_time_days: input.lead_time_days,
             })
         })
@@ -223,9 +222,9 @@ fn update_terms() -> Command<Supplier, UpdateTerms> {
             if !supplier.registered {
                 return Err(SupplierError::NotRegistered);
             }
-            check_terms(&input.email, input.lead_time_days)?;
+            let email = check_terms(&input.email, input.lead_time_days)?;
             Ok(TermsUpdated {
-                email: input.email.trim().to_lowercase(),
+                email,
                 lead_time_days: input.lead_time_days,
             })
         })
