@@ -42,6 +42,7 @@ Discovery chooses the model. Patterns is how you implement the pieces after that
 | [cli.md](cli.md) | `cargo triad` commands. The output blocks are re-run in CI against this repository's binary |
 | [faq.md](faq.md) | Common errors and the fix |
 | [status.md](status.md) | Works today, written but not yet run, planned |
+| [design-tokens.md](design-tokens.md) | Pawtrace's design tokens: colour, type, spacing, radii, shadows, motion, focus |
 | [upgrading.md](upgrading.md) | Breaking changes from 0.1.0 to this tree, including the database |
 
 ## Operations
