@@ -1,4 +1,4 @@
-//! The overview (KPIs, revenue, and panels that load as they scroll in) and analytics.
+//! The overview (KPIs, revenue, and panels rendered on the first response) and analytics.
 
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};

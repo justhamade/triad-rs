@@ -7,7 +7,9 @@ use axum::response::Response;
 use pawtrace::customer::Customer;
 use pawtrace::follow_up::FollowUp;
 use pawtrace::order::Order;
-use pawtrace::queries::{FollowUpItem, Keyed, OrderSummary, Page};
+use pawtrace::queries::{
+    FollowUpItem, Keyed, OWNER_PARAM, OrderSummary, Page, STAFF_MARK, STAFF_PARAM,
+};
 use pawtrace::views::{CustomerRow, OrderRow};
 use serde_json::json;
 use triad_http::Shared;
@@ -408,8 +410,8 @@ pub async fn customer<S: Store + 'static>(
     .await;
     let staff = Session::from_headers(&headers).staff_role.is_some();
     let params = [
-        ("customer_id", id.as_str()),
-        ("staff", if staff { "1" } else { "" }),
+        (OWNER_PARAM, id.as_str()),
+        (STAFF_PARAM, if staff { STAFF_MARK } else { "" }),
     ];
     let live_params: Vec<(&str, &str)> = params
         .into_iter()
