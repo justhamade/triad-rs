@@ -227,6 +227,8 @@ jobs:
       contents: write # gh release create / upload
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # only the upload step gets GH_TOKEN
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # action pin; toolchain input selects the compiler
         with:
           toolchain: stable
@@ -253,7 +255,9 @@ jobs:
           gh release upload "${GITHUB_REF_NAME}" "${files[@]}" --clobber
 
   publish:
-    needs: [verify, dry-run]
+    # semver-report is here so its summary exists before anyone can approve the
+    # `release` environment. It has continue-on-error, so its findings never block.
+    needs: [verify, dry-run, semver-report]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment: release
