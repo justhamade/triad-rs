@@ -14,12 +14,210 @@ use serde_json::Value;
 
 /// Returns the variant name of an externally tagged enum value, if it has one.
 ///
-/// Serializes the value, so use it in tests/tooling, not on a hot path.
+/// Reads the name serde passes for the variant and skips the payload, so the cost does not
+/// grow with the command's fields. A value that is not an enum variant (a hand-written
+/// `Serialize`) is serialized to JSON as before: a string, or an object with one key.
+///
+/// ```
+/// use serde::Serialize;
+/// use triad_core::naming::variant_name;
+///
+/// #[derive(Serialize)]
+/// enum Command {
+///     Close,
+///     #[serde(rename = "deposit")]
+///     Deposit { amount_cents: u64, memo: String },
+/// }
+///
+/// assert_eq!(variant_name(&Command::Close).as_deref(), Some("Close"));
+/// let deposit = Command::Deposit { amount_cents: 5, memo: "rent".into() };
+/// assert_eq!(variant_name(&deposit).as_deref(), Some("deposit"));
+/// assert_eq!(variant_name(&42), None);
+/// ```
 pub fn variant_name<T: Serialize>(value: &T) -> Option<String> {
-    match serde_json::to_value(value).ok()? {
-        Value::String(name) => Some(name),
-        Value::Object(map) if map.len() == 1 => map.into_iter().next().map(|(k, _)| k),
-        _ => None,
+    match value.serialize(VariantNameSerializer) {
+        Ok(name) => Some(name),
+        Err(NotAVariant::Custom) => None,
+        Err(NotAVariant::Fallback) => match serde_json::to_value(value).ok()? {
+            Value::String(name) => Some(name),
+            Value::Object(map) if map.len() == 1 => map.into_iter().next().map(|(k, _)| k),
+            _ => None,
+        },
+    }
+}
+
+/// Why [`VariantNameSerializer`] gave no name.
+#[derive(Debug)]
+enum NotAVariant {
+    /// Not an enum variant: [`variant_name`] serializes to JSON instead.
+    Fallback,
+    /// The value's own `Serialize` failed.
+    Custom,
+}
+
+impl std::fmt::Display for NotAVariant {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("not an enum variant")
+    }
+}
+
+impl std::error::Error for NotAVariant {}
+
+impl serde::ser::Error for NotAVariant {
+    fn custom<M: std::fmt::Display>(_: M) -> Self {
+        Self::Custom
+    }
+}
+
+/// A serializer that returns an enum variant's name and never visits its fields.
+struct VariantNameSerializer;
+
+/// The fields of a tuple or struct variant, skipped.
+struct SkipFields(&'static str);
+
+impl serde::ser::SerializeTupleVariant for SkipFields {
+    type Ok = String;
+    type Error = NotAVariant;
+    fn serialize_field<V: Serialize + ?Sized>(&mut self, _: &V) -> Result<(), NotAVariant> {
+        Ok(())
+    }
+    fn end(self) -> Result<String, NotAVariant> {
+        Ok(self.0.to_owned())
+    }
+}
+
+impl serde::ser::SerializeStructVariant for SkipFields {
+    type Ok = String;
+    type Error = NotAVariant;
+    fn serialize_field<V: Serialize + ?Sized>(
+        &mut self,
+        _: &'static str,
+        _: &V,
+    ) -> Result<(), NotAVariant> {
+        Ok(())
+    }
+    fn end(self) -> Result<String, NotAVariant> {
+        Ok(self.0.to_owned())
+    }
+}
+
+/// Serializer methods for values that are not enum variants: hand them to the JSON fallback.
+macro_rules! fallback {
+    ($($method:ident($($arg:ty),*);)*) => {
+        $(fn $method(self, $(_: $arg),*) -> Result<String, NotAVariant> {
+            Err(NotAVariant::Fallback)
+        })*
+    };
+}
+
+impl serde::Serializer for VariantNameSerializer {
+    type Ok = String;
+    type Error = NotAVariant;
+    type SerializeSeq = serde::ser::Impossible<String, NotAVariant>;
+    type SerializeTuple = serde::ser::Impossible<String, NotAVariant>;
+    type SerializeTupleStruct = serde::ser::Impossible<String, NotAVariant>;
+    type SerializeTupleVariant = SkipFields;
+    type SerializeMap = serde::ser::Impossible<String, NotAVariant>;
+    type SerializeStruct = serde::ser::Impossible<String, NotAVariant>;
+    type SerializeStructVariant = SkipFields;
+
+    fn serialize_unit_variant(
+        self,
+        _: &'static str,
+        _: u32,
+        variant: &'static str,
+    ) -> Result<String, NotAVariant> {
+        Ok(variant.to_owned())
+    }
+
+    fn serialize_newtype_variant<V: Serialize + ?Sized>(
+        self,
+        _: &'static str,
+        _: u32,
+        variant: &'static str,
+        _: &V,
+    ) -> Result<String, NotAVariant> {
+        Ok(variant.to_owned())
+    }
+
+    fn serialize_tuple_variant(
+        self,
+        _: &'static str,
+        _: u32,
+        variant: &'static str,
+        _: usize,
+    ) -> Result<SkipFields, NotAVariant> {
+        Ok(SkipFields(variant))
+    }
+
+    fn serialize_struct_variant(
+        self,
+        _: &'static str,
+        _: u32,
+        variant: &'static str,
+        _: usize,
+    ) -> Result<SkipFields, NotAVariant> {
+        Ok(SkipFields(variant))
+    }
+
+    // A hand-written `Serialize` that writes the name as a string, as JSON would read it.
+    fn serialize_str(self, name: &str) -> Result<String, NotAVariant> {
+        Ok(name.to_owned())
+    }
+
+    fn serialize_newtype_struct<V: Serialize + ?Sized>(
+        self,
+        _: &'static str,
+        value: &V,
+    ) -> Result<String, NotAVariant> {
+        value.serialize(self)
+    }
+
+    fallback! {
+        serialize_bool(bool);
+        serialize_i8(i8);
+        serialize_i16(i16);
+        serialize_i32(i32);
+        serialize_i64(i64);
+        serialize_u8(u8);
+        serialize_u16(u16);
+        serialize_u32(u32);
+        serialize_u64(u64);
+        serialize_f32(f32);
+        serialize_f64(f64);
+        serialize_char(char);
+        serialize_bytes(&[u8]);
+        serialize_none();
+        serialize_unit();
+        serialize_unit_struct(&'static str);
+    }
+
+    // JSON writes `Some(x)` as `x`.
+    fn serialize_some<V: Serialize + ?Sized>(self, value: &V) -> Result<String, NotAVariant> {
+        value.serialize(self)
+    }
+    fn serialize_seq(self, _: Option<usize>) -> Result<Self::SerializeSeq, NotAVariant> {
+        Err(NotAVariant::Fallback)
+    }
+    fn serialize_tuple(self, _: usize) -> Result<Self::SerializeTuple, NotAVariant> {
+        Err(NotAVariant::Fallback)
+    }
+    fn serialize_tuple_struct(
+        self,
+        _: &'static str,
+        _: usize,
+    ) -> Result<Self::SerializeTupleStruct, NotAVariant> {
+        Err(NotAVariant::Fallback)
+    }
+    fn serialize_map(self, _: Option<usize>) -> Result<Self::SerializeMap, NotAVariant> {
+        Err(NotAVariant::Fallback)
+    }
+    fn serialize_struct(
+        self,
+        _: &'static str,
+        _: usize,
+    ) -> Result<Self::SerializeStruct, NotAVariant> {
+        Err(NotAVariant::Fallback)
     }
 }
 
@@ -222,6 +420,62 @@ where
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::collections::{BTreeMap, HashMap};
+
+    #[derive(Serialize)]
+    #[serde(rename_all = "snake_case")]
+    enum Shapes {
+        Unit,
+        Newtype(u32),
+        Tuple(u32, String),
+        Struct { a: u32 },
+        // Keys JSON cannot hold: `to_value` fails, but the name is still read.
+        BadKeys(HashMap<(u8, u8), u8>),
+    }
+
+    #[derive(Serialize)]
+    struct Wrapper(Shapes);
+
+    #[derive(Serialize)]
+    struct OneField {
+        only: u32,
+    }
+
+    #[test]
+    fn variant_names_come_from_serde_without_the_payload() {
+        let names: Vec<Option<String>> = [
+            Shapes::Unit,
+            Shapes::Newtype(1),
+            Shapes::Tuple(1, "x".into()),
+            Shapes::Struct { a: 1 },
+            Shapes::BadKeys(HashMap::from([((1, 2), 3)])),
+        ]
+        .iter()
+        .map(variant_name)
+        .collect();
+        let expected =
+            ["unit", "newtype", "tuple", "struct", "bad_keys"].map(|n| Some(n.to_owned()));
+        assert_eq!(names, expected);
+        assert_eq!(
+            variant_name(&Wrapper(Shapes::Unit)).as_deref(),
+            Some("unit")
+        );
+    }
+
+    #[test]
+    fn values_that_are_not_variants_read_as_json() {
+        assert_eq!(variant_name(&"Close").as_deref(), Some("Close"));
+        assert_eq!(variant_name(&OneField { only: 1 }).as_deref(), Some("only"));
+        assert_eq!(
+            variant_name(&BTreeMap::from([("Open", 1)])).as_deref(),
+            Some("Open")
+        );
+        assert_eq!(variant_name(&BTreeMap::from([("a", 1), ("b", 2)])), None);
+        assert_eq!(variant_name(&7_u8), None);
+        assert_eq!(variant_name(&()), None);
+        assert_eq!(variant_name(&Some(Shapes::Unit)).as_deref(), Some("unit"));
+        assert_eq!(variant_name_or_unknown(&[1, 2]), "<unnamed>");
+    }
 
     #[test]
     fn variant_shapes_and_pascal_case() {

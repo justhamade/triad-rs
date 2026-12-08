@@ -591,8 +591,8 @@ impl<S: Store> Runtime<S> {
         ctx: &Ctx,
         options: ExecuteOptions,
     ) -> Result<Executed<A>, ExecError<A::Error>> {
-        // One serialization for the span and the declaration lookup. `execute_once` used to
-        // call `variant_name` again.
+        // Read once for the span and the declaration lookup. `variant_name` stops at the
+        // variant's name and never visits the command's fields.
         let command_name = variant_name(command).unwrap_or_default();
         let span = tracing::info_span!(
             "triad.command",
