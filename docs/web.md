@@ -495,10 +495,11 @@ deposit and withdraw forms, and amounts are formatted by `bank::Money`. Its test
 
 - the form check;
 - open → deposit → overdraft → rejected withdrawal;
-- the JSON API and dev dashboard mounted next to it. The dashboard (`/_triad`) and its
-  server-rendered explorer (`/_triad/x`) list streams, projection rows and the log without
-  asking for an id you could not have known. Query Run and command Try still go through the
-  application's route, so `authorize` and `scope` apply.
+- the JSON API and dev dashboard mounted next to it. `/_triad` shows the model (scenarios,
+  code, the Try composer) and `/_triad/x` is the data explorer, server-rendered like the rest
+  of this crate ([ADR 0006](adr/0006-one-dev-explorer.md)). It lists streams, projection rows
+  and the log without asking for an id you could not have known. Query Run and command Try
+  still go through the application's route, so `authorize` and `scope` apply.
 
 Its browser suite (`e2e/*.test.js`, Playwright 1.65.2, headless Chromium) opens an account,
 deposits, sees the balance change in a second window, sees a business error next to the form,

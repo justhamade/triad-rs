@@ -540,7 +540,7 @@ fn journey_body(index: usize, journey: &Journey, traced: Option<u64>) -> Markup 
                         li {
                             @match traced {
                                 Some(position) => {
-                                    (top_link(&format!("Trace the latest {}.{}", journey.trace.0, journey.trace.1), &format!("/_triad#trace={position}")))
+                                    (top_link(&format!("Trace the latest {}.{}", journey.trace.0, journey.trace.1), &format!("/_triad/x/trace/{position}")))
                                     " and see every event it caused, in order."
                                 }
                                 None => {
@@ -744,7 +744,7 @@ mod tests {
                 journey.slug
             );
             assert!(
-                page.contains("/_triad#trace=7"),
+                page.contains("/_triad/x/trace/7"),
                 "{} links its trace",
                 journey.slug
             );

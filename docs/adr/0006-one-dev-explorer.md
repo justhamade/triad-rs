@@ -1,7 +1,7 @@
 # ADR 0006: One dev explorer, or two
 
-- **Status:** Proposed. **Waiting on the owner's decision.** Nothing here has been built or
-  removed. The options are written down so the choice can be made once.
+- **Status:** Accepted: option C (decided 2026-12-06, built 2026-12-08). `/_triad` is the
+  model and teaching surface; `/_triad/x` is the only data explorer.
 - **Date:** 2026-12-06
 - **Issues:** [#41](https://github.com/justhamade/triad-rs/issues/41) (the data explorer),
   [#69](https://github.com/justhamade/triad-rs/issues/69) (review of the #57 redesign, "Second
@@ -85,5 +85,25 @@ travel, events, log, trace, correlation, queries, projection rows. The data tabs
 
 ## Decision
 
-Not made. This ADR stays **Proposed** until the owner picks an option. Until then new explorer
-features are added to both explorers, as the #41 and #13 work did, so neither falls behind.
+**Option C**, chosen by the owner on 2026-12-06
+([#41](https://github.com/justhamade/triad-rs/issues/41), [#69](https://github.com/justhamade/triad-rs/issues/69)).
+
+- `/_triad` keeps Guide, Model (aggregates with their commands, events, errors, invariants and
+  scenarios; process, projection and query pages), the command Try composer and the Components
+  frame. `dashboard.js` draws only these.
+- `/_triad/x` is the only data explorer: streams, the stream timeline and time travel, the event
+  page, Events, Log, Trace, correlation, find, queries and projection rows. Holes, paging and
+  the live-tail limits (eight tails, two quiet minutes) exist once, in Rust.
+- Every data tab in the shared header (`explorer_shell`) opens `/_triad/x`, from any page.
+  `Tabs::Explorer` and `Tabs::Pages` now give the same links; the parameter stays so callers
+  compile.
+- Old links keep working. An old hash on `/_triad` (`#streams`, `#stream/Agg/id?at=N`,
+  `#event/N`, `#events`, `#log?...`, `#trace/N`, `#trace=N`, `#queries/Name`,
+  `#projections/Name`) is replaced by the same view under `/_triad/x` (`dataTarget` in
+  `dashboard.js`, tested in `chrome.rs`). `#event/N` opens the trace at position N, because the
+  server's event page takes an event id. `/_triad#try=Agg/Cmd/id` still opens the composer.
+- The JSON routes under `/_triad/*` (`/_triad/streams`, `/_triad/log`, `/_triad/trace/{position}`,
+  `/_triad/projections/{name}/rows`, ...) stay: Try's id list reads `/_triad/streams`, and other
+  tools can use them.
+- A filter on a data page is a server round trip, which is fine for a dev tool. The loaded page
+  is no longer filtered instantly in the browser.

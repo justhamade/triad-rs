@@ -1,9 +1,13 @@
 //! The explorer's header and breadcrumbs: one Maud component for every `/_triad` page.
 //!
-//! The hash explorer (`/_triad`), the server-rendered pages (`/_triad/x/...`) and an app's own
+//! The model page (`/_triad`), the server-rendered data pages (`/_triad/x/...`) and an app's own
 //! walkthrough (Pawtrace's `/_triad/tour`) all render [`explorer_shell`], so the top bar and the
-//! `Explorer / ...` trail look and behave the same everywhere. The hash explorer fills the trail
-//! in again from `dashboard.js` as you move between views; the markup and classes are the same.
+//! `Explorer / ...` trail look and behave the same everywhere. The model page fills the trail in
+//! again from `dashboard.js` as you move between its views; the markup and classes are the same.
+//!
+//! The Model and Components tabs open `/_triad`. Every data tab (Queries, Projections, Streams,
+//! Events, Log, Trace) opens the server-rendered page under `/_triad/x`, whichever page you are
+//! on ([ADR 0006](https://github.com/justhamade/triad-rs/blob/main/docs/adr/0006-one-dev-explorer.md)).
 //!
 //! The styles are [`SHELL_CSS`], scoped under `.xchrome` so a page's own stylesheet (Pawtrace's,
 //! or the `/_triad/x` sheet) neither restyles the bar nor is restyled by it.
@@ -15,36 +19,27 @@ use crate::chrome::{ExplorerChrome, is_app_path};
 /// One breadcrumb after `Explorer`: a label, and where it links. The last one is the current page.
 pub type Crumb<'a> = (&'a str, Option<&'a str>);
 
-/// Which set of links the tabs use. The markup is the same; only the targets differ.
+/// Which page the header sits on. Since ADR 0006 both give the same links (the data tabs always
+/// open `/_triad/x`); the parameter is kept so existing callers still compile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tabs {
-    /// The hash explorer at `/_triad` (`/_triad#streams`). Used by `/_triad` and app walkthroughs.
+    /// The model page at `/_triad`, or an app walkthrough.
     Explorer,
-    /// The server-rendered pages (`/_triad/x/streams`), which work without the explorer's script.
+    /// A server-rendered data page under `/_triad/x`.
     Pages,
 }
 
-/// `(id, label, hash explorer href, server page href)`. The guide's href comes from the chrome.
-const TABS: &[(&str, &str, &str, &str)] = &[
-    ("guide", "Guide", "", ""),
-    ("model", "Model", "/_triad#model", "/_triad#model"),
-    ("queries", "Queries", "/_triad#queries", "/_triad/x/queries"),
-    (
-        "projections",
-        "Projections",
-        "/_triad#projections",
-        "/_triad/x/projections",
-    ),
-    ("streams", "Streams", "/_triad#streams", "/_triad/x/streams"),
-    ("events", "Events", "/_triad#events", "/_triad/x/events"),
-    ("log", "Log", "/_triad#log", "/_triad/x/log"),
-    ("trace", "Trace", "/_triad#trace", "/_triad/x/trace"),
-    (
-        "components",
-        "Components",
-        "/_triad#components",
-        "/_triad#components",
-    ),
+/// `(id, label, href)`. The guide's href comes from the chrome.
+const TABS: &[(&str, &str, &str)] = &[
+    ("guide", "Guide", ""),
+    ("model", "Model", "/_triad#model"),
+    ("queries", "Queries", "/_triad/x/queries"),
+    ("projections", "Projections", "/_triad/x/projections"),
+    ("streams", "Streams", "/_triad/x/streams"),
+    ("events", "Events", "/_triad/x/events"),
+    ("log", "Log", "/_triad/x/log"),
+    ("trace", "Trace", "/_triad/x/trace"),
+    ("components", "Components", "/_triad#components"),
 ];
 
 const LOGO: &str = r#"<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M8.2 5.6 4.7 11.6M9.8 5.6l3.5 6M6 13.6h6" stroke="currentColor" stroke-width="1.2" opacity=".5"></path><circle cx="9" cy="3.6" r="2.2" fill="var(--fc)"></circle><circle cx="3.6" cy="13.6" r="2.1" fill="none" stroke="currentColor" stroke-width="1.4"></circle><circle cx="14.4" cy="13.6" r="2.1" fill="none" stroke="currentColor" stroke-width="1.4"></circle></svg>"#;
@@ -58,7 +53,7 @@ const SEARCH: &str = r#"<svg width="14" height="14" viewBox="0 0 16 16" aria-hid
 #[must_use]
 pub fn explorer_shell(
     active: &str,
-    tabs: Tabs,
+    _tabs: Tabs,
     chrome: &ExplorerChrome,
     crumbs: &[Crumb<'_>],
 ) -> Markup {
@@ -79,12 +74,8 @@ pub fn explorer_shell(
                 a class="wm" href=(guide) { (PreEscaped(LOGO)) "triad" }
                 span class="appn" id="title" title="App mounted at /_triad" { (app) }
                 nav class="xtabs" aria-label="Explorer" {
-                    @for (id, label, hash, page) in TABS {
-                        @let href = match (*id, tabs) {
-                            ("guide", _) => guide,
-                            (_, Tabs::Explorer) => *hash,
-                            (_, Tabs::Pages) => *page,
-                        };
+                    @for (id, label, page) in TABS {
+                        @let href = if *id == "guide" { guide } else { *page };
                         @let components = *id == "components";
                         a class="xtab" data-tab=(id) href=(href)
                             id=[components.then_some("components-tab")]
@@ -147,7 +138,7 @@ macro_rules! dark_tokens {
 
 /// Styles for [`explorer_shell`]. Five hues, one meaning each, the same in both themes: event
 /// teal, command amber, projection violet, error red, focus blue. Everything else is neutral.
-/// The hash explorer reads the same custom properties for the rest of its page.
+/// The model page at `/_triad` reads the same custom properties for the rest of its page.
 ///
 /// The theme follows the page's `data-theme`, the attribute Pawtrace's theme cookie sets on an
 /// ancestor, the way its own `tokens.css` does. `light` and `dark` win over the system setting
@@ -234,20 +225,28 @@ mod tests {
     }
 
     #[test]
-    fn tabs_point_at_the_explorer_or_the_pages() {
+    fn data_tabs_open_the_server_pages_from_every_page() {
         let explorer = explorer_shell("streams", Tabs::Explorer, &chrome(), &[]).into_string();
+        for (tab, href) in [
+            ("queries", "/_triad/x/queries"),
+            ("projections", "/_triad/x/projections"),
+            ("events", "/_triad/x/events"),
+            ("log", "/_triad/x/log"),
+            ("trace", "/_triad/x/trace"),
+        ] {
+            assert!(
+                explorer.contains(&format!(r#"data-tab="{tab}" href="{href}""#)),
+                "{tab}: {explorer}"
+            );
+        }
         assert!(
-            explorer.contains(r#"data-tab="streams" href="/_triad#streams" aria-current="page""#),
+            explorer.contains(r#"data-tab="streams" href="/_triad/x/streams" aria-current="page""#),
             "{explorer}"
         );
+        assert!(explorer.contains(r#"data-tab="model" href="/_triad#model""#));
         assert!(explorer.contains(r#"data-tab="guide" href="/_triad/tour""#));
         let pages = explorer_shell("streams", Tabs::Pages, &chrome(), &[]).into_string();
-        assert!(pages.contains(r#"data-tab="streams" href="/_triad/x/streams""#));
-        assert_eq!(
-            explorer.replace("/_triad#", "/_triad/x/"),
-            pages.replace("/_triad#", "/_triad/x/"),
-            "the same markup either way"
-        );
+        assert_eq!(explorer, pages, "the same markup either way (ADR 0006)");
     }
 
     #[test]
