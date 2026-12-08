@@ -87,12 +87,12 @@ The fonts are self-hosted latin `woff2` files in `assets/fonts` (OFL licensed, `
 |---|---|
 | `--shadow-card` | `0 12px 20px -12px rgba(20, 22, 26, .4)` |
 | `--shadow-lift` | `0 22px 40px -22px rgba(20, 22, 26, .4)` |
-| `--shadow-accent` | `0 10px 24px -10px rgba(194, 65, 12, .6)` (back office: blue) |
+| `--shadow-accent` | `0 10px 24px -10px rgba(194, 65, 12, .6)` (back office: `0 8px 18px -10px rgba(23, 92, 211, .55)`) |
 | `--shadow-toast` | `0 16px 32px -12px rgba(16, 24, 40, .25)` |
 | `--shadow-drawer` | `0 -16px 40px -20px rgba(0, 0, 0, .5)` |
 | `--ring` | `0 0 0 4px rgba(194, 65, 12, .14)`; back office `0 0 0 3px rgba(23, 92, 211, .15)` |
 
-Dark themes darken the card, lift and toast shadows and tint the ring with their accent.
+`data-theme="dark"` darkens the card, lift and toast shadows and tints the ring with its accent. `data-theme="system"` under a dark system setting darkens the card and lift shadows only; the toast keeps its light shadow.
 
 ## Motion and focus
 
