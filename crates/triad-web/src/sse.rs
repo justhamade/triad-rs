@@ -7,6 +7,14 @@
 use std::fmt::Write as _;
 
 /// Where patched elements go. `Outer` (the default) morphs the element with the same `id`.
+///
+/// ```
+/// use triad_web::sse::{Mode, PatchElements};
+///
+/// assert_eq!(Mode::default(), Mode::Outer);
+/// let event = PatchElements::new("<li>3</li>").selector("#list").mode(Mode::Append).to_event();
+/// assert!(event.contains("data: mode append\n"));
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
     /// Morph the element with the same id (the default; no selector needed).
@@ -44,6 +52,13 @@ impl Mode {
 }
 
 /// A comment line that keeps idle connections open through proxies and load balancers.
+///
+/// ```
+/// use triad_web::sse::KEEP_ALIVE;
+///
+/// // A comment line: the browser ignores it, and the proxy sees traffic.
+/// assert!(KEEP_ALIVE.starts_with(':') && KEEP_ALIVE.ends_with("\n\n"));
+/// ```
 pub const KEEP_ALIVE: &str = ": keep-alive\n\n";
 
 /// A `datastar-patch-elements` event that morphs elements by their `id`.
@@ -58,6 +73,16 @@ pub fn patch_elements(elements: &str) -> String {
 }
 
 /// A `datastar-patch-elements` event with an optional selector and mode.
+///
+/// ```
+/// use triad_web::sse::{Mode, PatchElements};
+///
+/// let event = PatchElements::new("<li>new</li>").selector("#feed").mode(Mode::Prepend).to_event();
+/// assert_eq!(
+///     event,
+///     "event: datastar-patch-elements\ndata: selector #feed\ndata: mode prepend\ndata: elements <li>new</li>\n\n"
+/// );
+/// ```
 #[derive(Clone, Debug)]
 pub struct PatchElements<'a> {
     elements: &'a str,
@@ -67,6 +92,11 @@ pub struct PatchElements<'a> {
 
 impl<'a> PatchElements<'a> {
     /// Elements to morph by id.
+    ///
+    /// ```
+    /// let event = triad_web::sse::PatchElements::new("<b id=\"n\">2</b>").to_event();
+    /// assert_eq!(event, "event: datastar-patch-elements\ndata: elements <b id=\"n\">2</b>\n\n");
+    /// ```
     #[must_use]
     pub fn new(elements: &'a str) -> Self {
         Self {
@@ -77,6 +107,13 @@ impl<'a> PatchElements<'a> {
     }
 
     /// A CSS selector for the target (needed by every mode except `Outer` and `Replace`).
+    ///
+    /// ```
+    /// use triad_web::sse::{Mode, PatchElements};
+    ///
+    /// let event = PatchElements::new("<p>hi</p>").selector("#greeting").mode(Mode::Inner).to_event();
+    /// assert!(event.contains("data: selector #greeting\n"));
+    /// ```
     #[must_use]
     pub fn selector(mut self, selector: &'a str) -> Self {
         self.selector = Some(selector);
@@ -84,6 +121,13 @@ impl<'a> PatchElements<'a> {
     }
 
     /// How the elements are applied.
+    ///
+    /// ```
+    /// use triad_web::sse::{Mode, PatchElements};
+    ///
+    /// let event = PatchElements::new("").selector("#toast").mode(Mode::Remove).to_event();
+    /// assert!(event.contains("data: mode remove\n"));
+    /// ```
     #[must_use]
     pub fn mode(mut self, mode: Mode) -> Self {
         self.mode = mode;
@@ -91,6 +135,15 @@ impl<'a> PatchElements<'a> {
     }
 
     /// The event as it goes on the wire, ending with the blank line that terminates it.
+    ///
+    /// ```
+    /// let event = triad_web::sse::PatchElements::new("<p id=\"a\">one\ntwo</p>").to_event();
+    /// // One `data:` line per line of the HTML, then a blank line.
+    /// assert_eq!(
+    ///     event,
+    ///     "event: datastar-patch-elements\ndata: elements <p id=\"a\">one\ndata: elements two</p>\n\n"
+    /// );
+    /// ```
     #[must_use]
     pub fn to_event(&self) -> String {
         let mut out = String::with_capacity(self.elements.len() + 64);
@@ -110,6 +163,11 @@ impl<'a> PatchElements<'a> {
 /// A `datastar-patch-signals` event. `json` is a JSON object merged into the page's signals.
 ///
 /// Signals are for UI state only (open panels, previews); domain data travels as HTML.
+///
+/// ```
+/// let event = triad_web::sse::patch_signals(r#"{"open":true}"#);
+/// assert_eq!(event, "event: datastar-patch-signals\ndata: signals {\"open\":true}\n\n");
+/// ```
 #[must_use]
 pub fn patch_signals(json: &str) -> String {
     let mut out = String::with_capacity(json.len() + 48);

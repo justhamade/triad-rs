@@ -10,6 +10,14 @@ use axum::response::{IntoResponse, Response};
 ///
 /// Datastar evaluates `data-*` expressions with `Function`, so scripts need `'unsafe-eval'`.
 /// Everything is served from this origin: no CDN, no inline scripts.
+///
+/// ```
+/// use triad_web::CONTENT_SECURITY_POLICY;
+///
+/// // A `WebApp` sends it on every response. Inline scripts are refused; Datastar needs eval.
+/// assert!(CONTENT_SECURITY_POLICY.contains("script-src 'self' 'unsafe-eval'"));
+/// assert!(CONTENT_SECURITY_POLICY.contains("frame-ancestors 'none'"));
+/// ```
 pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self' 'unsafe-eval'; \
      style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; \
      frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
@@ -17,6 +25,23 @@ pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'
 /// [`CONTENT_SECURITY_POLICY`] with same-origin framing allowed (`frame-ancestors 'self'`), for
 /// debug pages the dev dashboard at `/_triad` shows in a frame: the component gallery.
 /// Set it on the response yourself; the layer keeps a policy that is already there.
+///
+/// ```
+/// use axum::http::{HeaderValue, header};
+/// use axum::response::{Html, IntoResponse};
+/// use triad_web::FRAMEABLE_CONTENT_SECURITY_POLICY;
+///
+/// // A debug page the dashboard frames: set the policy, and the layer leaves it alone.
+/// let response = (
+///     [(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(FRAMEABLE_CONTENT_SECURITY_POLICY))],
+///     Html("<p>framed</p>"),
+/// )
+///     .into_response();
+/// assert!(response.headers()[header::CONTENT_SECURITY_POLICY]
+///     .to_str()
+///     .unwrap()
+///     .contains("frame-ancestors 'self'"));
+/// ```
 pub const FRAMEABLE_CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self' 'unsafe-eval'; \
      style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; \
      frame-ancestors 'self'; base-uri 'self'; form-action 'self'";

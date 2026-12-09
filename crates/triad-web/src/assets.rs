@@ -10,16 +10,45 @@ use axum::routing::get;
 use tokio::sync::watch;
 
 /// The Datastar release committed in `assets/` (MIT, see `assets/LICENSE-datastar.md`).
+///
+/// ```
+/// use triad_web::assets::{DATASTAR_PATH, DATASTAR_VERSION};
+///
+/// assert!(DATASTAR_PATH.contains(DATASTAR_VERSION));
+/// ```
 pub const DATASTAR_VERSION: &str = "1.0.4";
 
 /// SHA-256 of `assets/datastar-1.0.4.js`, exactly as tagged upstream. A test checks it.
+///
+/// ```
+/// use triad_web::assets::DATASTAR_SHA256;
+///
+/// // Hex SHA-256: 64 characters. Compare it with the upstream release before upgrading.
+/// assert_eq!(DATASTAR_SHA256.len(), 64);
+/// assert!(DATASTAR_SHA256.chars().all(|c| c.is_ascii_hexdigit()));
+/// ```
 pub const DATASTAR_SHA256: &str =
     "727844adfc825ee651fb93c544a2a739986f9a21820a94524b35f0cac470cf91";
 
 /// URL of the Datastar bundle. The version is in the name, so it is cached forever.
+///
+/// ```
+/// use triad_web::maud::html;
+///
+/// // `page` already links it; a page you build by hand would do this.
+/// let head = html! { script type="module" src=(triad_web::assets::DATASTAR_PATH) {} };
+/// assert!(head.into_string().contains("/_triad/web/datastar-"));
+/// ```
 pub const DATASTAR_PATH: &str = "/_triad/web/datastar-1.0.4.js";
 
 /// URL of the base styles for the markup triad-rs-web renders (error slots, dev notes).
+///
+/// ```
+/// use triad_web::maud::html;
+///
+/// let head = html! { link rel="stylesheet" href=(triad_web::assets::BASE_CSS_PATH); };
+/// assert_eq!(head.into_string(), r#"<link rel="stylesheet" href="/_triad/web/triad.css">"#);
+/// ```
 pub const BASE_CSS_PATH: &str = "/_triad/web/triad.css";
 
 /// Text formats gain from gzip; fonts and images are already compressed.
@@ -31,15 +60,37 @@ fn compressible(content_type: &str) -> bool {
 }
 
 /// URL of the dev auto-reload script (served in debug builds only).
+///
+/// ```
+/// use triad_web::assets::RELOAD_SCRIPT_PATH;
+///
+/// // Only debug builds mount it; `page` adds the tag in debug builds only.
+/// assert!(RELOAD_SCRIPT_PATH.starts_with("/_triad/web/"));
+/// ```
 pub const RELOAD_SCRIPT_PATH: &str = "/_triad/web/reload.js";
 
 /// URL of the page's one live stream: every live view and live query on a page, multiplexed.
 /// [`page`](crate::page) opens it; see [`live_stream`](crate::live_stream).
+///
+/// ```
+/// use triad_web::assets::LIVE_STREAM_PATH;
+///
+/// // The page opens `GET {LIVE_STREAM_PATH}?s=...` with one `s` per live region.
+/// let url = format!("{LIVE_STREAM_PATH}?s=%2Faccounts%2Facc-1%2Flive");
+/// assert!(url.starts_with("/_triad/web/live?"));
+/// ```
 pub const LIVE_STREAM_PATH: &str = "/_triad/web/live";
 
 /// URL of the old dev auto-reload event stream (debug builds only). Pages no longer open it:
 /// the page's live stream ([`LIVE_STREAM_PATH`]) carries the build id instead. Kept so a
 /// script that still opens it keeps working.
+///
+/// ```
+/// use triad_web::assets::{LIVE_STREAM_PATH, RELOAD_STREAM_PATH};
+///
+/// // New pages use the live stream; this path only answers old scripts.
+/// assert_ne!(RELOAD_STREAM_PATH, LIVE_STREAM_PATH);
+/// ```
 pub const RELOAD_STREAM_PATH: &str = "/_triad/web/reload";
 
 pub(crate) static DATASTAR_JS: &[u8] = include_bytes!("../assets/datastar-1.0.4.js");
@@ -112,6 +163,18 @@ pub(crate) fn stylesheet() -> Option<&'static Asset> {
 }
 
 /// The URL [`page`](crate::page) links to for the app's stylesheet, if one is registered.
+///
+/// ```
+/// use triad_web::maud::html;
+///
+/// // After `WebApp::stylesheet(css)`, this is a content-hashed URL such as
+/// // `/_triad/web/app-0123456789abcdef.css`; before it, `None`.
+/// let link = triad_web::assets::stylesheet_path()
+///     .map(|href| html! { link rel="stylesheet" href=(href); });
+/// if let Some(link) = link {
+///     assert!(link.into_string().contains("/_triad/web/app-"));
+/// }
+/// ```
 #[must_use]
 pub fn stylesheet_path() -> Option<&'static str> {
     STYLESHEET.get().map(|asset| asset.path.as_str())
@@ -120,6 +183,10 @@ pub fn stylesheet_path() -> Option<&'static str> {
 /// Where browsers look for an icon when a page names none. [`WebApp::favicon`] serves it.
 ///
 /// [`WebApp::favicon`]: crate::WebApp::favicon
+///
+/// ```
+/// assert_eq!(triad_web::assets::FAVICON_ICO_PATH, "/favicon.ico");
+/// ```
 pub const FAVICON_ICO_PATH: &str = "/favicon.ico";
 
 /// The app's icon: the SVG [`page`](crate::page) links, and the `.ico` fallback.
@@ -147,6 +214,16 @@ pub(crate) fn set_favicon(svg: &'static [u8], ico: &'static [u8]) -> String {
 
 /// The URL [`page`](crate::page) links to for the app's SVG icon, if one is registered with
 /// [`WebApp::favicon`](crate::WebApp::favicon).
+///
+/// ```
+/// use triad_web::maud::html;
+///
+/// // Set by `WebApp::favicon(svg, ico)`; `page` adds the same link.
+/// if let Some(href) = triad_web::assets::favicon_path() {
+///     let link = html! { link rel="icon" type="image/svg+xml" href=(href); };
+///     assert!(link.into_string().contains("/_triad/web/icon-"));
+/// }
+/// ```
 #[must_use]
 pub fn favicon_path() -> Option<&'static str> {
     FAVICON.get().map(|favicon| favicon.svg.path.as_str())

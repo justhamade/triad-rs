@@ -451,6 +451,97 @@ impl Declaration {
 /// Commands and events must be enums using serde's default (externally tagged)
 /// representation; the variant name is the serde wire name (see [`crate::naming`]).
 /// Everything is `Send + Sync + 'static` so the M1 async runtime can hold them across `.await`.
+///
+/// A worked example: the whole aggregate, then `decide` and `evolve` called as plain functions.
+/// Nothing here needs a store or a runtime.
+///
+/// ```
+/// use triad_core::prelude::*;
+///
+/// /// A door that is open or shut.
+/// #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+/// pub struct Door {
+///     pub open: bool,
+/// }
+///
+/// #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, Variants)]
+/// pub enum DoorCommand {
+///     /// Open the door.
+///     Open,
+///     /// Shut the door.
+///     Shut,
+/// }
+///
+/// #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, Variants)]
+/// pub enum DoorEvent {
+///     /// The door was opened.
+///     Opened,
+///     /// The door was shut.
+///     Shut,
+/// }
+///
+/// #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema, DomainError)]
+/// pub enum DoorError {
+///     #[triad(code = "door.already_open", http = 409, hint = "Shut it first.")]
+///     AlreadyOpen,
+/// }
+/// # impl std::fmt::Display for DoorError {
+/// #     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("already open") }
+/// # }
+/// # impl std::error::Error for DoorError {}
+///
+/// impl Aggregate for Door {
+///     const NAME: &'static str = "Door";
+///     type Id = String;
+///     type Command = DoorCommand;
+///     type Event = DoorEvent;
+///     type Error = DoorError;
+///
+///     fn initial() -> Self {
+///         Self::default()
+///     }
+///
+///     fn decide(&self, command: &DoorCommand, _ctx: &Ctx) -> Result<Vec<DoorEvent>, DoorError> {
+///         match command {
+///             DoorCommand::Open if self.open => Err(DoorError::AlreadyOpen),
+///             DoorCommand::Open => Ok(vec![DoorEvent::Opened]),
+///             // Shutting a shut door changes nothing: no event.
+///             DoorCommand::Shut if !self.open => Ok(vec![]),
+///             DoorCommand::Shut => Ok(vec![DoorEvent::Shut]),
+///         }
+///     }
+///
+///     fn evolve(&mut self, event: &DoorEvent) {
+///         self.open = matches!(event, DoorEvent::Opened);
+///     }
+///
+///     fn declaration() -> Declaration {
+///         Declaration::new()
+///             .doc("A door that is open or shut.")
+///             .command(
+///                 CommandDecl::new(DoorCommand::OPEN)
+///                     .emits([DoorEvent::OPENED])
+///                     .errors([DoorError::ALREADY_OPEN]),
+///             )
+///             .command(CommandDecl::new(DoorCommand::SHUT).emits([DoorEvent::SHUT]))
+///             .command_docs_of::<DoorCommand>()
+///             .events_of::<DoorEvent>()
+///             .errors_of::<DoorError>()
+///     }
+/// }
+///
+/// let ctx = Ctx::new(0);
+/// let shut = Door::initial();
+/// let events = shut.decide(&DoorCommand::Open, &ctx).unwrap();
+/// assert_eq!(events, [DoorEvent::Opened]);
+///
+/// let open = Door::replay_checked(&events).unwrap();
+/// assert!(open.open);
+/// assert_eq!(open.decide(&DoorCommand::Open, &ctx), Err(DoorError::AlreadyOpen));
+/// assert_eq!(shut.decide(&DoorCommand::Shut, &ctx), Ok(vec![]));
+/// ```
+///
+/// [`Spec`] adds the scenarios; the crate docs show both together with the gate.
 pub trait Aggregate:
     Clone + Debug + PartialEq + Serialize + DeserializeOwned + Send + Sync + 'static
 {
@@ -556,6 +647,109 @@ pub(crate) fn check_invariants<A>(
 }
 
 /// An aggregate that ships its executable examples.
+///
+/// A worked example: scenarios for the `Door` from [`Aggregate`], run by the gate. A command
+/// declared without a scenario for each event and error it can produce fails [`check`](crate::check()).
+///
+/// ```
+/// # use triad_core::prelude::*;
+/// #
+/// # /// A door that is open or shut.
+/// # #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+/// # pub struct Door {
+/// #     pub open: bool,
+/// # }
+/// #
+/// # #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, Variants)]
+/// # pub enum DoorCommand {
+/// #     /// Open the door.
+/// #     Open,
+/// #     /// Shut the door.
+/// #     Shut,
+/// # }
+/// #
+/// # #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, Variants)]
+/// # pub enum DoorEvent {
+/// #     /// The door was opened.
+/// #     Opened,
+/// #     /// The door was shut.
+/// #     Shut,
+/// # }
+/// #
+/// # #[derive(Clone, Debug, PartialEq, Serialize, JsonSchema, DomainError)]
+/// # pub enum DoorError {
+/// #     #[triad(code = "door.already_open", http = 409, hint = "Shut it first.")]
+/// #     AlreadyOpen,
+/// # }
+/// # impl std::fmt::Display for DoorError {
+/// #     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("already open") }
+/// # }
+/// # impl std::error::Error for DoorError {}
+/// #
+/// # impl Aggregate for Door {
+/// #     const NAME: &'static str = "Door";
+/// #     type Id = String;
+/// #     type Command = DoorCommand;
+/// #     type Event = DoorEvent;
+/// #     type Error = DoorError;
+/// #
+/// #     fn initial() -> Self {
+/// #         Self::default()
+/// #     }
+/// #
+/// #     fn decide(&self, command: &DoorCommand, _ctx: &Ctx) -> Result<Vec<DoorEvent>, DoorError> {
+/// #         match command {
+/// #             DoorCommand::Open if self.open => Err(DoorError::AlreadyOpen),
+/// #             DoorCommand::Open => Ok(vec![DoorEvent::Opened]),
+/// #             // Shutting a shut door changes nothing: no event.
+/// #             DoorCommand::Shut if !self.open => Ok(vec![]),
+/// #             DoorCommand::Shut => Ok(vec![DoorEvent::Shut]),
+/// #         }
+/// #     }
+/// #
+/// #     fn evolve(&mut self, event: &DoorEvent) {
+/// #         self.open = matches!(event, DoorEvent::Opened);
+/// #     }
+/// #
+/// #     fn declaration() -> Declaration {
+/// #         Declaration::new()
+/// #             .doc("A door that is open or shut.")
+/// #             .command(
+/// #                 CommandDecl::new(DoorCommand::OPEN)
+/// #                     .emits([DoorEvent::OPENED])
+/// #                     .errors([DoorError::ALREADY_OPEN]),
+/// #             )
+/// #             .command(CommandDecl::new(DoorCommand::SHUT).emits([DoorEvent::SHUT]))
+/// #             .command_docs_of::<DoorCommand>()
+/// #             .events_of::<DoorEvent>()
+/// #             .errors_of::<DoorError>()
+/// #     }
+/// # }
+/// impl Spec for Door {
+///     fn scenarios() -> Vec<Scenario<Self>> {
+///         vec![
+///             Self::scenario("Opening a shut door opens it")
+///                 .when(DoorCommand::Open)
+///                 .then_events([DoorEvent::Opened])
+///                 .then_state("open", |door| door.open),
+///             Self::scenario("Opening an open door is refused")
+///                 .given([DoorEvent::Opened])
+///                 .when(DoorCommand::Open)
+///                 .then_error(DoorError::ALREADY_OPEN),
+///             Self::scenario("Shutting an open door shuts it")
+///                 .given([DoorEvent::Opened])
+///                 .when(DoorCommand::Shut)
+///                 .then_events([DoorEvent::Shut])
+///                 .then_state_eq(&Door { open: false }),
+///         ]
+///     }
+/// }
+///
+/// let app = App::new("doors").aggregate::<Door>(Persistence::EventSourced);
+/// let report = triad_core::check(&app, triad_core::CheckOptions::strict());
+/// assert!(report.passed, "{:#?}", report.violations);
+/// assert_eq!(report.scenarios_run, 3);
+/// ```
 pub trait Spec: Aggregate {
     /// Scenarios: given events, when a command, then events / error / state.
     fn scenarios() -> Vec<Scenario<Self>>;

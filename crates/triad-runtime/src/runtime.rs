@@ -172,6 +172,46 @@ impl<E: DomainError> From<StoreError> for ExecError<E> {
 }
 
 /// Executes commands for the aggregates of one [`App`] against a [`Store`].
+///
+/// A worked example: build it once from the registry, then run commands, read state and ask
+/// queries. Share it behind an `Arc` (`triad_http::Shared`) between the HTTP and web routers.
+///
+/// ```
+/// use std::num::NonZeroU64;
+/// use std::sync::Arc;
+///
+/// use bank::{Account, AccountCommand};
+/// use serde_json::json;
+/// use triad_core::Ctx;
+/// use triad_runtime::{ExecError, ExecuteOptions, MemoryStore, ProjectionRunner, Runtime};
+///
+/// # tokio::runtime::Runtime::new().unwrap().block_on(async {
+/// let store = Arc::new(MemoryStore::new());
+/// let runtime = Runtime::new(&bank::app(), Arc::clone(&store));
+/// let id = "acc-1".to_owned();
+/// let ctx = Ctx::new(1_700_000_000_000).with_actor("ada");
+///
+/// // Never written: version 0 and the initial state.
+/// assert_eq!(runtime.load::<Account>(&id).await?.version, 0);
+///
+/// let open = AccountCommand::Open { owner: "ada".into(), overdraft_limit_cents: 0 };
+/// let opened = runtime.execute::<Account>(&id, &open, &ctx).await?;
+/// assert_eq!(opened.version, 1);
+///
+/// // An edit that must not overwrite someone else's: run it only at the version it was read at.
+/// let deposit = AccountCommand::Deposit { amount_cents: NonZeroU64::new(500).unwrap() };
+/// let stale = runtime.execute_with::<Account>(&id, &deposit, &ctx, ExecuteOptions::at_version(0)).await;
+/// assert!(matches!(stale, Err(ExecError::Conflict)));
+/// runtime.execute_with::<Account>(&id, &deposit, &ctx, ExecuteOptions::at_version(1)).await?;
+///
+/// // Queries read the projections declared in the registry. A `ProjectionRunner` (one per
+/// // deployment, in the background) folds them; here it catches up once.
+/// ProjectionRunner::new(&bank::app(), store).catch_up().await.unwrap();
+/// let balance = runtime.query("Balance", &json!({ "id": "acc-1" })).await.unwrap();
+/// assert_eq!(balance["balance_cents"], 500);
+/// # Ok::<(), ExecError<bank::AccountError>>(())
+/// # }).unwrap();
+/// ```
 pub struct Runtime<S> {
     store: S,
     catalog: Arc<Catalog>,
@@ -551,8 +591,8 @@ impl<S: Store> Runtime<S> {
         ctx: &Ctx,
         options: ExecuteOptions,
     ) -> Result<Executed<A>, ExecError<A::Error>> {
-        // One serialization for the span and the declaration lookup. `execute_once` used to
-        // call `variant_name` again.
+        // Read once for the span and the declaration lookup. `variant_name` stops at the
+        // variant's name and never visits the command's fields.
         let command_name = variant_name(command).unwrap_or_default();
         let span = tracing::info_span!(
             "triad.command",
