@@ -51,6 +51,9 @@ pub struct CustomerRow {
 /// One row per customer.
 pub fn customer_view() -> Projection<CustomerRow> {
     projection::<CustomerRow>("CustomerView")
+        // 2: #115 reworded the row's field docs. The schema hash includes them, so without a new
+        // version a database from 0.2.1 keeps version 1 and every query answers "updating".
+        .version(2)
         .doc("One row per customer: contact details, orders, lifetime spend and notes.")
         .lifecycle(Lifecycle::Background)
         .on::<PurchaseRecorded, _>(|row, e| {
@@ -265,4 +268,4 @@ pub fn customer_view() -> Projection<CustomerRow> {
         })
 }
 
-triad_core::bind_projection!(CustomerRow, "CustomerView", 1);
+triad_core::bind_projection!(CustomerRow, "CustomerView", 2);

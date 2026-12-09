@@ -116,7 +116,9 @@ fn kibble_listed() -> ProductEvent {
 /// One row per product: listing, stock, sales and recent movements.
 pub fn catalog_view() -> Projection<CatalogRow> {
     projection::<CatalogRow>("CatalogView")
-        .version(2)
+        // 3: #115 made movements a capped VecDeque and reworded its doc. The JSON is the same,
+        // but the schema hash changed, and a changed hash needs a new version to rebuild.
+        .version(3)
         .doc("One row per product: listing, price, stock on hand and held, units sold and revenue.")
         .lifecycle(Lifecycle::Background)
         .on::<Listed, _>(|row, e| {
@@ -352,7 +354,7 @@ pub fn catalog_view() -> Projection<CatalogRow> {
         })
 }
 
-triad_core::bind_projection!(CatalogRow, "CatalogView", 2);
+triad_core::bind_projection!(CatalogRow, "CatalogView", 3);
 
 // ------------------------------------------------------------------------ product history
 
