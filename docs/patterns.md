@@ -141,6 +141,12 @@ upcasters for that loop.
 `catch_up` once, or `run` until shutdown. It wakes on `Store::changes` and polls every 2 seconds
 when a notification is missed.
 
+`run` logs a failed pass and keeps going. It returns `Err` only when a projection's row type
+changed under the same version and way 1 is off (see below). The runner then stops, no projection
+advances, and typed queries on the changed one answer `triad.projection_rebuilding`. Log that
+error; `let _ = runner.run(...)` hides the reason. `examples/bank-server` logs it and retries
+every 5 seconds.
+
 One process runs each projection. On Postgres that is a session advisory lock per projection,
 taken before the runner creates or changes a table and before it replays, and released at the
 end of that pass. The lock is `pg_try_advisory_lock(int, int)` on a connection taken out of the

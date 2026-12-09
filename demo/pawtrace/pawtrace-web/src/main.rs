@@ -122,9 +122,14 @@ async fn serve<T: Store + 'static>(store: T, kind: &str) -> std::io::Result<()> 
     let projections = Arc::clone(&store);
     tokio::spawn(async move {
         let runner = ProjectionRunner::new(&pawtrace::app(), projections);
-        let _ = runner
+        // `run` returns an error only when a changed projection may not start. No view advances
+        // after that, and every query on it answers "updating", so the reason must be in the log.
+        if let Err(error) = runner
             .run(Box::pin(async move { runner_stop.cancelled().await }))
-            .await;
+            .await
+        {
+            tracing::error!(%error, "the projection runner stopped; projections will not update");
+        }
     });
     tokio::spawn(driver::run(Arc::clone(&runtime), shutdown.clone()));
 
