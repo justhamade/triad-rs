@@ -73,7 +73,7 @@ for (const theme of ['light', 'dark']) {
     for (const path of ADMIN) {
       const response = await page.goto(BASE + path);
       assert.ok(response.ok(), `${path}: ${response.status()}`);
-      // Panels below the fold load as they scroll in: check them too.
+      // Scroll to the end so every panel below the fold is laid out and checked too.
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await page.waitForFunction(() => !document.querySelector('.lazy-panel[aria-busy=true]'), null, { timeout: 5000 });
       for (const line of await violations(page)) problems.push(`${path}: ${line}`);

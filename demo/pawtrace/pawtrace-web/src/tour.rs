@@ -99,12 +99,20 @@ const SOURCES: &[(&str, &str)] = &[
         include_str!("../../pawtrace/src/processes.rs"),
     ),
     (
-        "demo/pawtrace/pawtrace/src/views.rs",
-        include_str!("../../pawtrace/src/views.rs"),
+        "demo/pawtrace/pawtrace/src/views/catalog.rs",
+        include_str!("../../pawtrace/src/views/catalog.rs"),
     ),
     (
-        "demo/pawtrace/pawtrace/src/queries.rs",
-        include_str!("../../pawtrace/src/queries.rs"),
+        "demo/pawtrace/pawtrace/src/views/order.rs",
+        include_str!("../../pawtrace/src/views/order.rs"),
+    ),
+    (
+        "demo/pawtrace/pawtrace/src/queries/catalog.rs",
+        include_str!("../../pawtrace/src/queries/catalog.rs"),
+    ),
+    (
+        "demo/pawtrace/pawtrace/src/queries/dashboard.rs",
+        include_str!("../../pawtrace/src/queries/dashboard.rs"),
     ),
     (
         "demo/pawtrace/pawtrace-web/src/shop/pages.rs",

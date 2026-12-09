@@ -421,7 +421,27 @@ and no style leaks. The page also has:
 - light and dark themes, and mobile, tablet and desktop widths;
 - a Rust usage snippet and the notes.
 
-The props derive `Serialize`, `Deserialize`, `JsonSchema`, `Debug` and `Clone`.
+The props derive `Serialize`, `Deserialize`, `JsonSchema`, `Debug` and `Clone`. The props panel
+builds its controls from that schema, the same way forms are decoded into commands:
+
+| Schema type | Control |
+|---|---|
+| enum of strings | `<select>`, with a "(none)" option when the field is an `Option` |
+| boolean | checkbox |
+| string | text input |
+| integer, number | number input (`step="1"` for integers) |
+| anything else (a nested struct, a list) | read-only, showing the example's value |
+
+A component only ever sees its typed props, never a map of strings.
+
+### Why a builder
+
+| Option | Verdict |
+|---|---|
+| **Builder** (`Component::new(name, fn).example(..)`) | **Chosen.** The same shape as `Feature` and the ADR 0005 blocks. The examples sit beside the function, rustfmt and rust-analyzer work on it, and no component needs a type of its own |
+| A trait (`impl Component for Button`) | A marker type per component and more lines, for nothing gained |
+| An attribute proc macro | ADR 0005 already rejects these: rustfmt does not format them, completion breaks, and examples do not fit in an attribute |
+| Auto-registration (`inventory`, `linkme`) | Implicit and linker-dependent. An explicit list can be searched, and `cargo triad add component` edits it |
 
 The same declarations drive tests:
 
@@ -436,6 +456,22 @@ The same declarations drive tests:
 Fonts and images go through `WebApp::asset(path, bytes, content_type)`, which caches them for a
 year. Put a version in the path. Pages, JSON and problem+json are gzipped when the browser accepts
 it.
+
+Pawtrace's tokens (colour for the shop, the back office and dark, type, spacing, radii, shadows,
+motion and focus) are listed in [design-tokens.md](design-tokens.md).
+
+## Testing contract
+
+Pawtrace holds every component and page to these rules. `triad-rs-web` gives you the hooks; the
+checks live in the app, so copy the ones you want.
+
+| Rule | How it is checked |
+|---|---|
+| Every gallery example has a snapshot | An `insta` test over `Gallery::examples()` (`pawtrace-web/tests/components.rs`) |
+| No accessibility violations, in light and dark | Playwright runs axe-core on every gallery component page and example frame and on every shop and back office page, with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa` and `best-practice` (`e2e/lib.js`, `e2e/axe.test.js`). Any violation fails the run. This suite is run by hand, not by `scripts/check.sh` |
+| Under 50 KB of HTML plus CSS per page, gzipped | A Rust test per page (`PAGE_BUDGET` in `pawtrace-web/tests/support/mod.rs`, called from `tests/shop.rs` and `tests/admin.rs`). Gallery frames have no budget test; `Gallery::frame_html(..)` returns the document to weigh if you want one |
+| No WASM, and Datastar is the only JavaScript in the app's pages | The Content Security Policy (`CONTENT_SECURITY_POLICY`, `script-src 'self' 'unsafe-eval'`) allows scripts from the app's own origin only, with no inline scripts, and the Playwright tests fail on any script error. Dev-only pages load their own scripts: gallery frames load `frame.js`, and `/_triad` serves `dashboard.js` (ADR 0006). Nothing tests the list of `<script>` tags itself |
+| First paint never waits on a client fetch | Every page is complete in the server's response. A live query or live view renders its current answer in that HTML, then subscribes. The admin e2e test checks that the overview's panels are in the first response |
 
 ## Teaching pages
 

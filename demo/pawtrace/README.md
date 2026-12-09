@@ -9,8 +9,7 @@ the shop, the admin and the inspector at `/_triad` all run on one event log.
 | [`pawtrace-triad`](pawtrace-triad) | The model binary, for `cargo triad -p pawtrace-triad describe` or `check` |
 | [`pawtrace-web`](pawtrace-web) | The web app: Maud pages, Datastar, the component gallery ([README](pawtrace-web/README.md)) |
 | [`docker`](docker) | A Dockerfile and Compose for the app and Postgres ([README](docker/README.md)) |
-| [`design`](design) | The design files the pages were built from |
-| [`PORT_PLAN.md`](PORT_PLAN.md) | The plan, and what changed while it was built |
+| [`design`](design) | The design files the pages were built from. Their colours, type and spacing are the tokens in [design-tokens.md](../../docs/design-tokens.md) |
 
 ## Ways to run it
 
@@ -213,6 +212,38 @@ never been applied to a real AWS account. It cannot run Pawtrace unchanged:
   does not include;
 - the Pawtrace image keeps `/_triad` and the gallery, which have no login, so a public deploy
   must build with `PROFILE=release` or put authentication in front.
+
+## As built
+
+Pawtrace was planned before it was built (2026-12-05). Where the build went another way:
+
+| Planned | Built |
+|---|---|
+| 13 aggregates, with `Policy` + `drive_policy` and a saga aggregate | 9 aggregates: `Product` (stock lives on it), `Cart`, `Order`, `Payment`, `Customer`, `FollowUp`, `Staff`, `Supplier`, `PurchaseOrder`. `Shipment` is an `Order` state with a carrier. There is no support-case queue, general ledger or `/admin/finance`. Four `Process` blocks (`checkout`, `stock`, `restock`, `merge`) return command intents; `pawtrace-web/src/driver.rs` runs them with idempotency keys `{process}:{event_id}:{index}` |
+| `src/features/` and `src/layout.rs` | `src/shop/` and `src/admin/` (pages and the commands their forms post), `src/shell.rs` (both shells), `src/read.rs` (typed query reads). The domain's projections are in `pawtrace/src/views/` and its queries in `pawtrace/src/queries/`, one file per area |
+| Order replay at version *n* | Not built. The order page shows its steps and the events behind them, and `/_triad` shows every stream |
+| An admin traffic toggle | Not built. Live queries follow real commands: place an order in the shop and the admin KPIs, funnel and tables change |
+| Admin panels below the fold load with `@get` | Every overview panel is in the first response. The live ones then subscribe, and `/admin/panels/{name}` serves one panel on its own |
+| `modal` for purchase-order actions | Plain buttons by status. `modal` is in the gallery, and no page uses it |
+| `donut` | `share_bar`: one stacked bar, a legend and a table. It is easier to read and to label |
+| The store | `MemoryStore` by default, `PostgresStore` when `DATABASE_URL` is set. The seed runs only into an empty log (`seed::seed_if_empty`) |
+| Read after write | On Postgres a projection commits a moment after its command. A page opened straight after its write waits for the row (`read::query_fresh`, on the purchase order page) or is live (`ProductMovements` on the product page) |
+| No `tick-a`/`tick-b` trick | Needed after all. Datastar morphs a patch into the page and keeps the nodes, so an animation runs again only when its class changes. The cart count (`bump-a`/`bump-b`) and the stock number (`tick-a`/`tick-b`) alternate by parity |
+| Motion | The design's keyframes are in `app.css`, all inside `prefers-reduced-motion: no-preference` |
+
+The gallery has 40 components in 34 files under `pawtrace-web/src/components/`: `button`, `link`,
+`breadcrumb`, `input`, `select`, `checkbox`, `form_field`, `card`, `badge`, `alert`, `modal`,
+`tabs`, `dropdown_menu`, `data_table`, `pagination`, `empty_state`, `stat_tile`, `page_header`,
+`icon`, `icon_sheet`, `theme_toggle`, `drawer`, `timeline`, `code_block`, `sparkline`,
+`line_chart`, `bar_chart`, `share_bar`, and the composites `hero`, `shop_header`, `shop_footer`,
+`admin_shell`, `auth_layout`, `category_tile`, `product_card`, `stock_card`, `cart_line`,
+`order_steps`, `order_totals` and `tour_step`.
+
+`triad-rs-web` gained these while Pawtrace was built: gzip for pages, `WebApp::asset`,
+`QueryDecl::optional_param`, named views (`Feature::view`, `CommandForm::view` / `instance`,
+`live_view`, `view_frame`), unit enums as `<select>` fields
+([web.md](../../docs/web.md#more-than-one-view-of-an-aggregate)), and `triad_web::teach` for the
+tour.
 
 ## Ask the model
 

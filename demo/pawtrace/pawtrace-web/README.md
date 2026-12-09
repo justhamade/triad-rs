@@ -2,8 +2,10 @@
 
 Pawtrace is a pet shop and its back office, built on `triad-rs-web`. Every page is rendered on
 the server with Maud, and the only JavaScript in the browser is Datastar. The domain lives in
-[`../pawtrace`](../pawtrace). The plan, and what changed while it was built, are in
-[PORT_PLAN.md](../PORT_PLAN.md).
+[`../pawtrace`](../pawtrace). What changed from the plan while it was built is in
+[As built](../README.md#as-built). The design tokens are in
+[design-tokens.md](../../../docs/design-tokens.md), and the testing contract every page meets is in
+[web.md](../../../docs/web.md#testing-contract).
 
 ## Run it
 
@@ -84,7 +86,8 @@ cancels the order, releases the reserved stock and clears the cart.
 - **Tour:** `src/tour.rs`. The code it shows is marked in its own file with `// region: tour-…`
   and `// endregion` and read with `include_str!` and `triad_web::teach`, never copied. Its tests
   fail if a named region is missing or empty, or if a marked region is not shown.
-- **Styles:** design tokens and the stylesheet are `assets/tokens.css` and `assets/app.css`.
+- **Styles:** design tokens and the stylesheet are `assets/tokens.css` and `assets/app.css`
+  ([design-tokens.md](../../../docs/design-tokens.md)).
   Fonts are self-hosted (`assets/fonts`), icons are inline SVG, and charts are SVG rendered on
   the server. The shop and the back office both have light and dark themes. Motion follows the
   design and sits behind `prefers-reduced-motion: no-preference`, so nothing moves when motion
@@ -117,10 +120,10 @@ demo/pawtrace/pawtrace-web/e2e/run.sh
 It builds the server, starts it on a free port with a fresh seed, and runs `e2e/*.test.js`:
 
 - axe on every gallery component page and example frame, and on every shop and back office
-  page, in light and dark;
+  page, in light and dark, against WCAG 2.2 AA and axe's best practices;
 - the interactive paths: the cart, approved and declined checkout, stock limits, the theme
-  toggle, a phone layout, sorting and filtering tables in place, the panels that load as they
-  scroll in, live KPIs, shipping, notes and follow-ups, prices, purchase orders and suppliers;
+  toggle, a phone layout, sorting and filtering tables in place, the overview panels in the
+  first response, live KPIs, shipping, notes and follow-ups, prices, purchase orders and suppliers;
 - catalog creation, variants, receiving, editing, adjustments, archiving, live shop updates
   and conflicting price edits (`catalog.test.js`). See the [catalog guide](../README.md#catalog-and-inventory-back-office).
 
