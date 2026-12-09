@@ -376,8 +376,17 @@ mod tests {
     fn emails_are_trimmed_and_lower_case() {
         let parse = |text: &str| Email::parse(text).map(String::from);
         assert_eq!(parse("maya@example.com").as_deref(), Ok("maya@example.com"));
-        assert_eq!(parse("  Maya@Example.COM \n").as_deref(), Ok("maya@example.com"));
-        assert_eq!("Maya@Example.com".parse::<Email>().map(String::from).as_deref(), Ok("maya@example.com"));
+        assert_eq!(
+            parse("  Maya@Example.COM \n").as_deref(),
+            Ok("maya@example.com")
+        );
+        assert_eq!(
+            "Maya@Example.com"
+                .parse::<Email>()
+                .map(String::from)
+                .as_deref(),
+            Ok("maya@example.com")
+        );
     }
 
     #[test]
@@ -402,8 +411,12 @@ mod tests {
     #[test]
     fn emails_are_plain_strings_in_json_and_checked_on_the_way_in() {
         let email = Email::parse("Maya@Example.com").expect("an email");
-        assert_eq!(serde_json::to_value(&email).expect("json"), serde_json::json!("maya@example.com"));
-        let read: Email = serde_json::from_value(serde_json::json!(" Maya@Example.com ")).expect("an email");
+        assert_eq!(
+            serde_json::to_value(&email).expect("json"),
+            serde_json::json!("maya@example.com")
+        );
+        let read: Email =
+            serde_json::from_value(serde_json::json!(" Maya@Example.com ")).expect("an email");
         assert_eq!(read, email);
         assert!(serde_json::from_value::<Email>(serde_json::json!("maya")).is_err());
         let schema = serde_json::to_value(schemars::schema_for!(Email)).expect("schema");

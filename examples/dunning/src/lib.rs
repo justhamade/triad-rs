@@ -11,7 +11,9 @@ use triad_core::prelude::*;
 // other string cannot be passed where it belongs. `transparent` keeps it a plain string in JSON,
 // in stored events and in the schema. See "Ids" in docs/patterns.md.
 /// The id of one subscription. Its [`Dunning`] stream has the same id.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(transparent)]
 #[schemars(transparent)]
 pub struct SubscriptionId(String);

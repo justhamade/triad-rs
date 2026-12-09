@@ -329,7 +329,11 @@ async fn a_projection_sets_aside_an_event_its_upcaster_cannot_read() {
         .find(|event| event.event_type == "Started")
         .expect("the event is set aside");
     assert_eq!(started.status, triad_runtime::AsideStatus::Failed);
-    assert!(started.message.contains("expected Started"), "{}", started.message);
+    assert!(
+        started.message.contains("expected Started"),
+        "{}",
+        started.message
+    );
 }
 
 #[tokio::test]

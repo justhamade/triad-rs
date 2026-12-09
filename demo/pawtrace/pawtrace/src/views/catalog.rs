@@ -192,7 +192,7 @@ pub fn catalog_view() -> Projection<CatalogRow> {
                         }),
                     )
                     .given::<crate::product::Product>("DOG-1", restocked.clone())
-                    .given::<crate::product::Product>("DOG-1", reserved.clone())
+                    .given::<crate::product::Product>("DOG-1", reserved)
                     .given::<crate::product::Product>(
                         "DOG-1",
                         ProductEvent::from(Released {
@@ -286,7 +286,7 @@ pub fn catalog_view() -> Projection<CatalogRow> {
                 },
                 scenario("an edited, recounted, re-pointed and archived product")
                     .given::<crate::product::Product>("DOG-1", kibble_listed())
-                    .given::<crate::product::Product>("DOG-1", restocked.clone())
+                    .given::<crate::product::Product>("DOG-1", restocked)
                     .given::<crate::product::Product>(
                         "DOG-1",
                         ProductEvent::from(ListingEdited {
