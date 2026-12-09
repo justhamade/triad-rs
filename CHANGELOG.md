@@ -6,6 +6,31 @@ updates it on the release PR.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-09
+
+### Bug Fixes
+
+- Act on the code-review findings in #123 to #127 ([#129](https://github.com/justhamade/triad-rs/pull/129))
+
+
+### Documentation
+
+- Rustdoc examples for triad-web and the main entry points; faster variant_name ([#119](https://github.com/justhamade/triad-rs/pull/119))
+
+
+### Features
+
+- **http:** Make /_triad/x the only data explorer (ADR 0006, option C) ([#118](https://github.com/justhamade/triad-rs/pull/118))
+
+- **core:** Name a process's command from its type, refuse a second projection block ([#130](https://github.com/justhamade/triad-rs/pull/130))
+
+
+### Performance
+
+- **core:** Borrow the block in bind_aggregate! and bind_projection! ([#128](https://github.com/justhamade/triad-rs/pull/128))
+
+
+
 ## [0.2.1] - 2026-12-07
 
 ### Security
