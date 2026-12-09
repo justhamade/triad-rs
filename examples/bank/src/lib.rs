@@ -13,7 +13,7 @@ pub use account::{
     Account, AccountCommand, AccountError, AccountEvent, Deposit, Deposited, MAX_AMOUNT_CENTS,
     MAX_BALANCE_CENTS, Open, Opened, Status, Withdraw, Withdrawn,
 };
-pub use balance::{AccountBalance, balance, balance_query};
+pub use balance::{AccountBalance, account_balance, balance, balance_query};
 pub use money::Money;
 
 use triad_core::App;

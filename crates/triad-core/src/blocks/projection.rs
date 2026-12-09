@@ -219,6 +219,25 @@ impl<R: Row> Projection<R> {
         self.version
     }
 
+    /// What [`try_install`] compares: two blocks with the same fingerprint fold the same events
+    /// into the same storage. The closures themselves cannot be compared.
+    fn fingerprint(&self) -> String {
+        let handlers: Vec<(&str, &str)> = self
+            .handlers
+            .iter()
+            .map(|handler| (handler.aggregate, handler.event))
+            .collect();
+        let behaviors: Vec<&str> = self
+            .behaviors
+            .iter()
+            .map(|behavior| behavior.name.as_str())
+            .collect();
+        format!(
+            "{:?}",
+            (self.doc, self.lifecycle, self.storage, handlers, behaviors)
+        )
+    }
+
     /// Where the rows are stored.
     #[must_use]
     pub fn storage_value(&self) -> ProjectionStorage {
@@ -402,17 +421,56 @@ impl<R> From<ProjectionBehavior<R>> for Behavior<R> {
     }
 }
 
-type Installed = std::sync::RwLock<HashMap<TypeId, Arc<dyn std::any::Any + Send + Sync>>>;
+/// One installed block, with the [`fingerprint`](Projection::fingerprint) it was installed with.
+struct InstalledBlock {
+    fingerprint: String,
+    block: Arc<dyn std::any::Any + Send + Sync>,
+}
 
+type Installed = std::sync::RwLock<HashMap<TypeId, InstalledBlock>>;
+
+// One block per row type for the whole process: `bind_projection!` implements the row's
+// `Projection` trait, which has no `App` to ask. `try_install` refuses a second, different
+// block for the same row type, so one `App` cannot change another's fold.
 static PROJECTIONS: std::sync::LazyLock<Installed> =
     std::sync::LazyLock::new(|| std::sync::RwLock::new(HashMap::new()));
 
 /// Remembers `block` so the row's [`crate::Projection`] impl can fold with it.
+///
+/// [`crate::App::projection_block`] calls this and turns a conflict into a registration error.
+/// Called directly, a block that differs from the one already installed for `R` is ignored, so
+/// the first stays in force.
 pub fn install<R: Row>(block: Projection<R>) {
-    PROJECTIONS
+    let _ = try_install(block);
+}
+
+/// [`install`], or `Err` when a different block is already installed for `R`.
+///
+/// Installing the same block again (every `app()` call does) is not a conflict. Blocks are
+/// compared by their doc, lifecycle, storage, the events they handle and their behaviors'
+/// names. The caller checks name and version against the row type.
+pub(crate) fn try_install<R: Row>(block: Projection<R>) -> Result<(), String> {
+    let fingerprint = block.fingerprint();
+    let mut installed = PROJECTIONS
         .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(TypeId::of::<R>(), Arc::new(block));
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    match installed.get(&TypeId::of::<R>()) {
+        Some(existing) if existing.fingerprint == fingerprint => Ok(()),
+        Some(_) => Err(format!(
+            "projection `{}` is already installed in this process with a different block; every App in one process must use the same block for a row type",
+            block.name()
+        )),
+        None => {
+            installed.insert(
+                TypeId::of::<R>(),
+                InstalledBlock {
+                    fingerprint,
+                    block: Arc::new(block),
+                },
+            );
+            Ok(())
+        }
+    }
 }
 
 /// The installed block for `R`, shared: a read lock and a reference count, not a copy.
@@ -428,7 +486,7 @@ pub fn installed_shared<R: Row>() -> Arc<Projection<R>> {
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(&TypeId::of::<R>())
-        .cloned();
+        .map(|installed| Arc::clone(&installed.block));
     found
         .and_then(|value| value.downcast::<Projection<R>>().ok())
         .unwrap_or_else(|| {

@@ -367,7 +367,10 @@ impl App {
             return self;
         }
         let lifecycle = block.lifecycle_value();
-        crate::blocks::install_projection(block);
+        if let Err(error) = crate::blocks::try_install_projection(block) {
+            self.registration_errors.push(error);
+            return self;
+        }
         self.projection::<R>(lifecycle)
     }
 

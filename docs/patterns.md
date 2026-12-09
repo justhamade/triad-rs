@@ -277,6 +277,13 @@ Two shapes, and both are driven by code in `triad-runtime`:
   lag reaches zero. A failed dispatch is retried. Dispatch with
   `ExecuteOptions::idempotent` and the event id as the key: delivery is at-least-once.
 
+A process block (`process("name").on::<Event, _>(|event, ctx| ...)`) is the declared form of
+the second shape. Its closure returns `ctx.send_command::<Aggregate, _>(id, Input { .. })`. The
+input is one of that aggregate's command inputs (`commands!` implements `CommandInput` for each),
+so the command name comes from the type, and an input for another aggregate does not compile.
+`ctx.send::<Aggregate, Input>` is deprecated: it looked the name up in a process-wide registry
+and sent `"Unregistered"` when no block had registered the input yet.
+
 `drive_policy` does not itself call `Runtime::execute`. The closure does, which keeps a policy
 from hiding a write inside `decide`. The dunning saga test
 (`crates/triad-runtime/tests/dunning.rs`) runs both policies on one `MemoryStore`.

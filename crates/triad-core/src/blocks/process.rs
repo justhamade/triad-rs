@@ -28,6 +28,15 @@ impl CommandIntent {
     }
 }
 
+/// A command input that belongs to the command enum `C`.
+///
+/// [`commands!`](crate::commands) implements it for each variant's input type, so
+/// [`ReactCtx::send_command`] can turn the input into `C` without a registry.
+pub trait CommandInput<C>: 'static {
+    /// The input wrapped in its command enum.
+    fn into_command(self) -> C;
+}
+
 /// What an `.on` closure may do: read the stream id and send a command.
 pub struct ReactCtx<'a> {
     stream_id: &'a str,
@@ -40,8 +49,34 @@ impl<'a> ReactCtx<'a> {
         self.stream_id
     }
 
-    /// Sends `command` to aggregate `A`. The command is chosen by the input type, so two
-    /// commands cannot share one body type.
+    /// Sends `command` to aggregate `A`.
+    ///
+    /// `command` is one of `A`'s command inputs: [`commands!`](crate::commands) implements
+    /// [`CommandInput`] for each. It is wrapped in `A::Command` and serialized, so the command
+    /// name is the one the runtime reads back, and an input that belongs to another aggregate
+    /// does not compile.
+    #[must_use]
+    pub fn send_command<A, C>(&self, id: impl Into<String>, command: C) -> CommandIntent
+    where
+        A: crate::Aggregate,
+        C: CommandInput<A::Command>,
+    {
+        CommandIntent {
+            aggregate: A::NAME,
+            id: id.into(),
+            command: serde_json::to_value(command.into_command()).unwrap_or(Value::Null),
+        }
+    }
+
+    /// Sends `command` to aggregate `A`, naming the command from a process-wide registry of
+    /// input types.
+    ///
+    /// When no block has registered `C` yet, the command is sent as `"Unregistered"` and fails
+    /// only at the runtime. [`send_command`](Self::send_command) takes the name from the type.
+    #[deprecated(
+        since = "0.2.2",
+        note = "use `send_command::<A, _>`, which takes the command name from the type"
+    )]
     #[must_use]
     pub fn send<A, C>(&self, id: impl Into<String>, command: C) -> CommandIntent
     where
