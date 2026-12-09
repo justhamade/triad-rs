@@ -6,6 +6,51 @@
 use thiserror::Error;
 use triad_core::prelude::*;
 
+// A newtype rather than a bare `String`: this id crosses aggregate boundaries (the policies copy
+// it from a `Subscription` stream to its `Dunning` stream and back), and a payment id or any
+// other string cannot be passed where it belongs. `transparent` keeps it a plain string in JSON,
+// in stored events and in the schema. See "Ids" in docs/patterns.md.
+/// The id of one subscription. Its [`Dunning`] stream has the same id.
+#[derive(
+    Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(transparent)]
+#[schemars(transparent)]
+pub struct SubscriptionId(String);
+
+impl SubscriptionId {
+    /// The id as text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Display for SubscriptionId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::str::FromStr for SubscriptionId {
+    type Err = std::convert::Infallible;
+
+    fn from_str(id: &str) -> Result<Self, Self::Err> {
+        Ok(Self(id.to_owned()))
+    }
+}
+
+impl From<&str> for SubscriptionId {
+    fn from(id: &str) -> Self {
+        Self(id.to_owned())
+    }
+}
+
+impl From<String> for SubscriptionId {
+    fn from(id: String) -> Self {
+        Self(id)
+    }
+}
+
 /// A subscription that can be on trial, suspended, or ended.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Subscription {
@@ -84,7 +129,7 @@ impl DomainError for SubscriptionError {
 
 impl Aggregate for Subscription {
     const NAME: &'static str = "Subscription";
-    type Id = String;
+    type Id = SubscriptionId;
     type Command = SubscriptionCommand;
     type Event = SubscriptionEvent;
     type Error = SubscriptionError;
@@ -258,7 +303,7 @@ impl DomainError for DunningError {
 
 impl Aggregate for Dunning {
     const NAME: &'static str = "Dunning";
-    type Id = String;
+    type Id = SubscriptionId;
     type Command = DunningCommand;
     type Event = DunningEvent;
     type Error = DunningError;

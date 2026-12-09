@@ -463,6 +463,7 @@ impl PostgresStore {
             return;
         }
         gap.warned = true;
+        drop(guard);
         tracing::warn!(
             position,
             waited_ms = waited.as_millis() as u64,
@@ -923,7 +924,7 @@ impl Store for PostgresStore {
         events: &[EventWrite],
     ) -> Result<u64, StoreError> {
         applied_version(
-            commit_appends(&self.pool, aggregate, id, expected_version, events, None).await?,
+            &commit_appends(&self.pool, aggregate, id, expected_version, events, None).await?,
         )
     }
 
@@ -1428,9 +1429,9 @@ impl Store for PostgresStore {
     }
 }
 
-fn applied_version(outcome: triad_runtime::ApplyOutcome) -> Result<u64, StoreError> {
+fn applied_version(outcome: &triad_runtime::ApplyOutcome) -> Result<u64, StoreError> {
     match outcome {
-        triad_runtime::ApplyOutcome::Applied { version } => Ok(version),
+        triad_runtime::ApplyOutcome::Applied { version } => Ok(*version),
         triad_runtime::ApplyOutcome::Replayed(_) => {
             Err(StoreError::Backend("replay without a key".into()))
         }

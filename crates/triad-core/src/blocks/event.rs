@@ -2,7 +2,6 @@
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde_json::Value;
 
 use crate::aggregate::{UpcastFn, UpcastStep};
 
@@ -117,10 +116,4 @@ impl EventMeta {
             upcasters: block.upcasters.clone(),
         }
     }
-}
-
-/// Helper so callers can pass `json!(...)` upcasters without importing the value type here.
-#[allow(dead_code)]
-pub(crate) fn json_upcast(value: Value) -> Result<Value, String> {
-    Ok(value)
 }

@@ -8,7 +8,7 @@ use thiserror::Error;
 use triad_core::blocks::{Aggregate, AggregateBlock, Command, aggregate, command};
 use triad_core::prelude::*;
 
-use crate::shared::{Delivery, Line, normalize_email};
+use crate::shared::{Delivery, Email, Line};
 
 /// Most units of one product in a cart.
 pub const MAX_LINE_QTY: u32 = 20;
@@ -828,14 +828,14 @@ fn check_out() -> Command<Cart, CheckOut> {
                 return Err(CartError::MissingAddress);
             }
             let postal = postal_code(&input.postal_code).ok_or(CartError::InvalidPostalCode)?;
-            let email = normalize_email(&input.email).ok_or(CartError::InvalidEmail)?;
+            let email = Email::parse(&input.email).map_err(|_| CartError::InvalidEmail)?;
             let digits = card_digits(&input.card_number).ok_or(CartError::InvalidCard)?;
             let subtotal = cart.subtotal_cents();
             Ok(CheckedOut {
                 order_id: input.order_id.clone(),
                 customer_id: input.customer_id.clone(),
                 name: input.name.trim().to_owned(),
-                email,
+                email: email.into(),
                 address: input.address.trim().to_owned(),
                 city: input.city.trim().to_owned(),
                 postal_code: postal,

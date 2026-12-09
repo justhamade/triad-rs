@@ -6,7 +6,7 @@ use triad_core::blocks::{Aggregate, AggregateBlock, Command, aggregate, command}
 use triad_core::prelude::*;
 
 use crate::access;
-use crate::shared::normalize_email;
+use crate::shared::Email;
 
 /// A staff account.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -148,10 +148,10 @@ fn hire() -> Command<Staff, Hire> {
                 return Err(StaffError::AlreadyHired);
             }
             known_role(&input.role)?;
-            let email = normalize_email(&input.email).ok_or(StaffError::InvalidEmail)?;
+            let email = Email::parse(&input.email).map_err(|_| StaffError::InvalidEmail)?;
             Ok(Hired {
                 name: input.name.trim().to_owned(),
-                email,
+                email: email.into(),
                 role: input.role.clone(),
                 at_ms: ctx.now_ms,
             })

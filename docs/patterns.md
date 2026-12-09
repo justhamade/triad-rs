@@ -23,6 +23,32 @@ let billing = Runtime::new(&billing::app(), Arc::clone(&store));
 more than one model binary needs `-p <package>`. `--workspace` shipped in 0.2.0. Without
 `cargo-triad` installed, `cargo run -q -p <package> -- check` is the same command.
 
+## Ids
+
+`Aggregate::Id` is any type that is `Clone + Eq + Hash + Display + FromStr + Serialize +
+DeserializeOwned + JsonSchema`. Most examples use `String`. A newtype is worth its few lines when
+the id crosses an aggregate boundary (a policy or process manager copies it to another stream),
+or when it has a format worth checking once at the edge. The dunning example keys both its
+aggregates by one `SubscriptionId` ([examples/dunning/src/lib.rs](../examples/dunning/src/lib.rs)):
+
+```rust
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+#[schemars(transparent)]
+pub struct SubscriptionId(String);
+// plus Display, FromStr and From<&str>
+
+impl Aggregate for Subscription {
+    type Id = SubscriptionId;
+    // ...
+}
+```
+
+`transparent` keeps it a plain string on the wire, in stored events and in the HTTP route, so
+moving from `String` to a newtype does not change stored data. The catalog's id schema gains the
+type's name and doc comment. For a format, make `FromStr` return an error and parse there: the
+HTTP route calls `FromStr` on the path segment, and a bad id is rejected before `decide` runs.
+
 ## Event evolution
 
 Stored events are immutable. `cargo triad check --against triad.model.json` compares the code's

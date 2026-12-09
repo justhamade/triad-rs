@@ -103,7 +103,7 @@ fn screen(headers: &HeaderMap, error: Option<&str>, next: &str) -> Response {
     let session = Session::from_headers(headers);
     let props = props(error, next);
     if error.is_some() && is_datastar(headers) {
-        let message = props.error.clone();
+        let message = props.error;
         return patch(&html! { p #auth-error .form-error role="alert" { (message) } });
     }
     respond(

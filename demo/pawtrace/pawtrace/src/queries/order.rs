@@ -34,11 +34,11 @@ pub fn order_detail() -> QueryDecl {
                         "ord_1",
                         OrderEvent::from(placed_from(&sample_place(), 10)),
                     )
-                    .header(access::HDR_CUSTOMER, sample_place().customer_id.clone())
+                    .header(access::HDR_CUSTOMER, sample_place().customer_id)
                     .param("order_id", "ord_1")
                     .then_row(order_row_placed(), "response status is 200"),
                 scenario("an unknown order")
-                    .header(access::HDR_CUSTOMER, sample_place().customer_id.clone())
+                    .header(access::HDR_CUSTOMER, sample_place().customer_id)
                     .param("order_id", "ord_9")
                     .then("response status is 404"),
                 scenario("another customer's order is not found")
@@ -145,7 +145,7 @@ pub fn order_history() -> QueryDecl {
                 )
                 .headers(vec![(
                     access::HDR_CUSTOMER.into(),
-                    sample_place().customer_id.clone(),
+                    sample_place().customer_id,
                 )])
                 .params(json!({"customer_id": sample_place().customer_id}))
                 .phrases(vec!["response status is 200".into()])

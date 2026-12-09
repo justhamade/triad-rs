@@ -270,8 +270,8 @@ impl<S: Store + 'static> Api<S> {
                 .clone()
                 .unwrap_or_else(|| crate::chrome::GUIDE_PATH.to_owned());
             router = router.merge(dashboard_routes::<S>(
-                Arc::new(self.mounted),
-                Arc::new(queries),
+                Arc::from(self.mounted),
+                Arc::from(queries),
                 ExplorerChrome {
                     guide_href,
                     surfaces: self.links,
@@ -507,8 +507,8 @@ const DASHBOARD_HTML: &str = include_str!("dashboard.html");
 const DASHBOARD_JS: &str = include_str!("dashboard.js");
 
 fn dashboard_routes<S: Store + 'static>(
-    mounted: Arc<Vec<(String, String)>>,
-    queries: Arc<Vec<MountedQuery>>,
+    mounted: Arc<[(String, String)]>,
+    queries: Arc<[MountedQuery]>,
     chrome: ExplorerChrome,
 ) -> Router<Shared<S>> {
     let explore_mounted = Arc::clone(&mounted);
@@ -521,7 +521,7 @@ fn dashboard_routes<S: Store + 'static>(
                 .into_string(),
         )
         .into();
-    let layered = chrome.clone();
+    let layered = chrome;
     Router::new()
         .route(
             "/_triad",
@@ -619,7 +619,7 @@ fn dashboard_routes<S: Store + 'static>(
 
 async fn guide_page<S: Store>(
     State(rt): State<Shared<S>>,
-    routes: Arc<Vec<(String, String)>>,
+    routes: Arc<[(String, String)]>,
 ) -> Response {
     let chrome = crate::chrome::current();
     if chrome.guide_href != crate::chrome::GUIDE_PATH {
@@ -742,8 +742,8 @@ async fn source<S: Store + 'static>(
         .with_hint("Run from the repository, or set TRIAD_SOURCE_ROOT to it.")
     };
     let path = find_source(file).ok_or_else(unavailable)?;
-    // A source file is small and this route is for local development: read it in place.
-    let text = std::fs::read_to_string(&path)
+    let text = tokio::fs::read_to_string(&path)
+        .await
         .ok()
         .ok_or_else(unavailable)?;
     let snippet = crate::code::snippet_at(&text, line).ok_or_else(unavailable)?;

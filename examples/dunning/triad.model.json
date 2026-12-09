@@ -3,7 +3,7 @@
   "generator": "triad-rs 0.2.1",
   "language": "rust",
   "app": "dunning",
-  "model_hash": "fnv1a64:d7a371e64ed64f5e",
+  "model_hash": "fnv1a64:5638afeaf43d97b2",
   "aggregates": [
     {
       "name": "Subscription",
@@ -18,7 +18,8 @@
       },
       "schemas": {
         "id": {
-          "title": "string",
+          "description": "The id of one subscription. Its [`Dunning`] stream has the same id.",
+          "title": "SubscriptionId",
           "type": "string"
         },
         "command": {
@@ -471,7 +472,8 @@
       },
       "schemas": {
         "id": {
-          "title": "string",
+          "description": "The id of one subscription. Its [`Dunning`] stream has the same id.",
+          "title": "SubscriptionId",
           "type": "string"
         },
         "command": {

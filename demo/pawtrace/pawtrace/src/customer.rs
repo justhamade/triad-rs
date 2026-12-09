@@ -9,7 +9,7 @@ use triad_core::prelude::*;
 
 use crate::access;
 use crate::cart::postal_code;
-use crate::shared::normalize_email;
+use crate::shared::Email;
 
 /// Longest note.
 pub const MAX_NOTE: usize = 2_000;
@@ -468,7 +468,9 @@ fn clean_name(name: &str) -> Result<String, CustomerError> {
 }
 
 fn clean_email(email: &str) -> Result<String, CustomerError> {
-    normalize_email(email).ok_or(CustomerError::InvalidEmail)
+    Email::parse(email)
+        .map(String::from)
+        .map_err(|_| CustomerError::InvalidEmail)
 }
 
 fn register() -> Command<Customer, Register> {

@@ -409,7 +409,7 @@ impl<A: Aggregate, S: Store + 'static> Feature<A, S> {
         let ui = {
             let every = every.clone();
             let examples = examples.clone();
-            let base = self.base.clone();
+            let base = self.base;
             Box::new(move || {
                 let mut states: Vec<(A::Id, A, u64)> = examples
                     .iter()

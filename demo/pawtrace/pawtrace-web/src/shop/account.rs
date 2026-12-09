@@ -218,7 +218,7 @@ fn auth_screen(headers: &HeaderMap, admin: bool, props: AuthLayoutProps) -> Resp
 
 fn auth_failure(headers: &HeaderMap, admin: bool, props: AuthLayoutProps) -> Response {
     if is_datastar(headers) {
-        let message = props.error.clone();
+        let message = props.error;
         return patch(&html! { p #auth-error .form-error role="alert" { (message) } });
     }
     auth_screen(headers, admin, props)

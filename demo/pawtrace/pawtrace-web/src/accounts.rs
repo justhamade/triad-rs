@@ -12,7 +12,7 @@ use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, Salt
 use argon2::{Algorithm, Argon2, Params, Version};
 use axum::http::HeaderMap;
 
-use pawtrace::shared::normalize_email;
+use pawtrace::shared::Email;
 
 use crate::session::{self, valid_token};
 
@@ -81,7 +81,7 @@ struct AdminSession {
 struct CustomerCred {
     customer_id: String,
     cart_id: String,
-    email: String,
+    email: Email,
     name: String,
     password_hash: String,
 }
@@ -89,7 +89,7 @@ struct CustomerCred {
 struct StaffCred {
     staff_id: String,
     name: String,
-    email: String,
+    email: Email,
     role: String,
     password_hash: String,
 }
@@ -97,8 +97,8 @@ struct StaffCred {
 struct Inner {
     shop: HashMap<String, ShopSession>,
     admin: HashMap<String, AdminSession>,
-    customers: HashMap<String, CustomerCred>,
-    staff: HashMap<String, StaffCred>,
+    customers: HashMap<Email, CustomerCred>,
+    staff: HashMap<Email, StaffCred>,
 }
 
 /// The process-wide credential and session store.
@@ -127,28 +127,29 @@ impl Accounts {
     /// Stores the seeded hashes and demo roles. A second call does nothing, so a role
     /// already taken from the log is left as it is.
     pub fn seed_demo_credentials(&self) {
+        let demo = |text: &str| Email::parse(text).expect("the demo emails are valid");
         let mut inner = self.inner.lock().expect("accounts");
-        if inner.staff.contains_key(DEMO_STAFF[0].email) {
+        if inner.staff.contains_key(&demo(DEMO_STAFF[0].email)) {
             return;
         }
         for staff in DEMO_STAFF {
             inner.staff.insert(
-                staff.email.to_owned(),
+                demo(staff.email),
                 StaffCred {
                     staff_id: staff.id.to_owned(),
                     name: staff.name.to_owned(),
-                    email: staff.email.to_owned(),
+                    email: demo(staff.email),
                     role: staff.role.to_owned(),
                     password_hash: hash_password(staff.password),
                 },
             );
         }
         inner.customers.insert(
-            DEMO_CUSTOMER_EMAIL.to_owned(),
+            demo(DEMO_CUSTOMER_EMAIL),
             CustomerCred {
                 customer_id: DEMO_CUSTOMER_ID.to_owned(),
                 cart_id: DEMO_CUSTOMER_CART.to_owned(),
-                email: DEMO_CUSTOMER_EMAIL.to_owned(),
+                email: demo(DEMO_CUSTOMER_EMAIL),
                 name: "Maya Chen".to_owned(),
                 password_hash: hash_password(DEMO_CUSTOMER_PASSWORD),
             },
@@ -201,7 +202,7 @@ impl Accounts {
         email: &str,
         password: &str,
     ) -> Result<ShopView, String> {
-        let Some(email) = normalize_email(email) else {
+        let Ok(email) = Email::parse(email) else {
             return Err("Enter an email address like maya@example.com.".into());
         };
         if password.len() < 8 {
@@ -219,7 +220,7 @@ impl Accounts {
             cart_id: current.cart_id.clone(),
             account: true,
             name: name.trim().to_owned(),
-            email: email.clone(),
+            email: email.to_string(),
         };
         inner.customers.insert(
             email.clone(),
@@ -241,22 +242,23 @@ impl Accounts {
     /// Checks the password and returns the account's ids. Does not rotate the cookie; the
     /// caller does, after merging carts.
     pub fn check_customer(&self, email: &str, password: &str) -> Result<ShopView, String> {
-        // An implausible email matches no account, but still pays for one hash below.
-        let email = normalize_email(email).unwrap_or_default();
+        // An implausible email matches no account (`None` here), but it still pays for one
+        // hash in `password_matches`, so a login takes as long either way.
+        let email = Email::parse(email).ok();
         // Copy the hash and drop the lock before Argon2. `shop` and `admin` take the same
         // lock on every request, so a verify must not hold it.
         let stored = {
             let inner = self.inner.lock().expect("accounts");
-            inner
-                .customers
-                .get(&email)
+            email
+                .as_ref()
+                .and_then(|email| inner.customers.get(email))
                 .map(|cred| cred.password_hash.clone())
         };
         if !password_matches(stored.as_deref(), password) {
             return Err("That email and password do not match.".into());
         }
         let inner = self.inner.lock().expect("accounts");
-        let Some(cred) = inner.customers.get(&email) else {
+        let Some(cred) = email.as_ref().and_then(|email| inner.customers.get(email)) else {
             return Err("That email and password do not match.".into());
         };
         Ok(ShopView {
@@ -264,31 +266,32 @@ impl Accounts {
             cart_id: cred.cart_id.clone(),
             account: true,
             name: cred.name.clone(),
-            email: cred.email.clone(),
+            email: cred.email.to_string(),
         })
     }
 
     /// Checks a staff password.
     pub fn check_staff(&self, email: &str, password: &str) -> Result<AdminView, String> {
-        let email = normalize_email(email).unwrap_or_default();
+        // As in `check_customer`: no account for an implausible email, but the same hash.
+        let email = Email::parse(email).ok();
         let stored = {
             let inner = self.inner.lock().expect("accounts");
-            inner
-                .staff
-                .get(&email)
+            email
+                .as_ref()
+                .and_then(|email| inner.staff.get(email))
                 .map(|cred| cred.password_hash.clone())
         };
         if !password_matches(stored.as_deref(), password) {
             return Err("That email and password do not match.".into());
         }
         let inner = self.inner.lock().expect("accounts");
-        let Some(cred) = inner.staff.get(&email) else {
+        let Some(cred) = email.as_ref().and_then(|email| inner.staff.get(email)) else {
             return Err("That email and password do not match.".into());
         };
         Ok(AdminView {
             staff_id: cred.staff_id.clone(),
             name: cred.name.clone(),
-            email: cred.email.clone(),
+            email: cred.email.to_string(),
             role: cred.role.clone(),
         })
     }
@@ -298,7 +301,7 @@ impl Accounts {
     /// The next request sees the new role without a new login. An unknown role drops those
     /// sessions instead of leaving the previous role in place.
     pub fn set_staff_role(&self, email: &str, role: &str) {
-        let Some(email) = normalize_email(email) else {
+        let Ok(email) = Email::parse(email) else {
             return;
         };
         let mut inner = self.inner.lock().expect("accounts");
@@ -445,7 +448,7 @@ pub fn clear_cookie(headers: &HeaderMap, name: &str) -> String {
     format!("{name}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax{secure}")
 }
 
-fn apply_role(inner: &mut Inner, staff_id: &str, email: &str, role: &str) {
+fn apply_role(inner: &mut Inner, staff_id: &str, email: &Email, role: &str) {
     if pawtrace::access::Role::parse(role).is_none() {
         inner
             .admin
