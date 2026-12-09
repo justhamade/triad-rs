@@ -496,10 +496,9 @@ async fn dev_dashboard_shows_streams_and_the_log() {
     let script = response.into_body().collect().await.unwrap().to_bytes();
     let script = String::from_utf8_lossy(&script);
     assert!(
-        script.contains("waiting at position"),
-        "the log tab should be able to show a reader stopped on a gap"
+        !script.contains("waiting at position"),
+        "the log lives at /_triad/x now (ADR 0006); its gap note is tested in tests/explore.rs"
     );
-    assert!(script.contains("projection lag"));
 
     let (_, _, routes) = send(&app, "GET", "/_triad/routes", None).await;
     assert_eq!(
@@ -625,6 +624,41 @@ async fn a_stream_past_the_record_cap_says_it_was_cut() {
     assert_eq!(stream["records"][4_999]["stream_version"], 5_000);
 }
 
+/// `GET /_triad/streams` lists at most 10,000 streams per aggregate. Exactly 10,000 is the whole
+/// list, not a cut one; the 10,001st makes it `truncated`, and the list stays at 10,000 (#69).
+#[tokio::test]
+async fn the_stream_list_is_cut_only_past_ten_thousand() {
+    let store = Arc::new(MemoryStore::new());
+    let opened = [triad_runtime::NewEvent {
+        event_type: "Opened".into(),
+        payload: json!({ "Opened": { "owner": "ada", "overdraft_limit_cents": 0 } }),
+    }];
+    for n in 0..10_000 {
+        Store::append_events(store.as_ref(), "Account", &format!("a{n:05}"), 0, &opened)
+            .await
+            .unwrap();
+    }
+    let app = triad_http::Api::new(Arc::new(Runtime::new(&bank::app(), Arc::clone(&store))))
+        .aggregate::<Account>()
+        .dev_dashboard()
+        .build();
+    let (status, _, list) = send(&app, "GET", "/_triad/streams", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list["limit"], 10_000);
+    let account = &list["aggregates"][0];
+    assert_eq!(account["name"], "Account");
+    assert_eq!(account["streams"].as_array().unwrap().len(), 10_000);
+    assert_eq!(account["truncated"], false, "exactly the cap is not cut");
+
+    Store::append_events(store.as_ref(), "Account", "a10000", 0, &opened)
+        .await
+        .unwrap();
+    let (_, _, list) = send(&app, "GET", "/_triad/streams", None).await;
+    let account = &list["aggregates"][0];
+    assert_eq!(account["streams"].as_array().unwrap().len(), 10_000);
+    assert_eq!(account["truncated"], true, "one past the cap is cut");
+}
+
 #[tokio::test]
 async fn dev_dashboard_traces_an_event_through_its_causes_and_effects() {
     let rt = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
@@ -722,7 +756,7 @@ async fn dev_dashboard_has_one_guide_and_no_dead_app_links() {
     assert!(!html.contains("__SHELL"), "the shell is rendered in");
     assert!(html.contains(r#"<div class="xchrome"><header class="top">"#));
     assert!(html.contains(r#"<nav class="crumbs" aria-label="Breadcrumb" id="crumbs">"#));
-    assert!(html.contains(r#"data-tab="streams" href="/_triad#streams""#));
+    assert!(html.contains(r#"data-tab="streams" href="/_triad/x/streams""#));
     assert!(
         !html.contains("Storefront"),
         "a plain app has no storefront link"
@@ -741,6 +775,10 @@ async fn dev_dashboard_has_one_guide_and_no_dead_app_links() {
     let script = String::from_utf8_lossy(&response.into_body().collect().await.unwrap().to_bytes())
         .into_owned();
     assert!(script.contains("redirectWalkthrough"));
+    assert!(
+        script.contains("function dataTarget("),
+        "old data hashes redirect to /_triad/x"
+    );
 
     let request = Request::builder()
         .uri("/_triad/x/guide")
@@ -759,11 +797,9 @@ async fn dev_dashboard_has_one_guide_and_no_dead_app_links() {
     assert!(!guide.contains("Storefront"));
     // The same shell as `/_triad`: one header component, and the trail starts at Explorer.
     assert_eq!(
-        shell_header(&guide)
-            .replace("/_triad#", "/_triad/x/")
-            .replace(r#" aria-current="page""#, ""),
-        shell_header(&html).replace("/_triad#", "/_triad/x/"),
-        "the server pages and the hash explorer share one header"
+        shell_header(&guide).replace(r#" aria-current="page""#, ""),
+        shell_header(&html),
+        "the server pages and the model page share one header, with the same links"
     );
     assert!(guide.contains(r#"<a class="lk" href="/_triad/x/guide">Explorer</a><span class="sep" aria-hidden="true">/</span><span class="cur" aria-current="page">Guide</span>"#), "{guide}");
 
