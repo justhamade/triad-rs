@@ -2,7 +2,7 @@
 
 use std::any::TypeId;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -402,34 +402,48 @@ impl<R> From<ProjectionBehavior<R>> for Behavior<R> {
     }
 }
 
-static PROJECTIONS: std::sync::LazyLock<
-    Mutex<HashMap<TypeId, Box<dyn std::any::Any + Send + Sync>>>,
-> = std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
+type Installed = std::sync::RwLock<HashMap<TypeId, Arc<dyn std::any::Any + Send + Sync>>>;
+
+static PROJECTIONS: std::sync::LazyLock<Installed> =
+    std::sync::LazyLock::new(|| std::sync::RwLock::new(HashMap::new()));
 
 /// Remembers `block` so the row's [`crate::Projection`] impl can fold with it.
 pub fn install<R: Row>(block: Projection<R>) {
     PROJECTIONS
-        .lock()
-        .expect("projection registry")
-        .insert(TypeId::of::<R>(), Box::new(block));
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(TypeId::of::<R>(), Arc::new(block));
 }
 
-/// The installed block for `R`.
+/// The installed block for `R`, shared: a read lock and a reference count, not a copy.
+///
+/// [`crate::bind_projection`] calls this for `key` and `apply`, which run once per event the
+/// projection reads.
 ///
 /// # Panics
 ///
 /// `R` was not passed to [`install`], which [`crate::App::projection_block`] does.
-pub fn installed<R: Row>() -> Projection<R> {
-    PROJECTIONS
-        .lock()
-        .expect("projection registry")
+pub fn installed_shared<R: Row>() -> Arc<Projection<R>> {
+    let found = PROJECTIONS
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(&TypeId::of::<R>())
-        .and_then(|value| value.downcast_ref::<Projection<R>>())
+        .cloned();
+    found
+        .and_then(|value| value.downcast::<Projection<R>>().ok())
         .unwrap_or_else(|| {
             panic!(
                 "projection `{}` is not installed; register it with App::projection_block",
                 std::any::type_name::<R>()
             )
         })
-        .clone()
+}
+
+/// The installed block for `R`, as an owned copy. Prefer [`installed_shared`].
+///
+/// # Panics
+///
+/// `R` was not passed to [`install`], which [`crate::App::projection_block`] does.
+pub fn installed<R: Row>() -> Projection<R> {
+    (*installed_shared::<R>()).clone()
 }

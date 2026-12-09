@@ -468,9 +468,20 @@ impl Clone for EventMeta {
     }
 }
 
+/// The block a [`crate::bind_aggregate`] type was built from, built once and kept in a `static`
+/// of that type's own.
+///
+/// The macro implements this; you do not. `decide` and `evolve` run on every command and every
+/// replayed event, so they borrow this block instead of taking a lock and copying it.
+pub trait BoundAggregate: Aggregate {
+    /// The block, built on first use.
+    fn bound_block() -> &'static AggregateBlock<Self>;
+}
+
 /// Builds `block` once per aggregate type and returns a clone of that block.
 ///
-/// [`crate::bind_aggregate`] calls this so `decide`, `evolve` and `declaration` share one block.
+/// Every call takes a process-wide lock and copies the whole block. [`crate::bind_aggregate`]
+/// no longer calls it; it uses [`BoundAggregate`], which does neither.
 pub fn cached<A>(build: fn() -> AggregateBlock<A>) -> AggregateBlock<A>
 where
     A: Aggregate + 'static,
