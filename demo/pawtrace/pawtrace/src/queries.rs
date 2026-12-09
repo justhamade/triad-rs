@@ -165,7 +165,8 @@ fn row(name: &str, category: Category, price_cents: u64, on_hand: u32) -> Catalo
             kind: "Restocked".into(),
             qty: on_hand,
             reference: "opening stock".into(),
-        }],
+        }]
+        .into(),
         ..CatalogRow::default()
     }
 }
@@ -670,7 +671,8 @@ pub fn best_sellers() -> QueryDecl {
                                     qty: 2,
                                     reference: "ord_1".into(),
                                 },
-                            ],
+                            ]
+                            .into(),
                             ..row("Feather Wand", Category::Cat, 1_299, 3)
                         },
                     ),

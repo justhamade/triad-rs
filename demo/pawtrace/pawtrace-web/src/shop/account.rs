@@ -382,9 +382,10 @@ async fn signup<S: Store + 'static>(
     };
     let mut ctx = Ctx::new(driver::now_ms());
     ctx.actor = Some(view.customer_id.clone());
+    // The credential's normalized email, so the log and the login agree.
     let command = CustomerCommand::Register(Register {
         name: form.name.trim().to_owned(),
-        email: form.email.trim().to_owned(),
+        email: view.email.clone(),
     });
     if let Err(error) = runtime
         .execute::<Customer>(&view.customer_id, &command, &ctx)

@@ -94,6 +94,20 @@ impl Line {
     }
 }
 
+/// One line per SKU, in first-seen order, with the quantities of repeated SKUs summed. The first
+/// line of a SKU keeps its name and price. Processes use it so a product gets one command per order.
+#[must_use]
+pub fn lines_by_sku(lines: &[Line]) -> Vec<Line> {
+    let mut out: Vec<Line> = Vec::with_capacity(lines.len());
+    for line in lines {
+        match out.iter_mut().find(|l| l.sku == line.sku) {
+            Some(kept) => kept.qty = kept.qty.saturating_add(line.qty),
+            None => out.push(line.clone()),
+        }
+    }
+    out
+}
+
 /// How an order reaches the customer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum Delivery {
@@ -235,26 +249,36 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
-/// True for a plausible email address: one `@`, text on both sides, a dot in the domain.
+/// The one form of an email address that the event log and the credential store both use:
+/// trimmed and in lower case. `None` unless it is plausible: no whitespace inside, exactly one
+/// `@`, text before it, and a dotted domain after it.
 #[must_use]
-pub fn is_email(text: &str) -> bool {
-    let text = text.trim();
-    match text.split_once('@') {
-        Some((user, domain)) => {
-            !user.is_empty()
-                && domain.contains('.')
-                && !domain.starts_with('.')
-                && !domain.ends_with('.')
-                && !text.contains(' ')
-                && !domain.contains('@')
-        }
-        None => false,
+pub fn normalize_email(text: &str) -> Option<String> {
+    let email = text.trim().to_ascii_lowercase();
+    if email.chars().any(char::is_whitespace) {
+        return None;
     }
+    let (user, domain) = email.split_once('@')?;
+    let dotted = domain.contains('.') && !domain.starts_with('.') && !domain.ends_with('.');
+    (!user.is_empty() && !domain.contains('@') && dotted).then_some(email)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lines_by_sku_sums_repeats_in_first_seen_order() {
+        let line = |sku: &str, qty| Line {
+            sku: sku.into(),
+            name: sku.into(),
+            unit_cents: 100,
+            qty,
+        };
+        let grouped = lines_by_sku(&[line("A", 2), line("B", 1), line("A", 3)]);
+        assert_eq!(grouped, vec![line("A", 5), line("B", 1)]);
+        assert_eq!(lines_by_sku(&[]), Vec::<Line>::new());
+    }
 
     #[test]
     fn days_round_trip() {
@@ -281,9 +305,33 @@ mod tests {
     }
 
     #[test]
-    fn emails() {
-        assert!(is_email("maya@example.com"));
-        assert!(!is_email("maya@example"));
-        assert!(!is_email("maya example.com"));
+    fn emails_are_trimmed_and_lower_case() {
+        assert_eq!(
+            normalize_email("maya@example.com").as_deref(),
+            Some("maya@example.com")
+        );
+        assert_eq!(
+            normalize_email("  Maya@Example.COM \n").as_deref(),
+            Some("maya@example.com")
+        );
+    }
+
+    #[test]
+    fn implausible_emails_are_refused() {
+        for bad in [
+            "",
+            "maya@example",
+            "maya example.com",
+            "maya @example.com",
+            "maya@exa\tmple.com",
+            "maya.example.com",
+            "maya@@example.com",
+            "maya@one@example.com",
+            "@example.com",
+            "maya@.example.com",
+            "maya@example.com.",
+        ] {
+            assert_eq!(normalize_email(bad), None, "{bad:?}");
+        }
     }
 }

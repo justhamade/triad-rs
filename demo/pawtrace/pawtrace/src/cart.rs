@@ -8,7 +8,7 @@ use thiserror::Error;
 use triad_core::blocks::{Aggregate, AggregateBlock, Command, aggregate, command};
 use triad_core::prelude::*;
 
-use crate::shared::{Delivery, Line, is_email};
+use crate::shared::{Delivery, Line, normalize_email};
 
 /// Most units of one product in a cart.
 pub const MAX_LINE_QTY: u32 = 20;
@@ -828,16 +828,14 @@ fn check_out() -> Command<Cart, CheckOut> {
                 return Err(CartError::MissingAddress);
             }
             let postal = postal_code(&input.postal_code).ok_or(CartError::InvalidPostalCode)?;
-            if !is_email(&input.email) {
-                return Err(CartError::InvalidEmail);
-            }
+            let email = normalize_email(&input.email).ok_or(CartError::InvalidEmail)?;
             let digits = card_digits(&input.card_number).ok_or(CartError::InvalidCard)?;
             let subtotal = cart.subtotal_cents();
             Ok(CheckedOut {
                 order_id: input.order_id.clone(),
                 customer_id: input.customer_id.clone(),
                 name: input.name.trim().to_owned(),
-                email: input.email.trim().to_lowercase(),
+                email,
                 address: input.address.trim().to_owned(),
                 city: input.city.trim().to_owned(),
                 postal_code: postal,
@@ -887,6 +885,14 @@ fn check_out() -> Command<Cart, CheckOut> {
                         ..ok.clone()
                     })
                     .then("command is rejected with invalid_postal_code"),
+                scenario("The checkout email is stored trimmed and lower-case")
+                    .given_events(ready_cart())
+                    .when(CheckOut {
+                        email: "  Maya@Example.COM ".into(),
+                        ..ok.clone()
+                    })
+                    .then("command emits CheckedOut")
+                    .and(r#"event has email "maya@example.com""#),
                 scenario("An email without a domain is rejected")
                     .given_events(ready_cart())
                     .when(CheckOut {
@@ -984,12 +990,20 @@ fn merge() -> Command<Cart, Merge> {
         .rejects(CartError::NothingToMerge, 422, "The guest cart has no units that fit.")
         .decide(|cart, input| {
             open_only(cart)?;
-            let mut lines = Vec::new();
+            // Sum repeated SKUs first, in first-seen order, so the cap applies to their total.
+            let mut wanted: Vec<MergeLine> = Vec::with_capacity(input.lines.len());
             for line in &input.lines {
+                match wanted.iter_mut().find(|w| w.sku == line.sku) {
+                    Some(w) => w.qty = w.qty.saturating_add(line.qty),
+                    None => wanted.push(line.clone()),
+                }
+            }
+            let mut lines = Vec::with_capacity(wanted.len());
+            for line in wanted {
                 let already = cart.line(&line.sku).map_or(0, |l| l.line.qty);
                 let qty = line.qty.min(MAX_LINE_QTY.saturating_sub(already));
                 if qty > 0 {
-                    lines.push(MergeLine { sku: line.sku.clone(), qty });
+                    lines.push(MergeLine { sku: line.sku, qty });
                 }
             }
             if lines.is_empty() {
@@ -1009,6 +1023,29 @@ fn merge() -> Command<Cart, Merge> {
                     .when(Merge { from_cart_id: "cart_guest".into(), lines: vec![MergeLine { sku: "DOG-1".into(), qty: 5 }] })
                     .then("command emits Merged")
                     .and("event has lines.0.qty 2"),
+                scenario("A SKU sent twice is summed before the cap of 20")
+                    .given_events([added("DOG-1", 15), confirmed("DOG-1")])
+                    .when(Merge {
+                        from_cart_id: "cart_guest".into(),
+                        lines: vec![MergeLine { sku: "DOG-1".into(), qty: 5 }, MergeLine { sku: "DOG-1".into(), qty: 5 }],
+                    })
+                    .then("command emits Merged")
+                    .and(r#"event has lines.0.sku "DOG-1""#)
+                    .and("event has lines.0.qty 5"),
+                scenario("Repeated SKUs merge into one line each, in first-seen order")
+                    .when(Merge {
+                        from_cart_id: "cart_guest".into(),
+                        lines: vec![
+                            MergeLine { sku: "CAT-1".into(), qty: 1 },
+                            MergeLine { sku: "DOG-1".into(), qty: 2 },
+                            MergeLine { sku: "CAT-1".into(), qty: 3 },
+                        ],
+                    })
+                    .then("command emits Merged")
+                    .and(r#"event has lines.0.sku "CAT-1""#)
+                    .and("event has lines.0.qty 4")
+                    .and(r#"event has lines.1.sku "DOG-1""#)
+                    .and("event has lines.1.qty 2"),
                 scenario("Merging into a checked-out cart is rejected")
                     .given_events([added("DOG-1", 1), confirmed("DOG-1"), checked_out_event()])
                     .when(Merge { from_cart_id: "cart_guest".into(), lines: vec![MergeLine { sku: "CAT-1".into(), qty: 1 }] })
@@ -1149,7 +1186,7 @@ pub fn cart() -> AggregateBlock<Cart> {
             CartEvent::ItemAdded(e) => {
                 cart.notice = None;
                 if let Some(line) = cart.line_mut(&e.sku) {
-                    line.line.qty += e.qty;
+                    line.line.qty = line.line.qty.saturating_add(e.qty);
                     line.confirmed = false;
                 } else {
                     cart.lines.push(CartLine { line: Line { sku: e.sku.clone(), qty: e.qty, ..Line::default() }, confirmed: false });
@@ -1216,6 +1253,10 @@ pub fn cart() -> AggregateBlock<Cart> {
         })
         .invariant("checked_out_has_order", "A cart is checked out exactly when it names its order.", |c| (c.status == CartStatus::CheckedOut) == c.order_id.is_some())
         .invariant("no_empty_lines", "Every line has at least one unit.", |c| c.lines.iter().all(|l| l.line.qty > 0))
+        .invariant("one_line_per_sku", "A product appears on at most one line, so checkout commits or releases it once.", |c| {
+            c.lines.iter().enumerate().all(|(i, l)| c.lines[..i].iter().all(|earlier| earlier.line.sku != l.line.sku))
+        })
+        .invariant("lines_within_cap", "No line holds more than 20 units.", |c| c.lines.iter().all(|l| l.line.qty <= MAX_LINE_QTY))
         .command(add_item())
         .command(decrease_item())
         .command(remove_item())

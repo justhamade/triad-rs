@@ -9,7 +9,7 @@ use triad_core::prelude::*;
 
 use crate::access;
 use crate::cart::postal_code;
-use crate::shared::is_email;
+use crate::shared::normalize_email;
 
 /// Longest note.
 pub const MAX_NOTE: usize = 2_000;
@@ -343,6 +343,21 @@ fn record_purchase() -> Command<Customer, RecordPurchase> {
                     .given_events([recorded("ord_1")])
                     .when(purchase("ord_1"))
                     .then("command is rejected with already_recorded"),
+                scenario("A purchase does not overwrite a registered profile")
+                    .given_events([
+                        Registered { name: "Maya Chen".into(), email: "maya@example.com".into(), at_ms: 1 }.into(),
+                        ProfileUpdated { name: "Maya C.".into(), email: "maya.c@example.com".into(), phone: String::new() }.into(),
+                    ])
+                    .when(RecordPurchase { name: "Gift for Sam".into(), email: "sam@example.com".into(), ..purchase("ord_2") })
+                    .then("command emits PurchaseRecorded")
+                    .and(r#"state has name "Maya C.""#)
+                    .and(r#"state has email "maya.c@example.com""#),
+                scenario("A guest's details follow the latest purchase")
+                    .given_events([recorded("ord_1")])
+                    .when(RecordPurchase { name: "Maya Chen-Lee".into(), email: "maya.cl@example.com".into(), ..purchase("ord_2") })
+                    .then("command emits PurchaseRecorded")
+                    .and(r#"state has name "Maya Chen-Lee""#)
+                    .and(r#"state has email "maya.cl@example.com""#),
             ]
         })
 }
@@ -381,7 +396,13 @@ fn add_note() -> Command<Customer, AddNote> {
             }
             Ok(NoteAdded {
                 body: body.to_owned(),
-                author: ctx.actor.clone().unwrap_or_else(|| "Store admin".into()),
+                author: ctx
+                    .actor
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|actor| !actor.is_empty())
+                    .unwrap_or("Store admin")
+                    .to_owned(),
                 at_ms: ctx.now_ms,
             })
         })
@@ -415,6 +436,24 @@ fn add_note() -> Command<Customer, AddNote> {
                     .as_tenant("ops")
                     .when(AddNote { body: "   ".into() })
                     .then("command is rejected with invalid_note"),
+                scenario("A blank actor signs the note as the store")
+                    .given_events([recorded("ord_1")])
+                    .as_tenant("support")
+                    .as_actor("   ")
+                    .when(AddNote {
+                        body: "Called about a late parcel.".into(),
+                    })
+                    .then("command emits NoteAdded")
+                    .and(r#"event has author "Store admin""#),
+                scenario("An empty actor signs the note as the store")
+                    .given_events([recorded("ord_1")])
+                    .as_tenant("support")
+                    .as_actor("")
+                    .when(AddNote {
+                        body: "Called about a late parcel.".into(),
+                    })
+                    .then("command emits NoteAdded")
+                    .and(r#"event has author "Store admin""#),
             ]
         })
 }
@@ -429,12 +468,7 @@ fn clean_name(name: &str) -> Result<String, CustomerError> {
 }
 
 fn clean_email(email: &str) -> Result<String, CustomerError> {
-    let email = email.trim();
-    if is_email(email) {
-        Ok(email.to_owned())
-    } else {
-        Err(CustomerError::InvalidEmail)
-    }
+    normalize_email(email).ok_or(CustomerError::InvalidEmail)
 }
 
 fn register() -> Command<Customer, Register> {
@@ -470,6 +504,11 @@ fn register() -> Command<Customer, Register> {
                 scenario("A bad email is rejected")
                     .when(Register { name: "Maya".into(), email: "maya".into() })
                     .then("command is rejected with invalid_email"),
+                scenario("The email is stored trimmed and lower-case, as login reads it")
+                    .when(Register { name: "Maya Chen".into(), email: "  Maya@Example.COM ".into() })
+                    .then("command emits Registered")
+                    .and(r#"event has email "maya@example.com""#)
+                    .and(r#"state has email "maya@example.com""#),
             ]
         })
 }
@@ -524,6 +563,16 @@ fn update_profile() -> Command<Customer, UpdateProfile> {
                         phone: String::new(),
                     })
                     .then("command is rejected with missing_name"),
+                scenario("An updated email is stored trimmed and lower-case")
+                    .given_events([signed.clone().into()])
+                    .when(UpdateProfile {
+                        name: "Maya Chen".into(),
+                        email: " Maya.Chen@Example.COM ".into(),
+                        phone: String::new(),
+                    })
+                    .then("command emits ProfileUpdated")
+                    .and(r#"event has email "maya.chen@example.com""#)
+                    .and(r#"state has email "maya.chen@example.com""#),
                 scenario("Updating to a bad email is rejected")
                     .given_events([signed.into()])
                     .when(UpdateProfile {
@@ -676,10 +725,11 @@ pub fn customer() -> AggregateBlock<Customer> {
         .evolve(|customer, event| match event {
             CustomerEvent::PurchaseRecorded(e) => {
                 customer.known = true;
-                if customer.name.is_empty() {
+                // Checkout details fill in a guest. A registered account keeps its own profile.
+                if !customer.registered || customer.name.is_empty() {
                     customer.name.clone_from(&e.name);
                 }
-                if customer.email.is_empty() {
+                if !customer.registered || customer.email.is_empty() {
                     customer.email.clone_from(&e.email);
                 }
                 customer.orders.insert(e.order_id.clone());

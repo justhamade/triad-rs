@@ -6,6 +6,7 @@ use triad_core::blocks::{Aggregate, AggregateBlock, Command, aggregate, command}
 use triad_core::prelude::*;
 
 use crate::access;
+use crate::shared::normalize_email;
 
 /// A staff account.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -35,6 +36,9 @@ pub enum StaffError {
     /// The caller's role cannot do this.
     #[error("your role cannot do that")]
     Forbidden,
+    /// Not a plausible email address.
+    #[error("enter an email like sam@pawtrace.demo")]
+    InvalidEmail,
 }
 
 impl DomainError for StaffError {
@@ -44,6 +48,7 @@ impl DomainError for StaffError {
             Self::NotHired => "staff.not_hired",
             Self::InvalidRole => "staff.invalid_role",
             Self::Forbidden => "staff.forbidden",
+            Self::InvalidEmail => "staff.invalid_email",
         }
     }
 }
@@ -137,14 +142,16 @@ fn hire() -> Command<Staff, Hire> {
         .emits::<Hired>()
         .rejects(StaffError::AlreadyHired, 409, "Use a new id.")
         .rejects(StaffError::InvalidRole, 422, "Send admin, ops or support.")
+        .rejects(StaffError::InvalidEmail, 422, "Send a plausible email address.")
         .decide_with_ctx(|staff, input, ctx| {
             if staff.active {
                 return Err(StaffError::AlreadyHired);
             }
             known_role(&input.role)?;
+            let email = normalize_email(&input.email).ok_or(StaffError::InvalidEmail)?;
             Ok(Hired {
                 name: input.name.trim().to_owned(),
-                email: input.email.trim().to_owned(),
+                email,
                 role: input.role.clone(),
                 at_ms: ctx.now_ms,
             })
@@ -163,6 +170,13 @@ fn hire() -> Command<Staff, Hire> {
                 scenario("An unknown role is rejected")
                     .when(Hire { name: "Sam Rivera".into(), email: "sam@pawtrace.demo".into(), role: "owner".into() })
                     .then("command is rejected with invalid_role"),
+                scenario("The email is stored trimmed and in lower case")
+                    .when(Hire { name: "Sam Rivera".into(), email: "  Sam@Pawtrace.Demo ".into(), role: "admin".into() })
+                    .then("command emits Hired")
+                    .and(r#"event has email "sam@pawtrace.demo""#),
+                scenario("An invalid email is rejected")
+                    .when(Hire { name: "Sam Rivera".into(), email: "sam at pawtrace".into(), role: "admin".into() })
+                    .then("command is rejected with invalid_email"),
             ]
         })
 }

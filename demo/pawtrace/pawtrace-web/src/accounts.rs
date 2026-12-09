@@ -12,6 +12,8 @@ use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, Salt
 use argon2::{Algorithm, Argon2, Params, Version};
 use axum::http::HeaderMap;
 
+use pawtrace::shared::normalize_email;
+
 use crate::session::{self, valid_token};
 
 /// One seeded staff account. The password is a demo value, not a production secret.
@@ -199,7 +201,9 @@ impl Accounts {
         email: &str,
         password: &str,
     ) -> Result<ShopView, String> {
-        let email = email.trim().to_ascii_lowercase();
+        let Some(email) = normalize_email(email) else {
+            return Err("Enter an email address like maya@example.com.".into());
+        };
         if password.len() < 8 {
             return Err("Use at least 8 characters.".into());
         }
@@ -237,7 +241,8 @@ impl Accounts {
     /// Checks the password and returns the account's ids. Does not rotate the cookie; the
     /// caller does, after merging carts.
     pub fn check_customer(&self, email: &str, password: &str) -> Result<ShopView, String> {
-        let email = email.trim().to_ascii_lowercase();
+        // An implausible email matches no account, but still pays for one hash below.
+        let email = normalize_email(email).unwrap_or_default();
         // Copy the hash and drop the lock before Argon2. `shop` and `admin` take the same
         // lock on every request, so a verify must not hold it.
         let stored = {
@@ -265,7 +270,7 @@ impl Accounts {
 
     /// Checks a staff password.
     pub fn check_staff(&self, email: &str, password: &str) -> Result<AdminView, String> {
-        let email = email.trim().to_ascii_lowercase();
+        let email = normalize_email(email).unwrap_or_default();
         let stored = {
             let inner = self.inner.lock().expect("accounts");
             inner
@@ -293,7 +298,9 @@ impl Accounts {
     /// The next request sees the new role without a new login. An unknown role drops those
     /// sessions instead of leaving the previous role in place.
     pub fn set_staff_role(&self, email: &str, role: &str) {
-        let email = email.trim().to_ascii_lowercase();
+        let Some(email) = normalize_email(email) else {
+            return;
+        };
         let mut inner = self.inner.lock().expect("accounts");
         let Some(staff_id) = inner.staff.get(&email).map(|cred| cred.staff_id.clone()) else {
             return;
