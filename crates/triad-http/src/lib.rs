@@ -522,6 +522,31 @@ where
 /// The same router [`AggregateRoute::build`] returns with the default, unauthenticated
 /// headers and `FromStr` ids. Use [`AggregateRoute`] when the route needs auth or a
 /// tenant-scoped id.
+///
+/// ```
+/// ```
+/// use std::sync::Arc;
+///
+/// use tower::ServiceExt as _;
+/// use triad_http::{Shared, aggregate_routes};
+/// use triad_runtime::{MemoryStore, Runtime};
+///
+/// # tokio::runtime::Runtime::new().unwrap().block_on(async {
+/// let runtime: Shared<MemoryStore> = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+/// let app = aggregate_routes::<bank::Account, MemoryStore>("/accounts").with_state(runtime);
+///
+/// let open = axum::http::Request::post("/accounts/acc-1/commands")
+///     .header("content-type", "application/json")
+///     .body(axum::body::Body::from(r#"{"Open":{"owner":"ada","overdraft_limit_cents":0}}"#))
+///     .unwrap();
+/// let response = app.clone().oneshot(open).await.unwrap();
+/// assert!(response.status().is_success(), "{}", response.status());
+///
+/// let read = axum::http::Request::get("/accounts/acc-1").body(axum::body::Body::empty()).unwrap();
+/// assert_eq!(app.oneshot(read).await.unwrap().status(), 200);
+/// # });
+/// ```
+/// ```
 pub fn aggregate_routes<A, S>(base: &str) -> Router<Shared<S>>
 where
     A: Aggregate,

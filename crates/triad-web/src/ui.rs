@@ -19,6 +19,24 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 /// Every feature and live query of one [`WebApp`](crate::WebApp).
+///
+/// ```
+/// use std::sync::Arc;
+///
+/// use bank::Account;
+/// use triad_runtime::{MemoryStore, Runtime};
+/// use triad_web::maud::html;
+/// use triad_web::{CommandForm, Feature, WebApp};
+///
+/// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+/// let web = WebApp::new(runtime).feature(Feature::<Account, _>::new(|view| {
+///     CommandForm::new::<Account>(view.id, "Deposit").render(html! { button { "Deposit" } })
+/// }));
+/// let manifest = web.ui_manifest();
+/// assert_eq!(manifest.app, "bank");
+/// assert_eq!(manifest.features.len(), 1);
+/// assert!(manifest.live_queries.is_empty());
+/// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UiManifest {
     /// The catalog's app name, so the model binary only reads its own manifest.
@@ -30,6 +48,22 @@ pub struct UiManifest {
 }
 
 /// One aggregate's pages.
+///
+/// ```
+/// use std::sync::Arc;
+///
+/// use bank::Account;
+/// use triad_runtime::{MemoryStore, Runtime};
+/// use triad_web::maud::html;
+/// use triad_web::{Feature, WebApp};
+///
+/// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+/// let web = WebApp::new(runtime).feature(Feature::<Account, _>::new(|_| html! { p { "hi" } }));
+/// let feature = &web.ui_manifest().features[0];
+/// assert_eq!(feature.aggregate, "Account");
+/// assert_eq!(feature.page, "/accounts/{id}");
+/// assert_eq!(feature.commands, "/accounts/{id}/commands/{variant}");
+/// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UiFeature {
     /// Aggregate name.
@@ -43,6 +77,28 @@ pub struct UiFeature {
 }
 
 /// One view and the forms it renders in the feature's example states.
+///
+/// ```
+/// use std::sync::Arc;
+///
+/// use bank::Account;
+/// use triad_runtime::{MemoryStore, Runtime};
+/// use triad_web::maud::html;
+/// use triad_web::{CommandForm, Feature, WebApp};
+///
+/// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+/// let feature = Feature::<Account, _>::new(|view| {
+///     CommandForm::new::<Account>(view.id, "Open").render(html! { button { "Open" } })
+/// })
+/// .view("badge", |view| html! { span { (view.state.balance_cents) } });
+/// let manifest = WebApp::new(runtime).feature(feature).ui_manifest();
+/// let views = &manifest.features[0].views;
+/// assert_eq!(views[0].name, "");
+/// assert_eq!(views[0].live, "/accounts/{id}/live");
+/// assert_eq!(views[0].forms, ["Account.Open"]);
+/// assert_eq!(views[1].name, "badge");
+/// assert!(views[1].forms.is_empty());
+/// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UiView {
     /// View name; empty for the main view.
@@ -54,6 +110,19 @@ pub struct UiView {
 }
 
 /// One live query and its SSE route.
+///
+/// ```
+/// use std::sync::Arc;
+///
+/// use triad_http::QueryRoute;
+/// use triad_runtime::{MemoryStore, Runtime};
+/// use triad_web::WebApp;
+///
+/// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+/// let manifest = WebApp::new(runtime).live_query(QueryRoute::new("Balance")).ui_manifest();
+/// assert_eq!(manifest.live_queries[0].query, "Balance");
+/// assert_eq!(manifest.live_queries[0].live, "/accounts/{id}/balance/live");
+/// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UiLiveQuery {
     /// Query name.
@@ -68,6 +137,17 @@ pub struct UiLiveQuery {
 ///
 /// # Panics
 /// When the file differs and `TRIAD_UPDATE` is not set, or is missing in CI.
+///
+/// ```
+/// use triad_web::{UiManifest, assert_ui_snapshot};
+///
+/// let manifest = UiManifest { app: "bank".into(), ..UiManifest::default() };
+/// let path = std::env::temp_dir().join(format!("triad-ui-doc-{}.json", std::process::id()));
+/// // The committed file: what a first run (or `TRIAD_UPDATE=1`) writes.
+/// std::fs::write(&path, serde_json::to_string_pretty(&manifest).unwrap() + "\n").unwrap();
+/// assert_ui_snapshot(&manifest, &path); // equal: passes
+/// # std::fs::remove_file(&path).ok();
+/// ```
 #[track_caller]
 pub fn assert_ui_snapshot(manifest: &UiManifest, path: &Path) {
     let mut actual = serde_json::to_string_pretty(manifest).unwrap_or_default();

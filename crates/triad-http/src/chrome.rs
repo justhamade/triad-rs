@@ -33,8 +33,8 @@ pub struct ExplorerChrome {
     pub surfaces: Vec<DashboardLink>,
     /// The app's name, from its catalog. Empty shows `app`.
     pub app: String,
-    /// `true` when the app serves a component gallery at `/_triad/components`. The hash explorer
-    /// also asks the server, so this only matters to pages rendered without its script.
+    /// `true` when the app serves a component gallery at `/_triad/components`. The model page at
+    /// `/_triad` also asks the server, so this only matters to pages rendered without its script.
     pub components: bool,
 }
 
@@ -136,6 +136,61 @@ mod tests {
             .arg(&program)
             .output()
             .expect("node runs the walkthrough redirect");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    /// The data views moved to `/_triad/x` (ADR 0006). Old hash links still open the same thing.
+    #[test]
+    fn old_data_hashes_redirect_to_the_server_pages() {
+        let js = include_str!("dashboard.js");
+        let start = js.find("// begin:data-target").expect("start marker");
+        let end = js.find("// end:data-target").expect("end marker");
+        let function = &js[start..end];
+        let program = format!(
+            "{function}\nconst cases = [\n\
+             ['#streams', '/_triad/x/streams'],\n\
+             ['#streams/Account', '/_triad/x/streams/Account'],\n\
+             ['#stream/Account/a%201', '/_triad/x/streams/Account/a%201'],\n\
+             ['#stream/Account/a1?at=2', '/_triad/x/streams/Account/a1?at=2'],\n\
+             ['#event/12', '/_triad/x/trace/12'],\n\
+             ['#events?type=Opened', '/_triad/x/events?type=Opened'],\n\
+             ['#log', '/_triad/x/log'],\n\
+             ['#log?actor=bob', '/_triad/x/log?actor=bob'],\n\
+             ['#trace', '/_triad/x/trace'],\n\
+             ['#trace/7', '/_triad/x/trace/7'],\n\
+             ['#trace=7', '/_triad/x/trace/7'],\n\
+             ['#queries/Balance', '/_triad/x/queries/Balance'],\n\
+             ['#projections/AccountBalance', '/_triad/x/projections/AccountBalance'],\n\
+             ['#projections/AccountBalance?q=acc&page=2', '/_triad/x/projections/AccountBalance?q=acc'],\n\
+             ['#streams/Account?q=ada&page=3', '/_triad/x/streams/Account?q=ada'],\n\
+             ['#stream/Account/a1?type=Opened&type=Deposited&order=old', '/_triad/x/streams/Account/a1?type=Opened'],\n\
+             ['#log?correlation=c%201', '/_triad/x/correlation/c%201'],\n\
+             ['#events?correlation=c1&type=Opened', '/_triad/x/correlation/c1'],\n\
+             ['#log?stream=Account/a1', '/_triad/x/log?aggregate=Account&stream=a1'],\n\
+             ['#log?process=Dunning&after=50&open=60', '/_triad/x/log?process=Dunning&after=50'],\n\
+             ['#log?q=a%20b&tenant=t1', '/_triad/x/log?tenant=t1&q=a+b'],\n\
+             ['#stream/Account/a%ZZ', '/_triad/x/streams/Account/a%25ZZ'],\n\
+             ['#queries/Balance?id=a1', '/_triad/x/queries/Balance?id=a1'],\n\
+             ['#model', null],\n\
+             ['#model/query/Balance', null],\n\
+             ['#try=Account/Open/a1', null],\n\
+             ['#components', null],\n\
+             ['', null],\n\
+             ];\n\
+             for (const [hash, want] of cases) {{\n\
+               const got = dataTarget(hash);\n\
+               if (got !== want) {{ console.error(JSON.stringify({{hash, got, want}})); process.exit(1); }}\n\
+             }}\n"
+        );
+        let output = std::process::Command::new("node")
+            .arg("-e")
+            .arg(&program)
+            .output()
+            .expect("node runs the data redirect");
         assert!(
             output.status.success(),
             "{}",

@@ -60,7 +60,7 @@ pub fn page(title: &str, active: &str, crumbs: &[Crumb<'_>], body: Markup) -> Ma
 /// The explorer shell for an app's own page (Pawtrace's walkthrough), with the styles it needs.
 ///
 /// It is the same header and `Explorer / ...` trail as `/_triad` and the `/_triad/x` pages, and
-/// its tabs open the hash explorer. `crumbs` follow `Explorer`; the last one is this page.
+/// its tabs open the model page and the data pages. `crumbs` follow `Explorer`; the last one is this page.
 #[must_use]
 pub fn explorer_banner(
     active: &str,

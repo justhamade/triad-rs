@@ -343,7 +343,7 @@ async fn the_guided_tour_follows_each_journey_through_real_code() {
 
     // The seed has a declined order, so its journey links straight to a trace.
     let (_, html) = get(&app, "/_triad/tour/declined").await;
-    assert!(html.contains("/_triad#trace="), "{html}");
+    assert!(html.contains("/_triad/x/trace/"), "{html}");
     assert!(
         !html.contains("target=\"_top\""),
         "the tour is the page, not a frame"

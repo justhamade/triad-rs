@@ -531,10 +531,11 @@ deposit and withdraw forms, and amounts are formatted by `bank::Money`. Its test
 
 - the form check;
 - open → deposit → overdraft → rejected withdrawal;
-- the JSON API and dev dashboard mounted next to it. The dashboard (`/_triad`) and its
-  server-rendered explorer (`/_triad/x`) list streams, projection rows and the log without
-  asking for an id you could not have known. Query Run and command Try still go through the
-  application's route, so `authorize` and `scope` apply.
+- the JSON API and dev dashboard mounted next to it. `/_triad` shows the model (scenarios,
+  code, the Try composer) and `/_triad/x` is the data explorer, server-rendered like the rest
+  of this crate ([ADR 0006](adr/0006-one-dev-explorer.md)). It lists streams, projection rows
+  and the log without asking for an id you could not have known. Query Run and command Try
+  still go through the application's route, so `authorize` and `scope` apply.
 
 Its browser suite (`e2e/*.test.js`, Playwright 1.65.2, headless Chromium) opens an account,
 deposits, sees the balance change in a second window, sees a business error next to the form,
@@ -587,7 +588,7 @@ the maximum sample; treat the tail numbers as descriptive, not a stable latency 
 - **Field types:** nested objects and lists cannot come from a form. Split them into simple
   fields or separate commands.
 - **Uploads:** multipart forms are refused with a clear message.
-- **Time travel and `ui_for`:** the dev dashboard's stream view has a version slider that
+- **Time travel and `ui_for`:** the dev dashboard's stream page (`/_triad/x/streams/{aggregate}/{id}?at=N`)
   replays the state at any version. `cargo triad query ui_for Account.Deposit` lists the
   views that render a command's form and their live routes, from `triad.ui.json`
   (`WebApp::ui_manifest` and `assert_ui_snapshot` in a test; see [cli.md](cli.md)).

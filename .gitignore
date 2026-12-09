@@ -2,6 +2,8 @@
 /target
 **/target/
 **/*.rs.bk
+# CycloneDX SBOMs from `cargo cyclonedx` (the release workflow attaches them)
+*.cdx.json
 # Cargo.lock is committed (the workspace contains binaries).
 # Editors / OS
 .idea/

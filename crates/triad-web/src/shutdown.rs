@@ -18,6 +18,13 @@ use tokio::sync::watch;
 /// The clock starts when the signal arrives, so cleanup after `axum::serve` returns shares this
 /// budget. [`shutdown_signal_for`] takes a different duration. 25 seconds leaves room inside a
 /// 30 second orchestrator stop.
+///
+/// ```
+/// use std::time::Duration;
+///
+/// // Inside a 30 second stop; `shutdown_signal_for` takes another budget.
+/// assert!(triad_web::SHUTDOWN_GRACE < Duration::from_secs(30));
+/// ```
 pub const SHUTDOWN_GRACE: Duration = Duration::from_secs(25);
 
 /// Tells every live stream of one [`WebApp`](crate::WebApp) to end.
@@ -46,6 +53,11 @@ impl Default for Shutdown {
 
 impl Shutdown {
     /// A signal that has not fired.
+    ///
+    /// ```
+    /// let shutdown = triad_web::Shutdown::new();
+    /// assert!(!shutdown.is_triggered());
+    /// ```
     #[must_use]
     pub fn new() -> Self {
         let (tx, _) = watch::channel(false);
@@ -56,11 +68,25 @@ impl Shutdown {
     ///
     /// The value sticks, so a stream that connects after this still ends at once. `watch::send`
     /// would drop it when nothing is listening yet.
+    ///
+    /// ```
+    /// let shutdown = triad_web::Shutdown::new();
+    /// let app_side = shutdown.clone();
+    /// shutdown.trigger();
+    /// assert!(app_side.is_triggered(), "clones share one signal");
+    /// ```
     pub fn trigger(&self) {
         self.tx.send_replace(true);
     }
 
     /// Whether [`trigger`](Self::trigger) has run.
+    ///
+    /// ```
+    /// let shutdown = triad_web::Shutdown::default();
+    /// assert!(!shutdown.is_triggered());
+    /// shutdown.trigger();
+    /// assert!(shutdown.is_triggered());
+    /// ```
     #[must_use]
     pub fn is_triggered(&self) -> bool {
         *self.tx.borrow()
@@ -70,6 +96,21 @@ impl Shutdown {
     ///
     /// Pass this to `axum::serve(...).with_graceful_shutdown(...)` in tests. Production code uses
     /// [`shutdown_signal`], which also handles a second Ctrl-C.
+    ///
+    /// ```
+    /// # #[tokio::main(flavor = "current_thread")]
+    /// # async fn main() {
+    /// let shutdown = triad_web::Shutdown::new();
+    /// let waiting = tokio::spawn({
+    ///     let shutdown = shutdown.clone();
+    ///     async move { shutdown.cancelled().await }
+    /// });
+    /// shutdown.trigger();
+    /// waiting.await.unwrap();
+    /// // Already triggered: it resolves at once.
+    /// shutdown.cancelled().await;
+    /// # }
+    /// ```
     pub async fn cancelled(&self) {
         let mut rx = self.subscribe();
         if *rx.borrow() {
@@ -133,6 +174,28 @@ pub async fn shutdown_signal(shutdown: Shutdown) {
 ///
 /// On Windows only Ctrl-C is handled. `ctrl_c` can be awaited again, so a second press is seen.
 /// Console close and service stop are not.
+///
+/// ```no_run
+/// use std::time::Duration;
+/// use std::sync::Arc;
+///
+/// use bank::Account;
+/// use triad_runtime::{MemoryStore, Runtime};
+/// use triad_web::maud::html;
+/// use triad_web::{Feature, WebApp};
+///
+/// # async fn run() -> std::io::Result<()> {
+/// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
+/// let web = WebApp::new(runtime)
+///     .feature(Feature::<Account, _>::new(|view| html! { p { (view.state.balance_cents) } }));
+/// let shutdown = web.shutdown_handle();
+/// let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
+/// // A platform that sends SIGKILL after 10 seconds: exit after 8.
+/// axum::serve(listener, web.build())
+///     .with_graceful_shutdown(triad_web::shutdown_signal_for(shutdown, Duration::from_secs(8)))
+///     .await
+/// # }
+/// ```
 pub async fn shutdown_signal_for(shutdown: Shutdown, grace: Duration) {
     match Listeners::install() {
         Ok(mut listeners) => {

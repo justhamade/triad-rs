@@ -312,18 +312,18 @@ async fn a_trace_longer_than_a_page_is_paged_and_a_correlation_is_looked_up() {
     assert_eq!(status, StatusCode::OK);
 }
 
-/// Loads `dashboard.js` and opens `#event/N`. The old page crashed because `findIndex` was
-/// named `at`, which shadowed the time helper, and the effects list called `at` as a function.
+/// Loads `dashboard.js` with a fake DOM: the Model tab's query page and Try still render, and an
+/// old data hash (`#stream/...`) redirects to `/_triad/x` (ADR 0006).
 #[test]
-fn the_event_page_renders_and_a_stream_names_an_open_hole() {
+fn the_model_page_renders_and_old_data_links_redirect() {
     let output = std::process::Command::new("node")
-        .arg("e2e/event-view.mjs")
+        .arg("e2e/model-view.mjs")
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output()
         .expect("node is installed");
     assert!(
         output.status.success(),
-        "event page\nstdout:\n{}\nstderr:\n{}",
+        "model page\nstdout:\n{}\nstderr:\n{}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );

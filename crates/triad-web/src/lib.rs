@@ -82,6 +82,15 @@ pub use ui::{UiFeature, UiLiveQuery, UiManifest, UiView, assert_ui_snapshot};
 ///
 /// `html!` expands to `extern crate maud`, so a crate that writes templates also lists
 /// `maud = "0.27"` in its `Cargo.toml`; Cargo then uses the same Maud as `triad-rs-web`.
+///
+/// ```
+/// use triad_web::prelude::*;
+///
+/// fn balance(view: View<'_, bank::Account>) -> Markup {
+///     html! { p id=(view_id::<bank::Account>(view.id)) { (view.state.balance_cents) } }
+/// }
+/// let _feature: Feature<bank::Account, triad_runtime::MemoryStore> = Feature::new(balance);
+/// ```
 pub mod prelude {
     pub use crate::maud::{Markup, PreEscaped, html};
     pub use crate::{CommandForm, Denied, Feature, View, WebApp, busy, page, view_id};
@@ -89,6 +98,11 @@ pub mod prelude {
 
 /// The DOM `id` of an aggregate's live view (`Account` `acc-1` → `account-acc-1`). Live updates
 /// and form results replace the element with this id.
+///
+/// ```
+/// let id = "acc-1".to_owned();
+/// assert_eq!(triad_web::view_id::<bank::Account>(&id), "account-acc-1");
+/// ```
 #[must_use]
 pub fn view_id<A: triad_core::Aggregate>(id: &A::Id) -> String {
     view_dom_id(A::NAME, &id.to_string())
@@ -96,6 +110,14 @@ pub fn view_id<A: triad_core::Aggregate>(id: &A::Id) -> String {
 
 /// The DOM `id` of a named view ([`Feature::view`]): `cart-c1--badge` for the `badge` view of
 /// `Cart` `c1`. An empty name is the main view, [`view_id`].
+///
+/// ```
+/// use triad_web::named_view_id;
+///
+/// let id = "acc-1".to_owned();
+/// assert_eq!(named_view_id::<bank::Account>(&id, "badge"), "account-acc-1--badge");
+/// assert_eq!(named_view_id::<bank::Account>(&id, ""), "account-acc-1");
+/// ```
 #[must_use]
 pub fn named_view_id<A: triad_core::Aggregate>(id: &A::Id, name: &str) -> String {
     let main = view_id::<A>(id);
@@ -203,6 +225,17 @@ pub(crate) fn view_dom_id(aggregate: &str, id: &str) -> String {
 /// DOM id of a live query answer (`Balance` with `id=acc-1` → `query-balance-id-acc-1`).
 ///
 /// The page and the SSE patch must use the same id. Parameter order does not matter.
+///
+/// ```
+/// use triad_web::query_element_id;
+///
+/// assert_eq!(query_element_id("Balance", &[("id", "acc-1")]), "query-balance-id-acc-1");
+/// assert_eq!(query_element_id("Dashboard", &[]), "query-dashboard-all");
+/// assert_eq!(
+///     query_element_id("Orders", &[("page", "2"), ("status", "open")]),
+///     query_element_id("Orders", &[("status", "open"), ("page", "2")]),
+/// );
+/// ```
 #[must_use]
 pub fn query_element_id(name: &str, params: &[(&str, &str)]) -> String {
     let pairs: Vec<(String, String)> = params
@@ -239,6 +272,13 @@ fn element_id_from(name: &str, pairs: &[(String, String)]) -> String {
 
 /// The SSE path for a live query: the declared route, with `{name}` filled in, plus `/live`.
 /// Parameters that are not path placeholders are a query string.
+///
+/// ```
+/// use triad_web::live_query_path;
+///
+/// assert_eq!(live_query_path("/accounts/{id}/balance", &[("id", "acc-1")]), "/accounts/acc-1/balance/live");
+/// assert_eq!(live_query_path("/q/orders", &[("page", "2")]), "/q/orders/live?page=2");
+/// ```
 #[must_use]
 pub fn live_query_path(route: &str, params: &[(&str, &str)]) -> String {
     let mut path = route.to_owned();
@@ -262,6 +302,20 @@ pub fn live_query_path(route: &str, params: &[(&str, &str)]) -> String {
 
 /// The element a page renders for a live query, with a placeholder until the first event:
 /// [`live_query_view`] with `…` inside.
+///
+/// ```
+/// use triad_web::{live_query_path, query_element_id, query_host};
+///
+/// let params = [("id", "acc-1")];
+/// let host = query_host(
+///     &live_query_path("/accounts/{id}/balance", &params),
+///     &query_element_id("Balance", &params),
+/// );
+/// let html = host.into_string();
+/// assert!(html.contains(r#"data-triad-live="/accounts/acc-1/balance/live""#));
+/// assert!(html.contains(r#"id="query-balance-id-acc-1""#));
+/// assert!(html.contains("…"));
+/// ```
 #[must_use]
 pub fn query_host(url: &str, element_id: &str) -> maud::Markup {
     live_query_view(
