@@ -3,7 +3,7 @@ name = "bank-server"
 description = "The bank example as an HTTP service: Postgres or in-memory store, SQS outbox relay, S3 exports."
 version.workspace = true
 edition.workspace = true
-rust-version = "1.88" # the AWS SDK needs 1.88; the rest of the workspace stays on 1.85
+rust-version = "1.91.1" # the AWS SDK needs 1.91.1 (aws-smithy-json 0.62.7, RUSTSEC-2026-0661); the rest of the workspace stays on 1.85
 license.workspace = true
 publish = false
 
@@ -21,9 +21,9 @@ axum = { version = "0.8", default-features = false, features = ["json", "tokio",
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net", "time", "sync"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
-aws-config = { version = "1", features = ["behavior-version-latest"] }
-aws-sdk-s3 = "1"
-aws-sdk-sqs = "1"
+aws-config = { version = "1.8.18", features = ["behavior-version-latest"] }
+aws-sdk-s3 = "1.137"
+aws-sdk-sqs = "1.102"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
