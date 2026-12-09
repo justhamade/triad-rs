@@ -106,8 +106,9 @@ $ cargo triad query uncovered_commands
 - [AWS owner decisions](infra.md#first-aws-deployment-justins-decisions-45) and the
   [release checklist](publishing.md#owner-decision-checklist-for-020-5) are documented;
   no AWS deployment or release automation is enabled.
-- The [web demo rehearsal](web.md#three-minute-demo-walkthrough-16) distinguishes
-  working bank commands from the outstanding timed fresh-project acceptance test.
+- The [three-minute web demo](web.md#three-minute-demo-walkthrough-16) is recorded on a
+  fresh `cargo triad new my-app --with web` project (0.2.2), with the scripts that re-record it
+  in `scripts/demo/`. The agent step and a person's first-run timing are still open.
 - Explorer consolidation is done: [ADR 0006](adr/0006-one-dev-explorer.md) option C.
   The data views exist only at `/_triad/x`, so the live-tail limits (eight tails, two
   quiet minutes) apply to the one log there is.
