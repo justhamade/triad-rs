@@ -68,9 +68,9 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.aws-credential-types]]
-version = "1.2.10"
+version = "1.2.11"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.aws-lc-rs]]
 version = "1.19.0"
@@ -83,14 +83,14 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.aws-runtime]]
-version = "1.5.16"
+version = "1.6.0"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.aws-sdk-s3]]
-version = "1.96.0"
+version = "1.120.0"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.aws-sdk-sqs]]
 version = "1.74.0"
@@ -113,44 +113,49 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.aws-sigv4]]
-version = "1.3.6"
+version = "1.3.8"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.aws-smithy-async]]
-version = "1.2.6"
+version = "1.2.11"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.aws-smithy-checksums]]
-version = "0.63.11"
+version = "0.63.13"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.aws-smithy-eventstream]]
-version = "0.60.13"
+version = "0.60.18"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.aws-smithy-http]]
-version = "0.62.5"
+version = "0.62.6"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
+
+[[exemptions.aws-smithy-http]]
+version = "0.63.3"
+criteria = "safe-to-deploy"
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.aws-smithy-http-client]]
-version = "1.1.4"
+version = "1.1.9"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.aws-smithy-json]]
-version = "0.61.7"
+version = "0.61.9"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.aws-smithy-observability]]
-version = "0.1.4"
+version = "0.2.4"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.aws-smithy-query]]
 version = "0.60.8"
@@ -158,29 +163,29 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.aws-smithy-runtime]]
-version = "1.9.4"
+version = "1.10.0"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.aws-smithy-runtime-api]]
-version = "1.9.2"
+version = "1.11.3"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.aws-smithy-types]]
-version = "1.3.4"
+version = "1.4.3"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.aws-smithy-xml]]
-version = "0.60.12"
+version = "0.60.13"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.aws-types]]
-version = "1.3.10"
+version = "1.3.11"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.axum]]
 version = "0.8.9"
@@ -243,11 +248,6 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.cargo-triad]]
-version = "0.2.0"
-criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
-
-[[exemptions.cargo-triad]]
 version = "0.2.1"
 criteria = "safe-to-deploy"
 notes = "First-party crate from this workspace, released as 0.2.1. Same treatment as the 0.2.0 exemption: no third-party audit covers it."
@@ -293,9 +293,9 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.crc]]
-version = "3.4.0"
+version = "3.3.0"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "crc-fast 1.9 (aws-sdk-s3 1.120, bank-server) requires crc ~3.3, so that bump moved the lockfile from crc 3.4.0 to 3.3.0. sqlx-postgres, under triad-rs-store-postgres, now builds against the same 3.3.0. Review it when crc-fast allows 3.4."
 
 [[exemptions.crc-catalog]]
 version = "2.5.0"
@@ -303,9 +303,9 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.crc-fast]]
-version = "1.6.0"
+version = "1.9.0"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.crc32fast]]
 version = "1.5.6"
@@ -442,6 +442,11 @@ version = "0.11.1"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
+[[exemptions.foldhash]]
+version = "0.2.0"
+criteria = "safe-to-deploy"
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
+
 [[exemptions.form_urlencoded]]
 version = "1.2.3"
 criteria = "safe-to-deploy"
@@ -501,6 +506,11 @@ notes = "Starting exemption for a crate that was already in Cargo.lock when carg
 version = "0.15.5"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+
+[[exemptions.hashbrown]]
+version = "0.16.1"
+criteria = "safe-to-deploy"
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.hashbrown]]
 version = "0.17.2"
@@ -653,9 +663,9 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.lru]]
-version = "0.12.5"
+version = "0.16.4"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.matchit]]
 version = "0.8.4"
@@ -714,11 +724,6 @@ notes = "Starting exemption for a crate that was already in Cargo.lock when carg
 
 [[exemptions.once_cell]]
 version = "1.21.4"
-criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
-
-[[exemptions.openssl-probe]]
-version = "0.1.6"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
@@ -808,22 +813,12 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.r-efi]]
-version = "5.3.0"
-criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
-
-[[exemptions.r-efi]]
 version = "6.0.0"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.rand]]
 version = "0.8.8"
-criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
-
-[[exemptions.rand]]
-version = "0.9.5"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
@@ -844,11 +839,6 @@ notes = "Starting exemption for a crate that was already in Cargo.lock when carg
 
 [[exemptions.ref-cast-impl]]
 version = "1.0.27"
-criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
-
-[[exemptions.regex]]
-version = "1.13.2"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
@@ -898,17 +888,7 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.rustls-native-certs]]
-version = "0.6.3"
-criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
-
-[[exemptions.rustls-native-certs]]
 version = "0.8.5"
-criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
-
-[[exemptions.rustls-pemfile]]
-version = "1.0.4"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
@@ -964,11 +944,6 @@ notes = "Starting exemption for a crate that was already in Cargo.lock when carg
 
 [[exemptions.sec1]]
 version = "0.3.0"
-criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
-
-[[exemptions.security-framework]]
-version = "2.11.1"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
@@ -1071,6 +1046,11 @@ notes = "Starting exemption for a crate that was already in Cargo.lock when carg
 version = "0.9.9"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+
+[[exemptions.spin]]
+version = "0.10.1"
+criteria = "safe-to-deploy"
+notes = "Exempted when examples/bank-server moved from aws-sdk-s3 1.96 to 1.120 (2026-12-08), which drops the lru 0.12 and rustls-pemfile advisories. Only bank-server, an example that is not published, reaches this crate. Review it when the AWS SDK is upgraded again."
 
 [[exemptions.spki]]
 version = "0.6.0"
@@ -1238,19 +1218,9 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.triad-rs-cli]]
-version = "0.2.0"
-criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
-
-[[exemptions.triad-rs-cli]]
 version = "0.2.1"
 criteria = "safe-to-deploy"
 notes = "First-party crate from this workspace, released as 0.2.1. Same treatment as the 0.2.0 exemption: no third-party audit covers it."
-
-[[exemptions.triad-rs-core]]
-version = "0.2.0"
-criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.triad-rs-core]]
 version = "0.2.1"
@@ -1258,29 +1228,14 @@ criteria = "safe-to-deploy"
 notes = "First-party crate from this workspace, released as 0.2.1. Same treatment as the 0.2.0 exemption: no third-party audit covers it."
 
 [[exemptions.triad-rs-http]]
-version = "0.2.0"
-criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
-
-[[exemptions.triad-rs-http]]
 version = "0.2.1"
 criteria = "safe-to-deploy"
 notes = "First-party crate from this workspace, released as 0.2.1. Same treatment as the 0.2.0 exemption: no third-party audit covers it."
 
 [[exemptions.triad-rs-runtime]]
-version = "0.2.0"
-criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
-
-[[exemptions.triad-rs-runtime]]
 version = "0.2.1"
 criteria = "safe-to-deploy"
 notes = "First-party crate from this workspace, released as 0.2.1. Same treatment as the 0.2.0 exemption: no third-party audit covers it."
-
-[[exemptions.triad-rs-store-postgres]]
-version = "0.2.0"
-criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.triad-rs-store-postgres]]
 version = "0.2.1"

@@ -167,6 +167,14 @@ no PAT).
    already-published libraries), then publishes `cargo-triad` last. The action revokes the
    token when the job ends. The token lasts at most 30 minutes (current docs:
    <https://crates.io/docs/trusted-publishing>).
+9. The `sbom` job then writes one CycloneDX SBOM per published crate (`cargo cyclonedx`,
+   `<package>.cdx.json`) and attaches the eight files to the tag's GitHub Release. It
+   creates that Release when a hand-pushed tag has none.
+10. Beside the dry run, `semver-report` runs `cargo semver-checks --workspace` against the
+    newest versions on crates.io and writes the result to the run summary. It never blocks
+    the release: while 0.x, breaking changes are allowed and go in [upgrading.md](upgrading.md),
+    and `release-plz.toml` keeps `semver_check = false`. Read it before you approve the
+    `release` environment.
 
 To tag by hand instead (for example if release-plz did not run): from a commit already on
 `main`, `git tag -a vX.Y.Z -m "triad-rs X.Y.Z" && git push origin vX.Y.Z`. A human tag
@@ -180,10 +188,9 @@ tag is already in progress or has succeeded, or all eight crates are already on 
 at that version. It does not go green after skipping a needed dispatch. Manual recovery
 is `gh workflow run release.yml --ref vX.Y.Z`.
 
-**Revoke the API token used for the 0.2.0 publish only after this job has published a
-version successfully.** Until then, keep the token: a failure in the first Actions publish
-may still need a manual retry. After that first success, revoke it at crates.io → Account
-Settings → API Tokens.
+**Revoke the API token used for the 0.2.0 publish.** This job published 0.2.1 on
+2026-12-07, so the manual-retry fallback is no longer needed. Revoke it at crates.io →
+Account Settings → API Tokens.
 
 ### After a version bump
 
@@ -256,8 +263,8 @@ upload.
 - [x] Merge the PR that enables the `publish` job in `.github/workflows/release.yml`
   (#101, #102). Confirm the replacement path on the next `v*` tag (the first
   release-plz release, expected `0.2.1`).
-- [ ] After the first successful Actions publish, revoke the API token used for the 0.2.0
-  publish.
+- [ ] Revoke the API token used for the 0.2.0 publish. The first Actions publish (0.2.1,
+  2026-12-07) succeeded, so it can go now.
 - [ ] Decide whether to retain the round-1 billing app as a permanent repository, with a
   name and visibility (optional; not a release blocker).
 
