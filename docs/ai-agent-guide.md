@@ -40,7 +40,7 @@ The short list is also in [README.md](../README.md#principles). Statements stay 
 12. **The compiler catches it.** Templates use domain types. `Variants` and `DomainError` derives name variants and error codes. Undeclared behaviour fails the gate and the runtime.
 13. **Observable by default.** `triad.command` and `triad.projection` tracing spans. There is no metrics API. The dev dashboard at `/_triad` is opt-in (`Api::dev_dashboard()`). `bank-web` mounts it only in debug builds, `tasks-server` mounts it in every build, and `bank-server` mounts it when `TRIAD_DEV_DASHBOARD=1`.
 
-**Setup.** This page is for a checkout of the repository. Inside the checkout, the commands below use `-p bank-triad` (or `cargo run -q -p bank-triad --`), which is this tree and does not need a crates.io install. To build an app without cloning, follow [quickstart.md](quickstart.md#1-install-and-create-a-project): `cargo install cargo-triad` is 0.2.1, and `new` pins `=0.2.1` from crates.io. `--git` installs from this repository when you need work that is not yet published; see [unreleased.md](unreleased.md). A 0.1.0 pin cannot compile `add`. `cargo triad doctor` checks the toolchain and the wiring. A vague idea: [discovery.md](discovery.md). An existing service: [migration.md](migration.md).
+**Setup.** This page is for a checkout of the repository. Inside the checkout, the commands below use `-p bank-triad` (or `cargo run -q -p bank-triad --`), which is this tree and does not need a crates.io install. To build an app without cloning, follow [quickstart.md](quickstart.md#1-install-and-create-a-project): `cargo install cargo-triad` is 0.2.2, and `new` pins `=0.2.2` from crates.io. `--git` installs from this repository when you need work that is not yet published; see [unreleased.md](unreleased.md). A 0.1.0 pin cannot compile `add`. `cargo triad doctor` checks the toolchain and the wiring. A vague idea: [discovery.md](discovery.md). An existing service: [migration.md](migration.md).
 
 ## 1. Orient yourself (read these first, in order)
 
@@ -208,6 +208,6 @@ None of these exist yet:
 - SNS fan-out or other brokers;
 - generated IaC.
 
-`cargo install cargo-triad` from crates.io installs 0.2.1; see [upgrading.md](upgrading.md). Projections, policies, idempotency keys and timers are in [patterns.md](patterns.md).
+`cargo install cargo-triad` from crates.io installs 0.2.2; see [upgrading.md](upgrading.md). Projections, policies, idempotency keys and timers are in [patterns.md](patterns.md).
 
 If a task needs one of them, say that it is planned (see [status.md](status.md)) and propose a manual alternative.

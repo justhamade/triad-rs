@@ -6,6 +6,40 @@ updates it on the release PR.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-09
+
+### Bug Fixes
+
+- Act on the code-review findings in #123 to #127 ([#129](https://github.com/justhamade/triad-rs/pull/129))
+
+- **runtime:** A projection that keeps rows now sets aside an event its upcaster cannot read. Before, the upcaster error was dropped and the old payload was folded as if it had the new shape. An `OnRequest` projection still folds the stored payload and logs a warning ([#129](https://github.com/justhamade/triad-rs/pull/129))
+
+
+### Documentation
+
+- Rustdoc examples for triad-web and the main entry points; faster variant_name ([#119](https://github.com/justhamade/triad-rs/pull/119))
+
+
+### Features
+
+- **http:** Make /_triad/x the only data explorer (ADR 0006, option C) ([#118](https://github.com/justhamade/triad-rs/pull/118))
+
+- **core:** Name a process's command from its type, refuse a second projection block ([#130](https://github.com/justhamade/triad-rs/pull/130))
+
+- **core:** `ReactCtx::send` is deprecated in favour of `send_command::<A, _>`, which takes the command name from the type. Process blocks that call `send` now get a deprecation warning ([#130](https://github.com/justhamade/triad-rs/pull/130))
+
+
+### Performance
+
+- **core:** Borrow the block in bind_aggregate! and bind_projection! ([#128](https://github.com/justhamade/triad-rs/pull/128))
+
+
+### CI
+
+- Attach a CycloneDX SBOM for each published crate to the GitHub Release ([#116](https://github.com/justhamade/triad-rs/pull/116))
+
+
+
 ## [0.2.1] - 2026-12-07
 
 ### Security

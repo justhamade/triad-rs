@@ -1,6 +1,6 @@
 # CLI reference
 
-**Works today.** The `$ ` blocks on this page are this checkout's `cargo-triad` 0.2.1, re-run by `scripts/check-docs.sh`. `cargo install cargo-triad` also installs 0.2.1. The quickstart that builds from crates.io is [quickstart.md](quickstart.md#1-install-and-create-a-project).
+**Works today.** The `$ ` blocks on this page are this checkout's `cargo-triad` 0.2.2, re-run by `scripts/check-docs.sh`. `cargo install cargo-triad` also installs 0.2.2. The quickstart that builds from crates.io is [quickstart.md](quickstart.md#1-install-and-create-a-project).
 
 These commands shipped in 0.2.0. They are absent from the crates.io 0.1.0 tool and, where noted, from the 0.1.0 libraries:
 
@@ -13,7 +13,7 @@ These commands shipped in 0.2.0. They are absent from the crates.io 0.1.0 tool a
 `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` installs the `cargo-triad` on `main` when you need work that is not yet published; see [unreleased.md](unreleased.md).
 
 ```sh
-cargo install cargo-triad        # 0.2.1
+cargo install cargo-triad        # 0.2.2
 cargo triad new my-app
 cd my-app && cargo triad check
 ```
@@ -37,7 +37,7 @@ When the project depends on `triad-rs-web`, `doctor` also checks that `maud` is 
 <!-- check-cwd: @tmp -->
 ```console
 $ cargo triad new my-web --with web
-Created `my-web` in ./my-web (28 files; triad-core and triad-cli from crates.io =0.2.1).
+Created `my-web` in ./my-web (28 files; triad-core and triad-cli from crates.io =0.2.2).
 
 Next:
   cd my-web
@@ -179,7 +179,7 @@ queries:
 $ cargo triad -p bank-triad describe --json --no-schemas --aggregate Account | head -20
 {
   "catalog_version": 1,
-  "generator": "triad-rs 0.2.1",
+  "generator": "triad-rs 0.2.2",
   "language": "rust",
   "app": "bank",
   "model_hash": "fnv1a64:fa5b5dfeb81ebd38",
