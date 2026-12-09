@@ -61,10 +61,14 @@ async fn serve<S: Store + 'static>(
     let runner_stop = shutdown.clone();
     tokio::spawn(async move {
         let runner = ProjectionRunner::new(&bank::app(), store);
-        // Stops on the same signal that closes live views and the live balance query.
-        let _ = runner
+        // Stops on the same signal that closes live views and the live balance query. An error
+        // means a changed projection may not start, so no projection advances: log why.
+        if let Err(error) = runner
             .run(Box::pin(async move { runner_stop.cancelled().await }))
-            .await;
+            .await
+        {
+            tracing::error!(%error, "the projection runner stopped; projections will not update");
+        }
     });
     axum::serve(listener, web.build())
         .with_graceful_shutdown(shutdown_signal(shutdown))
