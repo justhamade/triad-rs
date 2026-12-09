@@ -80,7 +80,7 @@ actor and command time. Its **Full event history** link also pages and searches 
 log, including every reservation, release, edit and archive, with recorded actor/time.
 Existing version-1 events upcast without rewriting stored payloads. Unknown historical
 payload timestamps are labelled; the full event log keeps the original recording metadata.
-`CatalogView` version 2 rebuilds the listing fields from events.
+`CatalogView` version 3 rebuilds the listing fields from events.
 
 Shop catalog grids, product details and the admin stock/price history update through the
 shared page stream. Edit forms retain the version rendered: a stale submit reports a conflict
