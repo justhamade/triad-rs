@@ -958,19 +958,19 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.serde]]
-version = "1.0.229"
+version = "1.0.230"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Bumped from 1.0.229, which was yanked from crates.io. No imported audit covers 1.0.230 and the 1.0.229 delta has not been audited."
 
 [[exemptions.serde_core]]
-version = "1.0.229"
+version = "1.0.230"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Bumped from 1.0.229, which was yanked from crates.io. No imported audit covers 1.0.230 and the 1.0.229 delta has not been audited."
 
 [[exemptions.serde_derive]]
-version = "1.0.229"
+version = "1.0.230"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Bumped from 1.0.229, which was yanked from crates.io. No imported audit covers 1.0.230 and the 1.0.229 delta has not been audited."
 
 [[exemptions.serde_derive_internals]]
 version = "0.30.0"
