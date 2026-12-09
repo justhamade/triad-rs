@@ -28,7 +28,9 @@ mod process;
 mod projection;
 mod query;
 
-pub use aggregate::{Aggregate, AggregateBlock, AggregateBuilder, NoEvolve, aggregate, cached};
+pub use aggregate::{
+    Aggregate, AggregateBlock, AggregateBuilder, BoundAggregate, NoEvolve, aggregate, cached,
+};
 pub use command::{
     Behavior, BehaviorDraft, Command, CommandBuilder, Many, Missing, One, Set, command,
     command_name,
@@ -38,7 +40,7 @@ pub use phrase::TABLE as PHRASES;
 pub use process::{CommandIntent, Process, ProcessBehavior, ProcessDraft, ReactCtx, process};
 pub use projection::{
     Projection, ProjectionBehavior, ProjectionDraft, Row, install as install_projection,
-    installed as installed_projection, projection,
+    installed as installed_projection, installed_shared as installed_projection_shared, projection,
 };
 pub use query::{Problem, Query, QueryBehavior, QueryDraft, query};
 
@@ -104,6 +106,10 @@ macro_rules! commands {
 /// Implements the legacy [`Aggregate`](crate::Aggregate) and [`Spec`](crate::Spec) traits by
 /// calling `build` once and dispatching each command to its own `decide`.
 ///
+/// The block lives in a `static` of its own for each bound type
+/// ([`BoundAggregate`](crate::blocks::BoundAggregate)), so `decide` and `evolve` read it without
+/// a lock or a copy.
+///
 /// `build` is `fn() -> AggregateBlock<State>`. The legacy trait stays so the runtime, HTTP and
 /// the web UI keep one code path.
 #[macro_export]
@@ -125,19 +131,20 @@ macro_rules! bind_aggregate {
                 command: &Self::Command,
                 ctx: &$crate::Ctx,
             ) -> Result<Vec<Self::Event>, Self::Error> {
-                $crate::blocks::cached($build).dispatch(self, command, ctx)
+                <$state as $crate::blocks::BoundAggregate>::bound_block()
+                    .dispatch(self, command, ctx)
             }
 
             fn evolve(&mut self, event: &Self::Event) {
-                $crate::blocks::cached($build).evolve_state(self, event);
+                <$state as $crate::blocks::BoundAggregate>::bound_block().evolve_state(self, event);
             }
 
             fn declaration() -> $crate::Declaration {
-                $crate::blocks::cached($build).to_declaration()
+                <$state as $crate::blocks::BoundAggregate>::bound_block().to_declaration()
             }
 
             fn invariants() -> Vec<$crate::Invariant<Self>> {
-                $crate::blocks::cached($build).invariants()
+                <$state as $crate::blocks::BoundAggregate>::bound_block().invariants()
             }
 
             fn state_schema() -> Option<::serde_json::Value> {
@@ -145,13 +152,21 @@ macro_rules! bind_aggregate {
             }
 
             fn registration_notes() -> Vec<String> {
-                $crate::blocks::cached($build).registration_notes()
+                <$state as $crate::blocks::BoundAggregate>::bound_block().registration_notes()
             }
         }
 
         impl $crate::Spec for $state {
             fn scenarios() -> Vec<$crate::Scenario<Self>> {
-                $crate::blocks::cached($build).to_scenarios()
+                <$state as $crate::blocks::BoundAggregate>::bound_block().to_scenarios()
+            }
+        }
+
+        impl $crate::blocks::BoundAggregate for $state {
+            fn bound_block() -> &'static $crate::blocks::AggregateBlock<$state> {
+                static BLOCK: ::std::sync::OnceLock<$crate::blocks::AggregateBlock<$state>> =
+                    ::std::sync::OnceLock::new();
+                BLOCK.get_or_init($build)
             }
         }
     };
@@ -169,32 +184,34 @@ macro_rules! bind_projection {
             const VERSION: u32 = $version;
 
             fn doc() -> &'static str {
-                $crate::blocks::installed_projection::<$row>().doc_text()
+                $crate::blocks::installed_projection_shared::<$row>().doc_text()
             }
 
             fn storage() -> $crate::ProjectionStorage {
-                $crate::blocks::installed_projection::<$row>().storage_value()
+                $crate::blocks::installed_projection_shared::<$row>().storage_value()
             }
 
             fn reads() -> &'static [&'static str] {
                 static READS: ::std::sync::OnceLock<&'static [&'static str]> =
                     ::std::sync::OnceLock::new();
-                READS.get_or_init(|| $crate::blocks::installed_projection::<$row>().leak_reads())
+                READS.get_or_init(|| {
+                    $crate::blocks::installed_projection_shared::<$row>().leak_reads()
+                })
             }
 
             fn key(record: &$crate::RecordedEvent) -> Option<String> {
-                $crate::blocks::installed_projection::<$row>().key(record)
+                $crate::blocks::installed_projection_shared::<$row>().key(record)
             }
 
             fn apply(
                 row: Option<Self>,
                 record: &$crate::RecordedEvent,
             ) -> Result<Option<Self>, String> {
-                $crate::blocks::installed_projection::<$row>().apply_typed(row, record)
+                $crate::blocks::installed_projection_shared::<$row>().apply_typed(row, record)
             }
 
             fn scenarios() -> Vec<$crate::ProjectionScenario<Self>> {
-                $crate::blocks::installed_projection::<$row>().scenario_list()
+                $crate::blocks::installed_projection_shared::<$row>().scenario_list()
             }
         }
     };
