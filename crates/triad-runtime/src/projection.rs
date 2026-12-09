@@ -1387,16 +1387,22 @@ fn record_of(
     record: &LogRecord,
     declarations: &HashMap<String, Declaration>,
 ) -> Result<RecordedEvent, String> {
-    let payload = if let Some(declaration) = declarations.get(&record.aggregate) {
-        triad_core::apply_upcasters(
+    // A failing upcaster is an error for the caller to handle (the runner sets the event aside),
+    // not a reason to fold the old payload as if it had the new shape.
+    let payload = match declarations.get(&record.aggregate) {
+        Some(declaration) => triad_core::apply_upcasters(
             declaration,
             &record.event_type,
             record.schema_version,
             record.payload.clone(),
         )
-        .unwrap_or_else(|_| record.payload.clone())
-    } else {
-        record.payload.clone()
+        .map_err(|error| {
+            format!(
+                "upcasting {}.{} from version {}: {error}",
+                record.aggregate, record.event_type, record.schema_version
+            )
+        })?,
+        None => record.payload.clone(),
     };
     Ok(raw_with(record, payload))
 }

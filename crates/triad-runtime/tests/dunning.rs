@@ -2,7 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use dunning::{Dunning, DunningCommand, Subscription, SubscriptionCommand, SubscriptionEvent};
+use dunning::{
+    Dunning, DunningCommand, Subscription, SubscriptionCommand, SubscriptionEvent, SubscriptionId,
+};
 use triad_core::{Aggregate, Ctx};
 use triad_runtime::{
     ExecuteOptions, FollowReport, Intent, LogRecord, MemoryStore, NewTimer, Policy, PolicyContext,
@@ -104,7 +106,7 @@ async fn dispatch(
         name if name == Dunning::NAME => {
             let command: DunningCommand =
                 serde_json::from_value(intent.command).map_err(|err| err.to_string())?;
-            rt.execute_with::<Dunning>(&intent.id, &command, &ctx, options)
+            rt.execute_with::<Dunning>(&intent.id.into(), &command, &ctx, options)
                 .await
                 .map(|_| ())
                 .map_err(|err| err.to_string())
@@ -112,7 +114,7 @@ async fn dispatch(
         name if name == Subscription::NAME => {
             let command: SubscriptionCommand =
                 serde_json::from_value(intent.command).map_err(|err| err.to_string())?;
-            rt.execute_with::<Subscription>(&intent.id, &command, &ctx, options)
+            rt.execute_with::<Subscription>(&intent.id.into(), &command, &ctx, options)
                 .await
                 .map(|_| ())
                 .map_err(|err| err.to_string())
@@ -124,7 +126,7 @@ async fn dispatch(
 #[tokio::test]
 async fn three_failures_suspend_and_the_trial_timer_uses_the_injected_clock() {
     let rt = Runtime::new(&dunning::app(), MemoryStore::new());
-    let trial = "trial".to_owned();
+    let trial = SubscriptionId::from("trial");
     rt.execute::<Subscription>(
         &trial,
         &SubscriptionCommand::StartTrial { ends_ms: 1_000 },
@@ -138,7 +140,7 @@ async fn three_failures_suspend_and_the_trial_timer_uses_the_injected_clock() {
             id: "trial-end".into(),
             due_ms: 1_000,
             aggregate: Subscription::NAME.into(),
-            stream_id: trial.clone(),
+            stream_id: trial.to_string(),
             command: serde_json::json!("EndTrial"),
         },
     )
@@ -147,7 +149,7 @@ async fn three_failures_suspend_and_the_trial_timer_uses_the_injected_clock() {
     let runtime = &rt;
     let early = fire_due(rt.store(), 500, 10, 10, |timer| {
         let command: SubscriptionCommand = serde_json::from_value(timer.command).unwrap();
-        let stream_id = timer.stream_id;
+        let stream_id = SubscriptionId::from(timer.stream_id);
         let key = timer.id;
         async move {
             runtime
@@ -166,7 +168,7 @@ async fn three_failures_suspend_and_the_trial_timer_uses_the_injected_clock() {
     .unwrap();
     assert_eq!(early, 0, "the trial has not ended at t=500");
 
-    let bills = "bills".to_owned();
+    let bills = SubscriptionId::from("bills");
     rt.execute::<Subscription>(
         &bills,
         &SubscriptionCommand::StartTrial { ends_ms: 9_000 },
@@ -215,7 +217,7 @@ async fn three_failures_suspend_and_the_trial_timer_uses_the_injected_clock() {
 
     let ended = fire_due(rt.store(), 1_000, 10, 10, |timer| {
         let command: SubscriptionCommand = serde_json::from_value(timer.command).unwrap();
-        let stream_id = timer.stream_id;
+        let stream_id = SubscriptionId::from(timer.stream_id);
         let key = timer.id;
         async move {
             runtime
@@ -249,7 +251,7 @@ async fn three_failures_suspend_and_the_trial_timer_uses_the_injected_clock() {
 async fn a_projection_checkpoints_reports_lag_and_rebuilds() {
     let rt = Runtime::new(&dunning::app(), MemoryStore::new());
     rt.execute::<Subscription>(
-        &"s".to_owned(),
+        &"s".into(),
         &SubscriptionCommand::StartTrial { ends_ms: 5 },
         &Ctx::new(0),
     )

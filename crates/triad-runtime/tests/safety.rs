@@ -295,6 +295,44 @@ async fn a_declared_projection_sees_upcast_events() {
 }
 
 #[tokio::test]
+async fn a_projection_sets_aside_an_event_its_upcaster_cannot_read() {
+    let store = std::sync::Arc::new(MemoryStore::new());
+    // `add_discount` needs `Started` to be an object; this v1 payload is not one.
+    store
+        .append_writes(
+            "Sub",
+            "s-bad",
+            0,
+            &[EventWrite {
+                event_type: "Started".into(),
+                payload: json!({"Started": "pro"}),
+                schema_version: 1,
+                meta: EventMeta::default(),
+            }],
+        )
+        .await
+        .unwrap();
+    let app = app().projection::<Seen>(triad_core::Lifecycle::Background);
+    let runner = triad_runtime::ProjectionRunner::new(&app, std::sync::Arc::clone(&store));
+    runner.catch_up().await.unwrap();
+    assert!(
+        store
+            .projection_rows("Seen", 1, None)
+            .await
+            .unwrap()
+            .is_empty(),
+        "the old payload must not be folded as if it were upcast"
+    );
+    let aside = runner.list_set_aside("Seen").await.unwrap();
+    let started = aside
+        .iter()
+        .find(|event| event.event_type == "Started")
+        .expect("the event is set aside");
+    assert_eq!(started.status, triad_runtime::AsideStatus::Failed);
+    assert!(started.message.contains("expected Started"), "{}", started.message);
+}
+
+#[tokio::test]
 async fn a_missing_required_field_without_an_upcaster_is_corrupt_and_unsaved() {
     let store = MemoryStore::new();
     // PaidPeriodStarted v2 has no upcaster from a payload that is missing `label`, and the

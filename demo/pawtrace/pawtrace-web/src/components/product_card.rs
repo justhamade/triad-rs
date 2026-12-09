@@ -86,7 +86,7 @@ pub fn component() -> Component<ProductCardProps> {
             ProductCardProps {
                 available: 3,
                 low: true,
-                ..kibble.clone()
+                ..kibble
             },
         )
         .example(

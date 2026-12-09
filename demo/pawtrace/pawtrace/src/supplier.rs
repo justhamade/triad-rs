@@ -4,7 +4,7 @@ use thiserror::Error;
 use triad_core::blocks::{Aggregate, AggregateBlock, Command, aggregate, command};
 use triad_core::prelude::*;
 
-use crate::shared::normalize_email;
+use crate::shared::Email;
 
 /// A supplier.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -120,11 +120,11 @@ impl Aggregate for Supplier {
 
 /// The normalized order email, once the terms are valid.
 fn check_terms(email: &str, lead_time_days: u32) -> Result<String, SupplierError> {
-    let email = normalize_email(email).ok_or(SupplierError::InvalidEmail)?;
+    let email = Email::parse(email).map_err(|_| SupplierError::InvalidEmail)?;
     if lead_time_days == 0 || lead_time_days > 120 {
         return Err(SupplierError::InvalidLeadTime);
     }
-    Ok(email)
+    Ok(email.into())
 }
 
 fn register_input() -> Register {

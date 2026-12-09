@@ -303,7 +303,7 @@ pub(crate) fn routes(shutdown: watch::Receiver<bool>) -> Router {
                 RELOAD_STREAM_PATH,
                 get(move || {
                     let shutdown = shutdown.clone();
-                    async move { reload_stream(shutdown).await }
+                    async move { reload_stream(shutdown) }
                 }),
             );
     } else {
@@ -316,7 +316,7 @@ pub(crate) fn routes(shutdown: watch::Receiver<bool>) -> Router {
 
 /// Sends this process's build id, then keeps the connection open until `shutdown`. After a
 /// restart the browser reconnects, sees a new id and reloads (see `assets/reload.js`).
-async fn reload_stream(shutdown: watch::Receiver<bool>) -> Response {
+fn reload_stream(shutdown: watch::Receiver<bool>) -> Response {
     let build = build_id();
     let first = format!("retry: 500\ndata: {build}\n\n");
     let body =

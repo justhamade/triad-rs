@@ -69,8 +69,8 @@ impl Drop for TailPermit {
 }
 
 pub(crate) fn routes<S: Store + 'static>(
-    mounted: Arc<Vec<(String, String)>>,
-    queries: Arc<Vec<MountedQuery>>,
+    mounted: Arc<[(String, String)]>,
+    queries: Arc<[MountedQuery]>,
 ) -> Router<Shared<S>> {
     let queries_for_run = Arc::clone(&queries);
     let mounted_for_try = Arc::clone(&mounted);
@@ -137,7 +137,7 @@ async fn stream_list<S: Store>(
     Query(form): Query<PageForm>,
 ) -> Response {
     if rt.catalog().aggregate(&aggregate).is_none() {
-        return not_found(format!("no aggregate named `{aggregate}`"));
+        return not_found(&format!("no aggregate named `{aggregate}`"));
     }
     let search = form.q.unwrap_or_default();
     let mut query = StreamQuery::new(&aggregate);
@@ -146,7 +146,7 @@ async fn stream_list<S: Store>(
     query.limit = PAGE + 1;
     let rows = match rt.store().list_streams(&query).await {
         Ok(rows) => rows,
-        Err(error) => return store_down(error),
+        Err(error) => return store_down(&error),
     };
     let more = rows.len() > PAGE as usize;
     let rows: Vec<_> = rows.into_iter().take(PAGE as usize).collect();
@@ -171,13 +171,13 @@ async fn stream_detail<S: Store>(
     Query(form): Query<DetailForm>,
 ) -> Response {
     let Some(model) = rt.catalog().aggregate(&aggregate).cloned() else {
-        return not_found(format!("no aggregate named `{aggregate}`"));
+        return not_found(&format!("no aggregate named `{aggregate}`"));
     };
     let (state, version_from_state) = match model.persistence {
         Persistence::StateStored => match rt.store().load_state(&aggregate, &id).await {
             Ok(Some((version, state))) => (Some(state), version),
             Ok(None) => (None, 0),
-            Err(error) => return store_down(error),
+            Err(error) => return store_down(&error),
         },
         Persistence::EventSourced => (None, 0),
     };
@@ -193,7 +193,7 @@ async fn stream_detail<S: Store>(
     };
     let events = match rt.store().read_filtered(&filter).await {
         Ok(events) => events,
-        Err(error) => return store_down(error),
+        Err(error) => return store_down(&error),
     };
     let more = events.len() > PAGE as usize;
     let events: Vec<_> = events.into_iter().take(PAGE as usize).collect();
@@ -203,7 +203,7 @@ async fn stream_detail<S: Store>(
     } else {
         match rt.store().stream_version(&aggregate, &id).await {
             Ok(version) => version,
-            Err(error) => return store_down(error),
+            Err(error) => return store_down(&error),
         }
     };
     let waiting = rt.store().gap_wait().map(|(position, waited)| {
@@ -285,7 +285,7 @@ async fn query_page<S: Store>(
     Path(name): Path<String>,
     headers: HeaderMap,
     Query(raw): Query<HashMap<String, String>>,
-    mounted: Arc<Vec<MountedQuery>>,
+    mounted: Arc<[MountedQuery]>,
 ) -> Response {
     let Some(model) = rt
         .catalog()
@@ -294,7 +294,7 @@ async fn query_page<S: Store>(
         .find(|query| query.name == name)
         .cloned()
     else {
-        return not_found(format!("no query named `{name}`"));
+        return not_found(&format!("no query named `{name}`"));
     };
     let pick_q = raw.get("pick_q").cloned().unwrap_or_default();
     let mut fields = Vec::new();
@@ -307,7 +307,7 @@ async fn query_page<S: Store>(
                 projection,
             } => match choice_ids(rt.store(), &aggregates, projection.as_ref(), &pick_q).await {
                 Ok(ids) => ids,
-                Err(error) => return store_down(error),
+                Err(error) => return store_down(&error),
             },
         };
         fields.push(view::ParamField {
@@ -561,7 +561,7 @@ fn apply_route(route: &str, raw: &HashMap<String, String>) -> String {
 async fn projections_page<S: Store>(State(rt): State<Shared<S>>) -> Response {
     match projection_status(&rt).await {
         Ok(rows) => view::projections_page(&rows).into_response(),
-        Err(error) => store_down(error),
+        Err(error) => store_down(&error),
     }
 }
 
@@ -624,7 +624,7 @@ async fn projection_rows<S: Store>(
         .find(|projection| projection.name == name)
         .cloned()
     else {
-        return not_found(format!("no projection named `{name}`"));
+        return not_found(&format!("no projection named `{name}`"));
     };
     let search = form.q.unwrap_or_default();
     let rows = match rt
@@ -640,7 +640,7 @@ async fn projection_rows<S: Store>(
         .await
     {
         Ok(rows) => rows,
-        Err(error) => return store_down(error),
+        Err(error) => return store_down(&error),
     };
     let more = rows.len() > PAGE as usize;
     let rows: Vec<_> = rows.into_iter().take(PAGE as usize).collect();
@@ -718,7 +718,7 @@ async fn render_log<S: Store>(
     };
     let records = match rt.store().read_filtered(&filter).await {
         Ok(records) => records,
-        Err(error) => return store_down(error),
+        Err(error) => return store_down(&error),
     };
     let more = records.len() > PAGE as usize;
     let records: Vec<_> = records.into_iter().take(PAGE as usize).collect();
@@ -727,11 +727,11 @@ async fn render_log<S: Store>(
     chart_filter.limit = 0;
     let chart = match rt.store().log_histogram(&chart_filter, 24).await {
         Ok(chart) => chart,
-        Err(error) => return store_down(error),
+        Err(error) => return store_down(&error),
     };
     let facets = match rt.store().log_facets().await {
         Ok(facets) => facets,
-        Err(error) => return store_down(error),
+        Err(error) => return store_down(&error),
     };
     let head = rt.store().log_head().await.unwrap_or(0);
     let waiting = rt.store().gap_wait().map(|(position, waited)| {
@@ -781,7 +781,7 @@ async fn render_log<S: Store>(
     tail_query.push_str(&format!("after={after}"));
     let sse = format!("/_triad/x/log/tail?{tail_query}");
     let tail_href = if tail {
-        sse.clone()
+        sse
     } else {
         let mut live = preserved.clone();
         if live.is_empty() {
@@ -966,7 +966,7 @@ async fn trace_home<S: Store>(State(rt): State<Shared<S>>) -> Response {
     };
     let mut records = match rt.store().read_filtered(&filter).await {
         Ok(records) => records,
-        Err(error) => return store_down(error),
+        Err(error) => return store_down(&error),
     };
     records.reverse();
     view::trace_home(&records).into_response()
@@ -986,12 +986,12 @@ async fn trace_page<S: Store>(
 async fn event_page<S: Store>(State(rt): State<Shared<S>>, Path(id): Path<String>) -> Response {
     let record = match api::log_by_event(rt.store(), &id).await {
         Ok(Some(record)) => record,
-        Ok(None) => return not_found(format!("no event `{id}`")),
-        Err(error) => return store_down(error),
+        Ok(None) => return not_found(&format!("no event `{id}`")),
+        Err(error) => return store_down(&error),
     };
     let caused = match api::log_caused_by(rt.store(), &id).await {
         Ok(caused) => caused,
-        Err(error) => return store_down(error),
+        Err(error) => return store_down(&error),
     };
     let note = api::trace_value(&rt, record.position, 0)
         .await
@@ -1022,7 +1022,7 @@ async fn correlation_page<S: Store>(
         .await
     {
         Ok(records) => records,
-        Err(error) => return store_down(error),
+        Err(error) => return store_down(&error),
     };
     let more = records.len() > PAGE as usize;
     let records: Vec<_> = records.into_iter().take(PAGE as usize).collect();
@@ -1053,7 +1053,7 @@ async fn find_page<S: Store>(
                 return Redirect::to(&format!("/_triad/x/trace/{position}")).into_response();
             }
             Ok(None) => {}
-            Err(error) => return store_down(error),
+            Err(error) => return store_down(&error),
         }
     }
     match api::log_by_event(rt.store(), q).await {
@@ -1061,7 +1061,7 @@ async fn find_page<S: Store>(
             return Redirect::to(&format!("/_triad/x/event/{}", view::enc(q))).into_response();
         }
         Ok(None) => {}
-        Err(error) => return store_down(error),
+        Err(error) => return store_down(&error),
     }
     match rt
         .store()
@@ -1077,7 +1077,7 @@ async fn find_page<S: Store>(
                 .into_response();
         }
         Ok(_) => {}
-        Err(error) => return store_down(error),
+        Err(error) => return store_down(&error),
     }
     let mut hits = Vec::new();
     for aggregate in &rt.catalog().aggregates {
@@ -1086,7 +1086,7 @@ async fn find_page<S: Store>(
         query.limit = 20;
         let rows = match rt.store().list_streams(&query).await {
             Ok(rows) => rows,
-            Err(error) => return store_down(error),
+            Err(error) => return store_down(&error),
         };
         for row in rows {
             if row.id == q {
@@ -1113,16 +1113,16 @@ async fn try_page<S: Store>(
     State(rt): State<Shared<S>>,
     Path((aggregate, command)): Path<(String, String)>,
     Query(form): Query<TryForm>,
-    mounted: Arc<Vec<(String, String)>>,
+    mounted: Arc<[(String, String)]>,
 ) -> Response {
     if rt.catalog().aggregate(&aggregate).is_none() {
-        return not_found(format!("no aggregate named `{aggregate}`"));
+        return not_found(&format!("no aggregate named `{aggregate}`"));
     }
     let mut query = StreamQuery::new(&aggregate);
     query.limit = page_limit(500);
     let ids = match rt.store().list_streams(&query).await {
         Ok(rows) => rows.into_iter().map(|row| row.id).collect::<Vec<_>>(),
-        Err(error) => return store_down(error),
+        Err(error) => return store_down(&error),
     };
     let selected = form.id.unwrap_or_default();
     let base = mounted
@@ -1149,7 +1149,7 @@ async fn ids_json<S: Store>(State(rt): State<Shared<S>>, Query(form): Query<IdsF
             "ids": rows.into_iter().map(|row| row.id).collect::<Vec<_>>()
         }))
         .into_response(),
-        Err(error) => store_down(error),
+        Err(error) => store_down(&error),
     }
 }
 
@@ -1267,11 +1267,11 @@ fn query_problem(error: triad_runtime::QueryExecError) -> Problem {
     }
 }
 
-fn not_found(detail: String) -> Response {
-    (StatusCode::NOT_FOUND, view::missing(&detail)).into_response()
+fn not_found(detail: &str) -> Response {
+    (StatusCode::NOT_FOUND, view::missing(detail)).into_response()
 }
 
-fn store_down(error: StoreError) -> Response {
+fn store_down(error: &StoreError) -> Response {
     (
         StatusCode::SERVICE_UNAVAILABLE,
         view::problem_page(503, &error.to_string()),

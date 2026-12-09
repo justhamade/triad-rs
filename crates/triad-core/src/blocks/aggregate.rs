@@ -419,7 +419,7 @@ fn leak_code(code: &str) -> &'static str {
     use std::sync::{LazyLock, Mutex};
     static CODES: LazyLock<Mutex<HashMap<String, &'static str>>> =
         LazyLock::new(|| Mutex::new(HashMap::new()));
-    let mut codes = CODES.lock().expect("error code intern");
+    let mut codes = CODES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(existing) = codes.get(code) {
         return existing;
     }

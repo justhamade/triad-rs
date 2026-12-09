@@ -599,7 +599,7 @@ static INPUTS: LazyLock<Mutex<std::collections::HashMap<std::any::TypeId, &'stat
     LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
 
 fn register_input<I: 'static>(name: &'static str) -> Option<String> {
-    let mut inputs = INPUTS.lock().expect("command input map");
+    let mut inputs = INPUTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(existing) = inputs.insert(std::any::TypeId::of::<I>(), name) {
         if existing != name {
             return Some(format!(
@@ -615,7 +615,7 @@ fn register_input<I: 'static>(name: &'static str) -> Option<String> {
 pub fn command_name<I: 'static>() -> Option<&'static str> {
     INPUTS
         .lock()
-        .expect("command input map")
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(&std::any::TypeId::of::<I>())
         .copied()
 }

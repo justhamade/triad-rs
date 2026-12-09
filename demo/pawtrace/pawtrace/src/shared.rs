@@ -249,18 +249,86 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
-/// The one form of an email address that the event log and the credential store both use:
-/// trimmed and in lower case. `None` unless it is plausible: no whitespace inside, exactly one
-/// `@`, text before it, and a dotted domain after it.
-#[must_use]
-pub fn normalize_email(text: &str) -> Option<String> {
-    let email = text.trim().to_ascii_lowercase();
-    if email.chars().any(char::is_whitespace) {
-        return None;
+/// An email address in the one form that the event log and the credential store both use:
+/// trimmed and in lower case.
+///
+/// The only way to get one is [`Email::parse`] (or `FromStr`, `TryFrom`, or deserializing,
+/// which call it), so holding an `Email` means the text was checked. Parse where the text
+/// arrives, then pass the `Email` on: a raw string cannot reach a lookup or a stored row.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Email(String);
+
+/// The text is not a plausible email address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("not an email address")]
+pub struct InvalidEmail;
+
+impl Email {
+    /// Trims and lower-cases `text`. `Err` unless it is plausible: no whitespace inside, exactly
+    /// one `@`, text before it, and a dotted domain after it.
+    pub fn parse(text: &str) -> Result<Self, InvalidEmail> {
+        let email = text.trim().to_ascii_lowercase();
+        if email.chars().any(char::is_whitespace) {
+            return Err(InvalidEmail);
+        }
+        let (user, domain) = email.split_once('@').ok_or(InvalidEmail)?;
+        let dotted = domain.contains('.') && !domain.starts_with('.') && !domain.ends_with('.');
+        if user.is_empty() || domain.contains('@') || !dotted {
+            return Err(InvalidEmail);
+        }
+        Ok(Self(email))
     }
-    let (user, domain) = email.split_once('@')?;
-    let dotted = domain.contains('.') && !domain.starts_with('.') && !domain.ends_with('.');
-    (!user.is_empty() && !domain.contains('@') && dotted).then_some(email)
+
+    /// The address as text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Display for Email {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl AsRef<str> for Email {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::str::FromStr for Email {
+    type Err = InvalidEmail;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        Self::parse(text)
+    }
+}
+
+impl TryFrom<String> for Email {
+    type Error = InvalidEmail;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        Self::parse(&text)
+    }
+}
+
+impl From<Email> for String {
+    fn from(email: Email) -> Self {
+        email.0
+    }
+}
+
+impl JsonSchema for Email {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Email".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({ "type": "string", "format": "email" })
+    }
 }
 
 #[cfg(test)]
@@ -306,14 +374,10 @@ mod tests {
 
     #[test]
     fn emails_are_trimmed_and_lower_case() {
-        assert_eq!(
-            normalize_email("maya@example.com").as_deref(),
-            Some("maya@example.com")
-        );
-        assert_eq!(
-            normalize_email("  Maya@Example.COM \n").as_deref(),
-            Some("maya@example.com")
-        );
+        let parse = |text: &str| Email::parse(text).map(String::from);
+        assert_eq!(parse("maya@example.com").as_deref(), Ok("maya@example.com"));
+        assert_eq!(parse("  Maya@Example.COM \n").as_deref(), Ok("maya@example.com"));
+        assert_eq!("Maya@Example.com".parse::<Email>().map(String::from).as_deref(), Ok("maya@example.com"));
     }
 
     #[test]
@@ -331,7 +395,18 @@ mod tests {
             "maya@.example.com",
             "maya@example.com.",
         ] {
-            assert_eq!(normalize_email(bad), None, "{bad:?}");
+            assert_eq!(Email::parse(bad), Err(InvalidEmail), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn emails_are_plain_strings_in_json_and_checked_on_the_way_in() {
+        let email = Email::parse("Maya@Example.com").expect("an email");
+        assert_eq!(serde_json::to_value(&email).expect("json"), serde_json::json!("maya@example.com"));
+        let read: Email = serde_json::from_value(serde_json::json!(" Maya@Example.com ")).expect("an email");
+        assert_eq!(read, email);
+        assert!(serde_json::from_value::<Email>(serde_json::json!("maya")).is_err());
+        let schema = serde_json::to_value(schemars::schema_for!(Email)).expect("schema");
+        assert_eq!(schema["format"], "email");
     }
 }

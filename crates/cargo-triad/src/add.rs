@@ -349,7 +349,7 @@ pub fn register_in_chain(
     let (call_end, terminator) = if let Some(stripped) = closing.strip_suffix(");") {
         (format!("{stripped})"), ";")
     } else if closing.ends_with(')') {
-        (closing.clone(), "")
+        (closing, "")
     } else {
         return None;
     };

@@ -132,9 +132,9 @@ pub fn document(catalog: &Catalog, options: &Options) -> Value {
                     ),
                     "parameters": [
                         id_param,
-                        header("x-expected-version", "Run only if the aggregate is still at this version (optimistic concurrency).", json!({"type": "integer", "minimum": 0})),
-                        header("idempotency-key", "Run the command at most once per key; a retry returns the first result.", json!({"type": "string"})),
-                        header("x-correlation-id", "Copied onto the stored events.", json!({"type": "string"})),
+                        header("x-expected-version", "Run only if the aggregate is still at this version (optimistic concurrency).", &json!({"type": "integer", "minimum": 0})),
+                        header("idempotency-key", "Run the command at most once per key; a retry returns the first result.", &json!({"type": "string"})),
+                        header("x-correlation-id", "Copied onto the stored events.", &json!({"type": "string"})),
                     ],
                     "requestBody": {
                         "required": true,
@@ -198,8 +198,8 @@ pub fn document(catalog: &Catalog, options: &Options) -> Value {
                             "summary": summary,
                             "parameters": [
                                 id_param,
-                                header("x-expected-version", "Run only if the aggregate is still at this version.", json!({"type": "integer", "minimum": 0})),
-                                header("idempotency-key", "Run the command at most once per key.", json!({"type": "string"})),
+                                header("x-expected-version", "Run only if the aggregate is still at this version.", &json!({"type": "integer", "minimum": 0})),
+                                header("idempotency-key", "Run the command at most once per key.", &json!({"type": "string"})),
                             ],
                             "requestBody": {
                                 "required": true,
@@ -299,7 +299,7 @@ fn variant_input(schema: &Value, variant: &str) -> Option<Value> {
     None
 }
 
-fn header(name: &str, description: &str, schema: Value) -> Value {
+fn header(name: &str, description: &str, schema: &Value) -> Value {
     json!({ "name": name, "in": "header", "required": false, "description": description, "schema": schema })
 }
 

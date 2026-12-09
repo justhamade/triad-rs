@@ -223,8 +223,8 @@ impl Store for MemoryStore {
         expected_version: u64,
         events: &[EventWrite],
     ) -> Result<u64, StoreError> {
-        let mut inner = self.lock()?;
         let event_ids: Vec<String> = events.iter().map(|_| new_event_id()).collect();
+        let mut inner = self.lock()?;
         let (version, versions) = {
             let stream = inner.streams.entry(key(aggregate, id)).or_default();
             let current = u64::try_from(stream.len()).unwrap_or(u64::MAX);
@@ -249,6 +249,7 @@ impl Store for MemoryStore {
             (version, versions)
         };
         push_recorded(&mut inner, aggregate, id, &versions, events, &event_ids);
+        drop(inner);
         Ok(version)
     }
 
@@ -260,6 +261,7 @@ impl Store for MemoryStore {
         state: &Value,
         events: &[EventWrite],
     ) -> Result<u64, StoreError> {
+        let event_ids: Vec<String> = events.iter().map(|_| new_event_id()).collect();
         let mut inner = self.lock()?;
         let current = inner
             .states
@@ -274,7 +276,6 @@ impl Store for MemoryStore {
         inner
             .states
             .insert(key(aggregate, id), (version, state.clone()));
-        let event_ids: Vec<String> = events.iter().map(|_| new_event_id()).collect();
         push_recorded(
             &mut inner,
             aggregate,
@@ -283,6 +284,7 @@ impl Store for MemoryStore {
             events,
             &event_ids,
         );
+        drop(inner);
         Ok(version)
     }
 
@@ -347,9 +349,9 @@ impl Store for MemoryStore {
     }
 
     async fn list_streams(&self, query: &StreamQuery) -> Result<Vec<StreamSummary>, StoreError> {
-        let inner = self.lock()?;
         let mut by_id: std::collections::BTreeMap<String, StreamSummary> =
             std::collections::BTreeMap::new();
+        let inner = self.lock()?;
         for record in &inner.log {
             if record.aggregate != query.aggregate {
                 continue;
@@ -384,6 +386,7 @@ impl Store for MemoryStore {
                 position: 0,
             });
         }
+        drop(inner);
         let needle = query.search.to_ascii_lowercase();
         let limit = read::page_limit(query.limit) as usize;
         Ok(by_id
@@ -427,9 +430,9 @@ impl Store for MemoryStore {
     }
 
     async fn log_facets(&self) -> Result<LogFacets, StoreError> {
-        let inner = self.lock()?;
         let mut actors = Vec::new();
         let mut tenants = Vec::new();
+        let inner = self.lock()?;
         for record in &inner.log {
             if let Some(actor) = record.meta.actor.clone() {
                 if !actors.contains(&actor) {
@@ -442,6 +445,7 @@ impl Store for MemoryStore {
                 }
             }
         }
+        drop(inner);
         actors.sort();
         tenants.sort();
         actors.truncate(200);
