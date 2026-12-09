@@ -173,7 +173,7 @@ fn watch() -> triad_core::blocks::Process {
     process("watchJar")
         .doc("Notes a large addition.")
         .on::<Added, _>(|_event, ctx| {
-            vec![ctx.send::<Jar, Open>(
+            vec![ctx.send_command::<Jar, _>(
                 ctx.stream_id(),
                 Open {
                     owner: "review".into(),
@@ -228,6 +228,25 @@ fn block_scenarios_pass_and_publish_the_route() {
         2
     );
     assert_eq!(catalog.processes[0].name, "watchJar");
+}
+
+#[test]
+fn send_command_takes_the_command_name_from_the_input_type() {
+    // No registry is read: `watch` names `Open` through `CommandInput<JarCommand>`, which
+    // `commands!` implements, whether or not a block has run `.input::<Open>()` yet.
+    let intents = watch().react(
+        "Jar",
+        "jar-1",
+        &serde_json::json!({ "Added": { "cents": 11 } }),
+    );
+    assert_eq!(intents.len(), 1);
+    assert_eq!(intents[0].aggregate, "Jar");
+    assert_eq!(intents[0].id, "jar-1");
+    assert_eq!(
+        intents[0].command,
+        serde_json::json!({ "Open": { "owner": "review" } })
+    );
+    assert_eq!(intents[0].command_name(), "Open");
 }
 
 #[test]

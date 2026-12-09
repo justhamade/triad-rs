@@ -23,7 +23,7 @@ pub fn checkout() -> Process {
         .doc("A checked-out cart places its order; the order requests payment and waits. Approval marks it paid. A decline cancels it and reopens the cart. A timeout cancels it, releases the stock and drops the cart. A paid order commits its stock, clears the cart and records the purchase.")
         // region: tour-checkout-place
         .on::<CheckedOut, _>(|e, ctx| {
-            vec![ctx.send::<Order, Place>(
+            vec![ctx.send_command::<Order, _>(
                 e.order_id.clone(),
                 Place {
                     cart_id: ctx.stream_id().to_owned(),
@@ -44,18 +44,18 @@ pub fn checkout() -> Process {
         // endregion
         // region: tour-checkout-pay
         .on::<Placed, _>(|e, ctx| {
-            vec![ctx.send::<Payment, Request>(
+            vec![ctx.send_command::<Payment, _>(
                 ctx.stream_id(),
                 Request { amount_cents: e.subtotal_cents + e.shipping_cents, card_last4: e.card_last4.clone() },
             )]
         })
         .on::<Requested, _>(|_, _| Vec::new())
-        .on::<Approved, _>(|_, ctx| vec![ctx.send::<Order, MarkPaid>(ctx.stream_id(), MarkPaid {})])
+        .on::<Approved, _>(|_, ctx| vec![ctx.send_command::<Order, _>(ctx.stream_id(), MarkPaid {})])
         .on::<Declined, _>(|e, ctx| {
-            vec![ctx.send::<Order, crate::order::Cancel>(ctx.stream_id(), crate::order::Cancel { reason: e.reason.clone(), retry: true })]
+            vec![ctx.send_command::<Order, _>(ctx.stream_id(), crate::order::Cancel { reason: e.reason.clone(), retry: true })]
         })
         .on::<TimedOut, _>(|_, ctx| {
-            vec![ctx.send::<Order, crate::order::Cancel>(
+            vec![ctx.send_command::<Order, _>(
                 ctx.stream_id(),
                 crate::order::Cancel { reason: "The card provider did not answer in time.".into(), retry: false },
             )]
@@ -67,10 +67,10 @@ pub fn checkout() -> Process {
             // One Commit per product, even if an order repeats a SKU: Commit takes every unit the cart holds.
             let mut out: Vec<_> = lines_by_sku(&e.lines)
                 .into_iter()
-                .map(|line| ctx.send::<Product, Commit>(line.sku, Commit { cart_id: e.cart_id.clone(), order_id: order_id.clone() }))
+                .map(|line| ctx.send_command::<Product, _>(line.sku, Commit { cart_id: e.cart_id.clone(), order_id: order_id.clone() }))
                 .collect();
-            out.push(ctx.send::<Cart, Clear>(e.cart_id.clone(), Clear { order_id: order_id.clone() }));
-            out.push(ctx.send::<Customer, RecordPurchase>(
+            out.push(ctx.send_command::<Cart, _>(e.cart_id.clone(), Clear { order_id: order_id.clone() }));
+            out.push(ctx.send_command::<Customer, _>(
                 e.customer_id.clone(),
                 RecordPurchase { order_id, name: e.name.clone(), email: e.email.clone(), city: e.city.clone(), total_cents: e.total_cents },
             ));
@@ -80,14 +80,14 @@ pub fn checkout() -> Process {
         // region: tour-checkout-cancelled
         .on::<Cancelled, _>(|e, ctx| {
             if e.retry {
-                vec![ctx.send::<Cart, Reopen>(e.cart_id.clone(), Reopen { reason: e.reason.clone() })]
+                vec![ctx.send_command::<Cart, _>(e.cart_id.clone(), Reopen { reason: e.reason.clone() })]
             } else {
                 // One Release per product, with the units of a repeated SKU summed.
                 let mut out: Vec<_> = lines_by_sku(&e.lines)
                     .into_iter()
-                    .map(|line| ctx.send::<Product, Release>(line.sku, Release { cart_id: e.cart_id.clone(), qty: line.qty }))
+                    .map(|line| ctx.send_command::<Product, _>(line.sku, Release { cart_id: e.cart_id.clone(), qty: line.qty }))
                     .collect();
-                out.push(ctx.send::<Cart, Abandon>(e.cart_id.clone(), Abandon { reason: e.reason.clone() }));
+                out.push(ctx.send_command::<Cart, _>(e.cart_id.clone(), Abandon { reason: e.reason.clone() }));
                 out
             }
         })
@@ -160,13 +160,13 @@ pub fn stock() -> Process {
         .doc("Adding to a cart reserves stock; the product answers with the price (the line is confirmed) or a shortage (the line is dropped and anything it held goes back). Taking units out releases them.")
         // region: tour-stock-reserve
         .on::<ItemAdded, _>(|e, ctx| {
-            vec![ctx.send::<Product, Reserve>(e.sku.clone(), Reserve { cart_id: ctx.stream_id().to_owned(), qty: e.qty })]
+            vec![ctx.send_command::<Product, _>(e.sku.clone(), Reserve { cart_id: ctx.stream_id().to_owned(), qty: e.qty })]
         })
         .on::<ItemRemoved, _>(|e, ctx| {
-            vec![ctx.send::<Product, Release>(e.sku.clone(), Release { cart_id: ctx.stream_id().to_owned(), qty: e.qty })]
+            vec![ctx.send_command::<Product, _>(e.sku.clone(), Release { cart_id: ctx.stream_id().to_owned(), qty: e.qty })]
         })
         .on::<Reserved, _>(|e, ctx| {
-            vec![ctx.send::<Cart, ConfirmLine>(
+            vec![ctx.send_command::<Cart, _>(
                 e.cart_id.clone(),
                 ConfirmLine { sku: ctx.stream_id().to_owned(), name: e.name.clone(), unit_cents: e.unit_cents },
             )]
@@ -174,9 +174,9 @@ pub fn stock() -> Process {
         // endregion
         .on::<ReservationFailed, _>(|e, ctx| {
             let sku = ctx.stream_id().to_owned();
-            let mut out = vec![ctx.send::<Cart, RejectLine>(e.cart_id.clone(), RejectLine { sku: sku.clone(), available: e.available + e.held })];
+            let mut out = vec![ctx.send_command::<Cart, _>(e.cart_id.clone(), RejectLine { sku: sku.clone(), available: e.available + e.held })];
             if e.held > 0 {
-                out.push(ctx.send::<Product, Release>(sku, Release { cart_id: e.cart_id.clone(), qty: e.held }));
+                out.push(ctx.send_command::<Product, _>(sku, Release { cart_id: e.cart_id.clone(), qty: e.held }));
             }
             out
         })
@@ -208,7 +208,7 @@ pub fn restock() -> Process {
         .doc("A received purchase order restocks its product, with the purchase order as the reference.")
         // region: tour-restock
         .on::<Received, _>(|e, ctx| {
-            vec![ctx.send::<Product, Restock>(e.sku.clone(), Restock { reference: ctx.stream_id().to_owned(), qty: e.qty })]
+            vec![ctx.send_command::<Product, _>(e.sku.clone(), Restock { reference: ctx.stream_id().to_owned(), qty: e.qty })]
         })
         // endregion
         .behaviors(|scenario| {
@@ -229,7 +229,7 @@ pub fn merge() -> Process {
             e.lines
                 .iter()
                 .map(|line| {
-                    ctx.send::<Product, TransferHold>(
+                    ctx.send_command::<Product, _>(
                         line.sku.clone(),
                         TransferHold { from_cart_id: e.from_cart_id.clone(), to_cart_id: to_cart.clone(), qty: line.qty },
                     )
@@ -240,14 +240,14 @@ pub fn merge() -> Process {
             let sku = ctx.stream_id().to_owned();
             let mut out = Vec::new();
             if e.qty > 0 {
-                out.push(ctx.send::<Cart, ApplyMerge>(
+                out.push(ctx.send_command::<Cart, _>(
                     e.to_cart_id.clone(),
                     ApplyMerge { sku: sku.clone(), qty: e.qty, name: e.name.clone(), unit_cents: e.unit_cents },
                 ));
             }
-            out.push(ctx.send::<Cart, DetachLine>(e.from_cart_id.clone(), DetachLine { sku: sku.clone() }));
+            out.push(ctx.send_command::<Cart, _>(e.from_cart_id.clone(), DetachLine { sku: sku.clone() }));
             if e.still_held > 0 {
-                out.push(ctx.send::<Product, Release>(sku, Release { cart_id: e.from_cart_id.clone(), qty: e.still_held }));
+                out.push(ctx.send_command::<Product, _>(sku, Release { cart_id: e.from_cart_id.clone(), qty: e.still_held }));
             }
             out
         })

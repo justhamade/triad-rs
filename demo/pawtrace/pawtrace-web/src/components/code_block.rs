@@ -62,7 +62,7 @@ pub fn component() -> Component<CodeBlockProps> {
             CodeBlockProps::new(
                 "The stock process reacts",
                 "demo/pawtrace/pawtrace/src/processes.rs",
-                "// An item added to a cart asks the product to hold it.\n.on::<ItemAdded, _>(|e, ctx| {\n    vec![ctx.send::<Product, Reserve>(e.sku.clone(), Reserve { cart_id: ctx.stream_id().to_owned(), qty: e.qty })]\n})",
+                "// An item added to a cart asks the product to hold it.\n.on::<ItemAdded, _>(|e, ctx| {\n    vec![ctx.send_command::<Product, _>(e.sku.clone(), Reserve { cart_id: ctx.stream_id().to_owned(), qty: e.qty })]\n})",
             ),
         )
 }

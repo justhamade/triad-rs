@@ -37,7 +37,10 @@ pub use command::{
 };
 pub use event::{Event, EventBlock, event};
 pub use phrase::TABLE as PHRASES;
-pub use process::{CommandIntent, Process, ProcessBehavior, ProcessDraft, ReactCtx, process};
+pub use process::{
+    CommandInput, CommandIntent, Process, ProcessBehavior, ProcessDraft, ReactCtx, process,
+};
+pub(crate) use projection::try_install as try_install_projection;
 pub use projection::{
     Projection, ProjectionBehavior, ProjectionDraft, Row, install as install_projection,
     installed as installed_projection, installed_shared as installed_projection_shared, projection,
@@ -95,6 +98,13 @@ macro_rules! commands {
         $vis enum $name {
             $($(#[$var_meta])* $variant($variant)),*
         }
+        $(
+            impl $crate::blocks::CommandInput<$name> for $variant {
+                fn into_command(self) -> $name {
+                    $name::$variant(self)
+                }
+            }
+        )*
         const _: () = {
             fn _assert_aggregate() {
                 let _ = stringify!($agg);

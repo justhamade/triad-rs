@@ -30,17 +30,13 @@ expression: example.pretty()
       </span>
       [ctx.
       <span class="hl-f">
-        send
+        send_command
       </span>
       ::&lt;
       <span class="hl-t">
         Product
       </span>
-      ,
-      <span class="hl-t">
-        Reserve
-      </span>
-      &gt;(e.sku.
+      , _&gt;(e.sku.
       <span class="hl-f">
         clone
       </span>
