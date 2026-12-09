@@ -24,4 +24,4 @@ let app = WebApp::new(runtime).feature(Feature::new(account)).build();
   view once.
 - Datastar 1.0.4 is vendored (MIT, checksum tested) and served from the binary.
 
-0.2.1 is on crates.io. `cargo install cargo-triad` then `cargo triad new --with web` scaffolds an app that uses this crate. A 0.1.0 pin has no `triad-rs-web`. The source is https://github.com/justhamade/triad-rs.
+0.2.2 is on crates.io. `cargo install cargo-triad` then `cargo triad new --with web` scaffolds an app that uses this crate. A 0.1.0 pin has no `triad-rs-web`. The source is https://github.com/justhamade/triad-rs.

@@ -37,6 +37,6 @@ The skills describe **only what works today**. Planned features are listed as pl
 /plugin install triad-rs@triad-rs
 ```
 
-The marketplace add clones this public repository. For plugin development, symlink a local clone instead: `ln -s "$PWD/plugin" ~/.claude/plugins/triad-rs`. The published CLI is `cargo install cargo-triad` (0.2.1), which includes `add`, `dev` and `--with`. For work on `main` that is not yet published, use `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` and a project that also depends on that git URL ([docs/unreleased.md](../docs/unreleased.md)).
+The marketplace add clones this public repository. For plugin development, symlink a local clone instead: `ln -s "$PWD/plugin" ~/.claude/plugins/triad-rs`. The published CLI is `cargo install cargo-triad` (0.2.2), which includes `add`, `dev` and `--with`. For work on `main` that is not yet published, use `cargo install --git https://github.com/justhamade/triad-rs cargo-triad` and a project that also depends on that git URL ([docs/unreleased.md](../docs/unreleased.md)).
 
 **Not yet verified in a live Claude Code session.** The structure mirrors the TriadJS plugin, and `scripts/check-docs.sh` checks the frontmatter and links.

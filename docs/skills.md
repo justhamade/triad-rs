@@ -39,7 +39,7 @@ The skills describe **only commands that work today**. Each one lists what is pl
 /plugin install triad-rs@triad-rs
 ```
 
-The plugin is separate from the tool. Install the published tool with `cargo install cargo-triad` ([quickstart](quickstart.md#1-install-and-create-a-project)). That is 0.2.1 and includes `add`, `dev` and `--with`. For work on `main` that is not yet published: `cargo install --git https://github.com/justhamade/triad-rs cargo-triad`, then `new --git` the same URL. A project pinned to 0.1.0 cannot compile what `add` writes. Projects from `cargo triad new` also copy the skills into `.claude/skills/`, so the plugin is optional there.
+The plugin is separate from the tool. Install the published tool with `cargo install cargo-triad` ([quickstart](quickstart.md#1-install-and-create-a-project)). That is 0.2.2 and includes `add`, `dev` and `--with`. For work on `main` that is not yet published: `cargo install --git https://github.com/justhamade/triad-rs cargo-triad`, then `new --git` the same URL. A project pinned to 0.1.0 cannot compile what `add` writes. Projects from `cargo triad new` also copy the skills into `.claude/skills/`, so the plugin is optional there.
 
 **Local clone (plugin development):**
 
