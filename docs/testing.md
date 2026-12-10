@@ -109,6 +109,8 @@ TRIAD_UPDATE=1 cargo test -p bank --test snapshot
 
 `TRIAD_UPDATE` is refused when `CI` is set, and `scripts/check.sh` unsets it. A mismatch prints a structural diff (a changed required field is one line, not the whole document). If the diff is a breaking stored-event change, the file is not rewritten unless you also set `TRIAD_ACCEPT_BREAKING=1` after migrating stored data. The usual fix is `#[serde(default)]` or `EventDecl::version` plus `upcast_from`; see [patterns.md](patterns.md). `cargo triad check --against triad.model.json` reports the same break without rewriting the file.
 
+A projection whose row schema changed under the same version is refused the same way. The fix is a higher version, and the failure names it. Rewording a field's doc comment counts, because the hash covers the whole schema. When every place the app runs has `TRIAD_PROJECTION_AUTO_MIGRATE` on, set `TRIAD_PROJECTION_AUTO_MIGRATE=1` as well to record it. A lower version is always refused. See [patterns.md](patterns.md#changing-a-projection).
+
 ## 4. Runtime and HTTP tests (in memory)
 
 The runtime is async but needs no infrastructure:

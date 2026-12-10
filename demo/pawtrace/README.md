@@ -264,3 +264,9 @@ demo/pawtrace/pawtrace-web/e2e/run.sh            # the browser suite
 
 With `TRIAD_TEST_DATABASE_URL` set, the Postgres test runs too. Details in
 [pawtrace-web/README.md](pawtrace-web/README.md#tests).
+
+`pawtrace/tests/snapshot.rs` compares the model with the committed `pawtrace/triad.model.json`.
+After an intended model change, regenerate it with
+`TRIAD_UPDATE=1 cargo test -p pawtrace --test snapshot`. It refuses a projection whose row type
+changed without a higher version: that is how the shop went empty after a reworded doc comment
+changed `CatalogView`'s row schema under the same version.

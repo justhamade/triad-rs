@@ -23,7 +23,8 @@ import sys
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-MODELS = "*/*/triad.model.json"
+# examples/<app>/triad.model.json, and demo/pawtrace/pawtrace/triad.model.json one level deeper.
+MODELS = ("*/*/triad.model.json", "*/*/*/triad.model.json")
 GENERATOR = r'"generator": "triad-rs {V}"'
 
 # Lines `cargo triad --version` and `cargo triad new` print.
@@ -189,9 +190,11 @@ def main(argv: list[str]) -> int:
         print("usage: scripts/sync_release_version.py [--check]", file=sys.stderr)
         return 2
     check = bool(argv)
-    models = sorted(str(p.relative_to(ROOT)) for p in ROOT.glob(MODELS))
+    models = sorted(
+        str(p.relative_to(ROOT)) for pattern in MODELS for p in ROOT.glob(pattern)
+    )
     if not models:
-        print(f"no files match {MODELS}", file=sys.stderr)
+        print(f"no files match {' or '.join(MODELS)}", file=sys.stderr)
         return 1
     version = workspace_version(ROOT)
     rules = {**RULES, **{model: [GENERATOR] for model in models}}

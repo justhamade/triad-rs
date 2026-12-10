@@ -663,9 +663,17 @@ fn compact(value: &Value) -> String {
 
 /// Compares `committed` (the file on disk) with the catalog the code builds now.
 ///
-/// When they differ, the panic message is a structural diff plus any breaking event changes.
-/// `TRIAD_UPDATE=1` rewrites the file, except in `CI`, and except when the diff is a breaking
-/// event change (set `TRIAD_ACCEPT_BREAKING=1` as well after an out-of-band data migration).
+/// When they differ, the panic message is a structural diff plus any breaking event changes and
+/// any projection whose row schema changed without a higher version.
+/// `TRIAD_UPDATE=1` rewrites the file, except in `CI`, and except when:
+///
+/// - the diff is a breaking event change (set `TRIAD_ACCEPT_BREAKING=1` as well after an
+///   out-of-band data migration);
+/// - a projection's row schema changed under the same version (bump the version, or set
+///   `TRIAD_PROJECTION_AUTO_MIGRATE=1` as well when every place the app runs has way 1 on);
+/// - a projection's version went down.
+///
+/// See [`unbumped_projection_changes`](crate::unbumped_projection_changes).
 ///
 /// # Panics
 /// When the file is out of date, or when `TRIAD_UPDATE` is set in CI.
@@ -677,7 +685,12 @@ pub fn assert_model_snapshot(catalog: &Catalog, path: &Path, regenerate: &str) {
     if committed == actual {
         return;
     }
-    let breaking = breaking_messages(&committed, &actual);
+    let way1_on = crate::projection_auto_migrate_enabled(
+        std::env::var("TRIAD_PROJECTION_AUTO_MIGRATE")
+            .ok()
+            .as_deref(),
+    );
+    let (breaking, unbumped) = snapshot_problems(&committed, &actual, way1_on);
     let diff = match (
         serde_json::from_str::<Value>(&committed),
         serde_json::from_str::<Value>(&actual),
@@ -690,6 +703,14 @@ pub fn assert_model_snapshot(catalog: &Catalog, path: &Path, regenerate: &str) {
         String::new()
     } else {
         format!("\nbreaking changes:\n{}\n", breaking.join("\n"))
+    };
+    let unbumped_text = if unbumped.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\nprojections that need a higher version:\n{}\n",
+            unbumped.join("\n")
+        )
     };
     let update = std::env::var_os("TRIAD_UPDATE").is_some();
     if update {
@@ -705,28 +726,43 @@ pub fn assert_model_snapshot(catalog: &Catalog, path: &Path, regenerate: &str) {
              After an out-of-band data migration, re-run with TRIAD_ACCEPT_BREAKING=1.",
             path.display()
         );
+        assert!(
+            unbumped.is_empty(),
+            "{} has projection changes that a running app will not start, so it was not rewritten.\n\
+             {unbumped_text}\n{diff}",
+            path.display()
+        );
         std::fs::write(path, &actual)
             .unwrap_or_else(|err| panic!("write {}: {err}", path.display()));
         return;
     }
     panic!(
-        "{} is out of date.\n{diff}\n{breaking_text}\nRegenerate: {regenerate}\n\
+        "{} is out of date.\n{diff}\n{breaking_text}{unbumped_text}\nRegenerate: {regenerate}\n\
          (or TRIAD_UPDATE=1 cargo test -p <crate> --test snapshot)",
         path.display()
     );
 }
 
-fn breaking_messages(committed: &str, actual: &str) -> Vec<String> {
+/// Breaking event changes, and projections that changed without a higher version.
+fn snapshot_problems(committed: &str, actual: &str, way1_on: bool) -> (Vec<String>, Vec<String>) {
     let (Ok(previous), Ok(current)) = (
         serde_json::from_str::<Catalog>(committed),
         serde_json::from_str::<Catalog>(actual),
     ) else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
-    breaking_event_changes(&previous, &current)
-        .into_iter()
-        .map(|violation| violation.message)
-        .collect()
+    let messages = |violations: Vec<Violation>| {
+        violations
+            .into_iter()
+            .map(|violation| violation.message)
+            .collect::<Vec<_>>()
+    };
+    (
+        messages(breaking_event_changes(&previous, &current)),
+        messages(crate::unbumped_projection_changes(
+            &previous, &current, way1_on,
+        )),
+    )
 }
 
 #[cfg(test)]
@@ -1037,5 +1073,59 @@ mod tests {
                 .any(|v| v.message.contains("state") && v.message.contains("discount_pct")),
             "{messages:?}"
         );
+    }
+
+    #[test]
+    fn the_snapshot_names_a_projection_that_changed_without_a_higher_version() {
+        use crate::projection::{Lifecycle, Projection, ProjectionScenario, RecordedEvent};
+        use schemars::JsonSchema;
+        use serde::{Deserialize, Serialize};
+
+        #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+        struct Before {
+            n: u32,
+        }
+        #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+        struct After {
+            n: u32,
+            extra: u32,
+        }
+        macro_rules! shape {
+            ($ty:ty, $version:expr) => {
+                impl Projection for $ty {
+                    const NAME: &'static str = "Shape";
+                    const VERSION: u32 = $version;
+                    fn reads() -> &'static [&'static str] {
+                        &["Item.Added"]
+                    }
+                    fn key(record: &RecordedEvent) -> Option<String> {
+                        Some(record.stream_id.clone())
+                    }
+                    fn apply(row: Option<Self>, _: &RecordedEvent) -> Result<Option<Self>, String> {
+                        Ok(row)
+                    }
+                    fn scenarios() -> Vec<ProjectionScenario<Self>> {
+                        Vec::new()
+                    }
+                }
+            };
+        }
+        shape!(Before, 1);
+        shape!(After, 1);
+
+        let json = |app: crate::App| {
+            serde_json::to_string_pretty(&app.catalog().without_locations()).expect("catalog")
+        };
+        let committed = json(crate::App::new("t").projection::<Before>(Lifecycle::Background));
+        let actual = json(crate::App::new("t").projection::<After>(Lifecycle::Background));
+
+        let (breaking, unbumped) = snapshot_problems(&committed, &actual, false);
+        assert!(breaking.is_empty(), "{breaking:?}");
+        assert!(
+            unbumped.len() == 1 && unbumped[0].contains("version stayed 1"),
+            "{unbumped:?}"
+        );
+        let (_, accepted) = snapshot_problems(&committed, &actual, true);
+        assert!(accepted.is_empty(), "{accepted:?}");
     }
 }
