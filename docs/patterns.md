@@ -209,6 +209,14 @@ prints the SQL it would run and says the projection will not start. `--no-auto-m
 that message even when the variable is set. The runner refuses to start until the table matches
 or you bump `VERSION`.
 
+The schema hash covers the whole row schema, doc comments included, so rewording a field's doc
+is a row change too. The model snapshot test catches it before it ships: when a projection's
+row schema changed under the same version, the failure names the projection and the version to
+bump to, and `TRIAD_UPDATE=1` refuses to record it. If every place the app runs has way 1 on,
+record it with `TRIAD_PROJECTION_AUTO_MIGRATE=1` as well. A lower version is always refused.
+For a projection block, bump both `.version(n)` and `bind_projection!(Row, "Name", n)`: when
+they differ, the projection is dropped at registration.
+
 ## Queries
 
 A query names the projection it reads, its parameters, and a pure function from the rows to a

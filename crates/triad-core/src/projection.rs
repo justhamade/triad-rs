@@ -107,9 +107,11 @@ pub trait Projection:
 {
     /// Catalog name. Unique in the app.
     const NAME: &'static str;
-    /// Bump this to rebuild beside the current rows and switch when the new rows have caught up
-    /// (way 2). Leaving it unchanged and changing the row type alters the table in place, then
-    /// replays (way 1), unless automatic changes are turned off.
+    /// Bump this when the row type changes: the runner rebuilds beside the current rows and
+    /// switches when the new rows have caught up (way 2). A row type that changes under the same
+    /// version alters the table in place and replays (way 1) only where the runner has automatic
+    /// changes turned on (`TRIAD_PROJECTION_AUTO_MIGRATE`); elsewhere the projection does not
+    /// start. The model snapshot test refuses that change unless you say way 1 is on.
     const VERSION: u32 = 1;
 
     /// One-line explanation. Empty is allowed.
@@ -501,6 +503,61 @@ pub fn projection_changes(
                 format!("projection `{}` changed ({way}): {detail}", projection.name),
             )
             .aggregate(&projection.name),
+        );
+    }
+    violations
+}
+
+/// Projections whose row schema changed while their version did not go up, relative to
+/// `previous` (the committed `triad.model.json`).
+///
+/// The same version with a new row schema is way 1, which runs only where the runner has
+/// automatic changes turned on. Where it is off, the runner does not start the projection, no
+/// row advances, and every query on it answers "updating". A lower version never starts.
+/// [`assert_model_snapshot`](crate::assert_model_snapshot) refuses to record either change; with
+/// `way1_on`, it records a same-version change and still refuses a lower version.
+pub fn unbumped_projection_changes(
+    previous: &Catalog,
+    current: &Catalog,
+    way1_on: bool,
+) -> Vec<Violation> {
+    let mut violations = Vec::new();
+    for projection in &current.projections {
+        let Some(before) = previous
+            .projections
+            .iter()
+            .find(|candidate| candidate.name == projection.name)
+        else {
+            continue;
+        };
+        let message = if projection.version < before.version {
+            format!(
+                "projection `{}` went from version {} back to {}; the runner will not start it. \
+                 Restore version {} or higher.",
+                projection.name, before.version, projection.version, before.version
+            )
+        } else if projection.version == before.version
+            && projection.schema_hash != before.schema_hash
+            && !way1_on
+        {
+            let next = before.version + 1;
+            format!(
+                "projection `{name}` row schema changed, but its version stayed {version}. Where \
+                 TRIAD_PROJECTION_AUTO_MIGRATE is off, the runner will not start it and every \
+                 query on it answers \"updating\". Bump the version to {next} (way 2: rebuild \
+                 beside the current rows): `Projection::VERSION`, or for a block both \
+                 `.version({next})` and `bind_projection!(Row, \"{name}\", {next})`. If every \
+                 place this app runs has TRIAD_PROJECTION_AUTO_MIGRATE on (way 1), record the \
+                 change with TRIAD_PROJECTION_AUTO_MIGRATE=1 instead.",
+                name = projection.name,
+                version = projection.version,
+            )
+        } else {
+            continue;
+        };
+        violations.push(
+            Violation::error(ViolationKind::ProjectionRowChanged, message)
+                .aggregate(&projection.name),
         );
     }
     violations
@@ -1125,5 +1182,38 @@ mod tests {
             "{}",
             rename[0].message
         );
+    }
+
+    #[test]
+    fn a_row_change_needs_a_higher_version_unless_way1_is_on() {
+        let catalog = |app: crate::App| app.catalog();
+        let v1 = catalog(crate::App::new("t").projection::<DocA>(Lifecycle::Background));
+        let v1_changed = catalog(crate::App::new("t").projection::<DocB>(Lifecycle::Background));
+        let v2_changed = catalog(crate::App::new("t").projection::<DocC>(Lifecycle::Background));
+
+        assert!(unbumped_projection_changes(&v1, &v1, false).is_empty());
+
+        let same = unbumped_projection_changes(&v1, &v1_changed, false);
+        assert_eq!(same.len(), 1, "{same:?}");
+        assert_eq!(same[0].severity, crate::check::Severity::Error);
+        let message = &same[0].message;
+        assert!(
+            message.contains("`Shape` row schema changed, but its version stayed 1")
+                && message.contains("Bump the version to 2")
+                && message.contains("bind_projection!(Row, \"Shape\", 2)")
+                && message.contains("TRIAD_PROJECTION_AUTO_MIGRATE=1"),
+            "{message}"
+        );
+        assert!(unbumped_projection_changes(&v1, &v1_changed, true).is_empty());
+
+        assert!(unbumped_projection_changes(&v1, &v2_changed, false).is_empty());
+
+        for way1_on in [false, true] {
+            let lower = unbumped_projection_changes(&v2_changed, &v1, way1_on);
+            assert!(
+                lower.len() == 1 && lower[0].message.contains("went from version 2 back to 1"),
+                "{lower:?}"
+            );
+        }
     }
 }

@@ -27,7 +27,7 @@
 
 ## Events already stored
 
-`cargo triad check --against previous.json` (and the model snapshot test) compares the current catalog with a committed one. It fails when an aggregate or event disappears, when an event is renamed without an upcaster chain, or when a new required field appears, unless `EventDecl` version increased and the registered upcasters reach that version from the previously stored version. Optional fields are not breaking. `TRIAD_UPDATE=1` refuses to overwrite a snapshot that contains a breaking event change unless `TRIAD_ACCEPT_BREAKING=1`. It also refuses when `CI` is set.
+`cargo triad check --against previous.json` (and the model snapshot test) compares the current catalog with a committed one. It fails when an aggregate or event disappears, when an event is renamed without an upcaster chain, or when a new required field appears, unless `EventDecl` version increased and the registered upcasters reach that version from the previously stored version. Optional fields are not breaking. `TRIAD_UPDATE=1` refuses to overwrite a snapshot that contains a breaking event change unless `TRIAD_ACCEPT_BREAKING=1`. It refuses a projection whose row schema changed under the same version unless `TRIAD_PROJECTION_AUTO_MIGRATE=1`, and a projection whose version went down. It also refuses when `CI` is set.
 
 At runtime, `load` runs the same upcasters before `evolve`. A payload that cannot be brought forward is `triad.corrupt` and is not rewritten.
 
