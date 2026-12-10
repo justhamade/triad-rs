@@ -6,6 +6,14 @@ updates it on the release PR.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-10
+
+### Bug Fixes
+
+- **deps:** Bump bank-server's AWS SDK for RUSTSEC-2026-0661 ([#133](https://github.com/justhamade/triad-rs/pull/133))
+
+
+
 ## [0.2.2] - 2026-12-09
 
 ### Bug Fixes
