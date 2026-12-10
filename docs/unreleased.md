@@ -1,6 +1,6 @@
-# Unreleased (after 0.2.2)
+# Unreleased (after 0.2.3)
 
-0.2.2 is on crates.io. The [quickstart](quickstart.md) is the path that builds from those crates. This page is for installing from git when you need work on `main` that is not yet published. `cargo install --git` builds the current `main`, not a pinned commit. The repository is public.
+0.2.3 is on crates.io. The [quickstart](quickstart.md) is the path that builds from those crates. This page is for installing from git when you need work on `main` that is not yet published. `cargo install --git` builds the current `main`, not a pinned commit. The repository is public.
 
 ## Install the tool and the libraries from git
 
@@ -15,7 +15,7 @@ cargo triad check --strict
 
 `check` prints `6 scenarios, 0 failed, PASS` before `add`, and `9 scenarios, 0 failed, PASS` after it.
 
-`cargo triad new` with no `--git` pins `version = "=0.2.2"`, which is on crates.io. Use `--git` only when you need commits that are not in that release.
+`cargo triad new` with no `--git` pins `version = "=0.2.3"`, which is on crates.io. Use `--git` only when you need commits that are not in that release.
 
 A project pinned to `triad-rs-core` 0.1.0 cannot use `add`, even with this binary. The command writes `src/invoice.rs`, then the build exits 101: `cannot find derive macro 'Variants'`. `--with`, OpenAPI and `mcp` need the 0.2.0 libraries too.
 
@@ -25,7 +25,7 @@ On the published 0.1.0 tool, `cargo triad add aggregate Invoice` exits 2:
 error: unknown command `add`
 ```
 
-Upgrade to 0.2.2 instead.
+Upgrade to 0.2.3 instead.
 
 ## What this tree adds
 
@@ -59,17 +59,17 @@ These features shipped in 0.2.0 and are in the crates.io release. The git instal
 
 ## Output this checkout prints
 
-The blocks below are this repository's binary. `scripts/check-docs.sh` re-runs them. A `cargo install cargo-triad` of 0.2.2 prints the same `--version` and `new` lines when it matches this tree.
+The blocks below are this repository's binary. `scripts/check-docs.sh` re-runs them. A `cargo install cargo-triad` of 0.2.3 prints the same `--version` and `new` lines when it matches this tree.
 
 ```console
 $ cargo triad --version
-cargo-triad 0.2.2
+cargo-triad 0.2.3
 ```
 
 <!-- check-cwd: @tmp -->
 ```console
 $ cargo triad new my-app
-Created `my-app` in ./my-app (22 files; triad-core and triad-cli from crates.io =0.2.2).
+Created `my-app` in ./my-app (22 files; triad-core and triad-cli from crates.io =0.2.3).
 
 Next:
   cd my-app
@@ -77,7 +77,7 @@ Next:
   cargo triad describe
 ```
 
-That `new` (no `--git`) pins crates.io 0.2.2, which is also what the [quickstart](quickstart.md) installs. `cargo triad new my-app --version 0.1.0` writes the 0.1.0 pins; do not run `add` in that project (`Variants` is missing).
+That `new` (no `--git`) pins crates.io 0.2.3, which is also what the [quickstart](quickstart.md) installs. `cargo triad new my-app --version 0.1.0` writes the 0.1.0 pins; do not run `add` in that project (`Variants` is missing).
 
 <!-- check-cwd: @my-app -->
 ```console

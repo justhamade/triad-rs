@@ -25,7 +25,7 @@ To use work on `main` that is not yet published, install from git instead: [unre
 Create a task, then open the same URL in a second window. Click **Mark done** in one window and
 both windows update.
 
-`--with web` against `version = "=0.1.0"` does not work: 0.1.0 has no `triad-rs-web`. Use 0.2.2, or `--git` for unreleased work.
+`--with web` against `version = "=0.1.0"` does not work: 0.1.0 has no `triad-rs-web`. Use 0.2.3, or `--git` for unreleased work.
 
 Keep the gate and the app running while you edit:
 

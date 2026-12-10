@@ -35,7 +35,7 @@ Aggregate + Spec + app()  ──▶  Runtime + Store + triad-http  ──▶  ba
 
 ## Golden rules
 
-0. **Install, don't clone.** The tooling is `cargo install cargo-triad` (0.2.2 is on crates.io). A new project is `cargo triad new <name>`, which pins `triad-rs-core` and `triad-rs-cli` at that version. Cloning triad-rs is for contributors. `cargo triad doctor` checks the setup.
+0. **Install, don't clone.** The tooling is `cargo install cargo-triad` (0.2.3 is on crates.io). A new project is `cargo triad new <name>`, which pins `triad-rs-core` and `triad-rs-cli` at that version. Cloning triad-rs is for contributors. `cargo triad doctor` checks the setup.
 1. **Orient before you edit.** Read `app()` in `src/lib.rs` (in this repository's examples: `examples/<app>/src/lib.rs`), then run `cargo triad describe --json --no-schemas` and `query uncovered_commands`.
 2. **Domain code is pure and synchronous.** `decide` and `evolve` may not use tokio, axum or sqlx. Inside the triad-rs repository `scripts/check.sh` enforces that. A standalone project has no `scripts/check.sh`; keep the domain functions pure yourself. Async code in a multi-crate service goes in a crate marked `[package.metadata.triad] role = "adapter"`.
 3. **Every command** is declared (`emits`, `errors`) and has scenarios. **Every declared error and event** is exercised (strict).
