@@ -59,7 +59,7 @@ jobs:
     #   RUSTSEC-2026-0441 (pin-utils, unmaintained): only examples/bank-server
     #   reaches them, through aws-sdk-s3 and aws-smithy-runtime. The lru fix
     #   needs aws-sdk-s3 1.163, which needs Rust 1.94.1; bank-server is on
-    #   aws-sdk-s3 1.120 (Rust 1.88, its own rust-version). Revisit when
+    #   aws-sdk-s3 1.137 (Rust 1.91.1, its own rust-version). Revisit when
     #   bank-server's rust-version moves, and by 2027-06-01 with the deny.toml
     #   ignores. This ignore list has no expiry, so that date is a reminder.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

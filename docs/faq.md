@@ -85,7 +85,7 @@ Check each of these:
 AWS CLI v1 ignored `AWS_ENDPOINT_URL` and called real AWS. Use the `awsl` helper from `examples/local-ministack/env.sh`, or pass `--endpoint-url`.
 
 **`bank-server` doesn't build on Rust 1.85**
-The AWS SDK needs Rust 1.88+. The core crates still build on 1.85.
+The AWS SDK needs Rust 1.91.1+. The core crates still build on 1.85.
 
 ## Web UI
 

@@ -22,16 +22,16 @@ unmaintained = "workspace"
 patched = "deny"
 unused-ignored-advisory = "deny"
 ignore = [
-    # bank-server's aws-smithy-http-client 1.1.9 still enables the legacy rustls
+    # bank-server's aws-smithy-http-client 1.1.13 still enables the legacy rustls
     # 0.21 stack (rustls ^0.21, webpki ^0.101, h2 ^0.3 via hyper 0.14). cargo-deny
     # reports that those requirements preclude a compatible upgrade. The patched
     # lines (rustls 0.23, webpki 0.103, h2 0.4) are already in the graph for other
     # crates; they do not replace this stack. Not a triad-rs API. Revisit by the
     # expiry, or sooner when an AWS SDK release drops rustls 0.21 / h2 0.3.
-    { id = "RUSTSEC-2026-0098", reason = "rustls 0.21.12 pins webpki ^0.101.7 through aws-smithy-http-client 1.1.9 (bank-server). No semver-compatible upgrade. Revisit 2027-06-01 or when the AWS SDK drops the rustls 0.21 stack.", expiry = "2027-06-01" },
+    { id = "RUSTSEC-2026-0098", reason = "rustls 0.21.12 pins webpki ^0.101.7 through aws-smithy-http-client 1.1.13 (bank-server). No semver-compatible upgrade. Revisit 2027-06-01 or when the AWS SDK drops the rustls 0.21 stack.", expiry = "2027-06-01" },
     { id = "RUSTSEC-2026-0099", reason = "Same rustls 0.21.12 pin as RUSTSEC-2026-0098 (wildcard name constraints in webpki 0.101). No semver-compatible upgrade. Revisit 2027-06-01.", expiry = "2027-06-01" },
     { id = "RUSTSEC-2026-0104", reason = "CRL parsing panic in webpki 0.101, same rustls 0.21 pin. bank-server does not parse CRLs; the AWS client still links this crate. No semver-compatible upgrade. Revisit 2027-06-01.", expiry = "2027-06-01" },
-    { id = "RUSTSEC-2026-0258", reason = "h2 0.3.27 is required by hyper 0.14.32 and aws-smithy-http-client 1.1.9. The fix shipped in h2 0.4.16, which is a different major (h2 0.4.21 is already in the graph). No patched 0.3 release. Revisit 2027-06-01.", expiry = "2027-06-01" },
+    { id = "RUSTSEC-2026-0258", reason = "h2 0.3.27 is required by hyper 0.14.32 and aws-smithy-http-client 1.1.13. The fix shipped in h2 0.4.16, which is a different major (h2 0.4.21 is already in the graph). No patched 0.3 release. Revisit 2027-06-01.", expiry = "2027-06-01" },
     { id = "RUSTSEC-2026-0346", reason = "rustls 0.21 Debug impls can print session secrets. Dependents pin ^0.21 (aws-smithy-http-client, hyper-rustls 0.24, tokio-rustls 0.24). No semver-compatible upgrade. Revisit 2027-06-01.", expiry = "2027-06-01" },
     { id = "RUSTSEC-2026-0349", reason = "rustls 0.21 can record an unauthenticated key-share prediction. Same ^0.21 pin as RUSTSEC-2026-0346. No semver-compatible upgrade. Revisit 2027-06-01.", expiry = "2027-06-01" },
     { id = "RUSTSEC-2026-0382", reason = "webpki 0.101 may accept distrusted emSign intermediates. Fix is webpki >=0.103.16, which rustls 0.21 will not take. Revisit 2027-06-01.", expiry = "2027-06-01" },

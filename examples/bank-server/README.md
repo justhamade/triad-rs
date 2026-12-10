@@ -87,4 +87,4 @@ DATABASE_URL=postgres://... examples/local-ministack/smoke.sh   # also exercises
 
 **Not verified:** a real AWS account (never used).
 
-**Rust version:** this crate needs Rust 1.88+ because of the AWS SDK. The rest of the workspace builds on 1.85.
+**Rust version:** this crate needs Rust 1.91.1+ because of the AWS SDK. The rest of the workspace builds on 1.85.

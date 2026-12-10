@@ -70,7 +70,7 @@ There is **no authentication**: `x-actor` is an unauthenticated header that beco
 - a `bank-server healthcheck` subcommand;
 - JSON logs and SIGTERM handling.
 
-It needs Rust 1.88+ because of the AWS SDK.
+It needs Rust 1.91.1+ because of the AWS SDK.
 
 | Env | Meaning |
 |---|---|
