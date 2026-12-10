@@ -35,45 +35,55 @@ cargo triad dev              # gate on every save, restarts the web app; open pa
 
 ## Three-minute demo walkthrough (#16)
 
-This is a rehearsal using the existing bank example, after dependencies have
-built. It is not evidence of the fresh-project, under-15-minute acceptance test:
-`new --with web` generates Task, not Account. Use [In 5 minutes](#in-5-minutes)
-for that starting point; the full bank adaptation and human timing remain open.
+Recorded on 2026-12-09 on a fresh `cargo triad new my-app --with web` project, using the
+published 0.2.2 tool and crates. The fresh project has a `Task`, not the bank's `Account`, so the
+rule is about task titles. The scripts in [`scripts/demo/`](../scripts/demo/) make every edit
+shown here and re-record it.
 
-From the repository root, prepare the scenario lookup and form tests:
+**Steps 1, 2 and 4, in the terminal** ([cast](media/demo/terminal.cast), for `asciinema play`):
 
-```sh
-cargo run -q -p bank-triad -- query scenarios_for Account.Withdraw
-cargo run -q -p bank-triad -- query ui_for Account.Withdraw --ui examples/bank-web/triad.ui.json
-cargo test -p bank-web
-DATABASE_URL= cargo run -p bank-web
-```
+![Terminal: a failing scenario, the decide change that passes it, then a state rename caught by the compiler and a command rename caught by the form check](media/demo/terminal.gif)
 
-Open `http://127.0.0.1:3000` in two windows and follow the same account link.
-With builds warm, rehearse these steps in about three minutes:
+1. **The rule first.** Add the scenario *a title longer than 80 characters is rejected*
+   (`then_error("task.invalid_title")`) to `src/lib.rs`. `cargo triad check` fails:
+   `expected error task.invalid_title, got events [Created { .. }]`, `7 scenarios, 1 failed`.
+2. **The pure logic.** In `decide`, change `length > 200` to `length > 80`, and the error text
+   and hint with it. `cargo triad check` passes: `7 scenarios, 0 failed, PASS`.
+3. **The live UI.** A fresh project already has the form and the Maud view, in
+   `src/bin/web/features/tasks/`, so this step runs them rather than writing them. See the
+   recording below.
+4. **Renames the tools catch.**
+   - Rename the state field `Task.title` to `name`, and its uses in `src/lib.rs`.
+     `cargo build --bin web` points at the view: `src/bin/web/features/tasks/views.rs:22` and
+     `:29`, and the example state in `features/tasks/mod.rs:17`.
+   - Rename the command field `Create.title` to `name`, in `src/lib.rs` only.
+     `cargo test --bin web` names the form: `Task example new: form for Task.Create: input title
+     is not a field of Task.Create, and required field name has no input; was title renamed to
+     name?` This is a test, not a compile error, until `#[derive(Model)]` exists.
 
-1. **Rule, red then green:** show the insufficient-funds behavior in
-   `examples/bank/src/commands.rs`. Temporarily weaken the overdraft guard in
-   `withdraw()`; run `cargo run -q -p bank-triad -- check` to show the failure.
-   Restore it and rerun to show green. The existing rule already works; adding
-   another passing scenario alone would not honestly demonstrate red.
-2. **Live UI:** show the form and Maud view in `examples/bank-web/src/features/accounts/`.
-   Withdraw within the available balance in one window; watch both balances update.
-   Withdraw beyond the limit and show the domain error.
-3. **Tools catch drift:** temporarily rename a state field without updating its
-   usages; `cargo check -p bank-web` reports the Rust references to fix. Restore
-   it. A command/form field mismatch is caught by `cargo test -p bank-web`
-   (`assert_forms`); it is not yet a compile-time guarantee.
-4. **Agent handoff:** ask “Accounts can't go below -500.00; show a warning banner
-   when they get close.” Start with the two model queries above, then update the
-   rule, scenarios and view together. Validate with `scripts/check.sh` after the
-   edits; cold builds and agent implementation time are outside this rehearsal.
+**Step 3, in two browser windows:**
 
-Restore deliberate broken edits before continuing. #16 stays open for the timed
-fresh-project walkthrough and #9's remaining public API examples. The child work
-for notifications/forms is exercised by the live/form tests; #11 and #14 are
-complete in the branch notes, #12 has local browser results but awaits GitHub CI,
-and #13's implementation is complete with human timing still unverified.
+![Two windows on one task: window A sends a title over 80 characters and gets the domain error, then creates the task, which appears in window B; window B marks it done, which appears in window A](media/demo/two-windows.gif)
+
+Window A sends a title over 80 characters. The answer is the error from `decide`
+(`title must be 1 to 80 characters`); the form's own limit is still 200. Then A creates the task,
+and window B, open on the same URL, shows it without a reload. B marks it done, and A shows it
+done. Each window is a separate browser context. The caption bar was added for the recording.
+
+**Step 5, an AI agent,** is not recorded yet. Give the agent this prompt in the same project:
+
+> Add a Rename command for open tasks, with the same 80-character title rule. On an open
+> task's page, add a rename form, and show a warning banner when the title is within 10
+> characters of the limit.
+
+Expect it to start from the model (`cargo triad query scenarios_for Task.Create`,
+`cargo triad query ui_for Task.Create`), then change `decide`, `evolve` and `declaration()`
+together, add scenarios for Rename, and add the form and banner in `features/tasks/views.rs`.
+The project is done when `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`,
+`cargo test` and `cargo triad check --strict` all pass.
+
+Still open on #16: the step 5 recording, and a person timing the first run from
+`cargo triad new my-app --with web` to a working form and live view (under 15 minutes).
 
 ## What you get
 

@@ -11,8 +11,8 @@ Last checked against the code: 2026-12-08. 0.2.2 is on crates.io.
 Owner follow-ups: [AWS account/state/OIDC/apply decisions](infra.md#first-aws-deployment-justins-decisions-45),
 and the [0.2.0 release checklist](publishing.md#owner-decision-checklist-for-020-5).
 [ADR 0006](adr/0006-one-dev-explorer.md) is Accepted (option C).
-The [three-minute web rehearsal](web.md#three-minute-demo-walkthrough-16) does not
-close #16's fresh-project timing or #9's public API example gap.
+The [three-minute web demo](web.md#three-minute-demo-walkthrough-16) is recorded on a fresh
+0.2.2 project. #16 still needs the agent step recorded and a person's first-run timing.
 
 ## Works today
 
