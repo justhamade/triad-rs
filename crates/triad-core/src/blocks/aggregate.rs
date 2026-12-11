@@ -87,6 +87,7 @@ struct ErasedCommand<A: Aggregate> {
     emits: Vec<&'static str>,
     behaviors: Vec<StoredBehavior>,
     run: super::command::RunFn<A>,
+    typed: super::command::TypedFn<A>,
     input_note: Option<String>,
 }
 
@@ -215,6 +216,7 @@ impl<A: Aggregate> AggregateBlock<A> {
             emits: command.emits,
             behaviors: command.behaviors,
             run: command.run,
+            typed: command.typed,
             input_note: command.input_note,
         });
         self
@@ -287,6 +289,38 @@ impl<A: Aggregate> AggregateBlock<A> {
             Ok(events) => Ok(events),
             Err(RunFailure::Domain(error)) => Err(error),
             Err(RunFailure::Internal(message)) => panic!("{message}"),
+        }
+    }
+
+    /// [`dispatch`](Self::dispatch) for a command enum built by [`commands!`](crate::commands):
+    /// the input goes to its block by reference, with no JSON round trip.
+    ///
+    /// # Panics
+    ///
+    /// The same wiring bugs as [`dispatch`](Self::dispatch).
+    pub fn dispatch_typed<C>(
+        &self,
+        state: &A,
+        command: &C,
+        ctx: &Ctx,
+    ) -> Result<Vec<A::Event>, A::Error>
+    where
+        C: super::command::CommandVariant + Serialize,
+    {
+        let name = crate::Variants::variant(command);
+        let input = command.input();
+        let Some(handler) = self.commands.iter().find(|handler| handler.name == name) else {
+            panic!(
+                "command `{name}` is not on the `{}` block; add it with .command(..)",
+                A::NAME
+            );
+        };
+        match (handler.typed)(state, input, ctx) {
+            Some(Ok(events)) => Ok(events),
+            Some(Err(RunFailure::Domain(error))) => Err(error),
+            Some(Err(RunFailure::Internal(message))) => panic!("{message}"),
+            // The variant wraps another type than the block's `.input`: go through JSON.
+            None => self.dispatch(state, command, ctx),
         }
     }
 
@@ -454,6 +488,7 @@ impl<A: Aggregate> Clone for ErasedCommand<A> {
             emits: self.emits.clone(),
             behaviors: self.behaviors.clone(),
             run: Arc::clone(&self.run),
+            typed: Arc::clone(&self.typed),
             input_note: self.input_note.clone(),
         }
     }

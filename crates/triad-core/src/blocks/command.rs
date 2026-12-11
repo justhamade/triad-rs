@@ -3,6 +3,7 @@
 //! The block is a [`Command`] only after [`.decide`](CommandBuilder::decide). Until then the
 //! typestate keeps it off the aggregate.
 
+use std::any::Any;
 use std::marker::PhantomData;
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -78,6 +79,7 @@ pub struct Command<A: Aggregate, I> {
     pub(crate) emits: Vec<&'static str>,
     pub(crate) behaviors: Vec<StoredBehavior>,
     pub(crate) run: RunFn<A>,
+    pub(crate) typed: TypedFn<A>,
     pub(crate) input_note: Option<String>,
     _input: PhantomData<fn() -> I>,
 }
@@ -85,6 +87,41 @@ pub struct Command<A: Aggregate, I> {
 #[allow(type_alias_bounds)]
 pub(crate) type RunFn<A: Aggregate> =
     Arc<dyn Fn(&A, Value, &Ctx) -> Result<Vec<A::Event>, RunFailure<A>> + Send + Sync>;
+
+/// The same rule as [`RunFn`], called with the input itself instead of its JSON.
+///
+/// `None` when the value is not this command's input type; the caller then uses [`RunFn`].
+#[allow(type_alias_bounds)]
+pub(crate) type TypedFn<A: Aggregate> =
+    Arc<dyn Fn(&A, &dyn Any, &Ctx) -> Option<Result<Vec<A::Event>, RunFailure<A>>> + Send + Sync>;
+
+/// A command enum whose variants each wrap one input struct.
+///
+/// [`commands!`](crate::commands) implements it. [`crate::bind_aggregate`] then hands each
+/// command's input to its block as a reference, with no JSON round trip.
+///
+/// The block's command is found by the serde wire name ([`Variants::variant`](crate::Variants),
+/// so `#[serde(rename)]` counts), the same name the catalog, the gate and the runtime use.
+pub trait CommandVariant: crate::Variants {
+    /// The variant's input.
+    fn input(&self) -> &dyn Any;
+}
+
+/// Fails when `decide` returned an event its command does not list in `.emits()`.
+fn check_emits<A: Aggregate>(
+    events: &[A::Event],
+    allowed: &[&'static str],
+) -> Result<(), RunFailure<A>> {
+    for event in events {
+        let name = crate::naming::variant_name(event).unwrap_or_default();
+        if !allowed.contains(&name.as_str()) {
+            return Err(RunFailure::Internal(format!(
+                "emitted `{name}`, which this command does not list in .emits()"
+            )));
+        }
+    }
+    Ok(())
+}
 
 /// Why a typed `decide` did not produce events.
 pub(crate) enum RunFailure<A: Aggregate> {
@@ -238,28 +275,13 @@ where
     {
         let note = register_input::<I>(self.meta.name);
         let allowed = self.meta.emits.clone();
-        let run: RunFn<A> = Arc::new(move |state, input, ctx| {
-            let typed: I = serde_json::from_value(input).map_err(|error| {
-                RunFailure::Internal(format!("input was not the command body: {error}"))
-            })?;
-            match decide(state, &typed, ctx) {
-                Ok(event) => {
-                    let event = event.into();
-                    let value = serde_json::to_value(&event).map_err(|error| {
-                        RunFailure::Internal(format!("emitted event did not serialize: {error}"))
-                    })?;
-                    let name = super::phrase::event_name(&value).unwrap_or("");
-                    if !allowed.contains(&name) {
-                        return Err(RunFailure::Internal(format!(
-                            "emitted `{name}`, which this command does not list in .emits()"
-                        )));
-                    }
-                    Ok(vec![event])
-                }
-                Err(error) => Err(RunFailure::Domain(error)),
-            }
+        let decide = Arc::new(move |state: &A, input: &I, ctx: &Ctx| {
+            decide(state, input, ctx)
+                .map(|event| vec![event.into()])
+                .map_err(RunFailure::Domain)
+                .and_then(|events| check_emits::<A>(&events, &allowed).map(|()| events))
         });
-        finish(self.meta, run, note)
+        finish(self.meta, typed_pair(decide), note)
     }
 }
 
@@ -295,35 +317,45 @@ where
     {
         let note = register_input::<I>(self.meta.name);
         let allowed = self.meta.emits.clone();
-        let run: RunFn<A> = Arc::new(move |state, input, ctx| {
-            let typed: I = serde_json::from_value(input).map_err(|error| {
-                RunFailure::Internal(format!("input was not the command body: {error}"))
-            })?;
-            match decide(state, &typed, ctx) {
-                Ok(events) => {
-                    for event in &events {
-                        let value = serde_json::to_value(event).map_err(|error| {
-                            RunFailure::Internal(format!(
-                                "emitted event did not serialize: {error}"
-                            ))
-                        })?;
-                        let name = super::phrase::event_name(&value).unwrap_or("");
-                        if !allowed.contains(&name) {
-                            return Err(RunFailure::Internal(format!(
-                                "emitted `{name}`, which this command does not list in .emits()"
-                            )));
-                        }
-                    }
-                    Ok(events)
-                }
-                Err(error) => Err(RunFailure::Domain(error)),
-            }
+        let decide = Arc::new(move |state: &A, input: &I, ctx: &Ctx| {
+            decide(state, input, ctx)
+                .map_err(RunFailure::Domain)
+                .and_then(|events| check_emits::<A>(&events, &allowed).map(|()| events))
         });
-        finish(self.meta, run, note)
+        finish(self.meta, typed_pair(decide), note)
     }
 }
 
-fn finish<A, I>(meta: Meta, run: RunFn<A>, input_note: Option<String>) -> Command<A, I>
+/// The JSON entry point (routes, scenarios, hand-written enums) and the typed one, both calling
+/// the same rule.
+#[allow(clippy::type_complexity)]
+fn typed_pair<A, I>(
+    decide: Arc<dyn Fn(&A, &I, &Ctx) -> Result<Vec<A::Event>, RunFailure<A>> + Send + Sync>,
+) -> (RunFn<A>, TypedFn<A>)
+where
+    A: Aggregate,
+    I: DeserializeOwned + 'static,
+{
+    let by_json = Arc::clone(&decide);
+    let run: RunFn<A> = Arc::new(move |state, input, ctx| {
+        let typed: I = serde_json::from_value(input).map_err(|error| {
+            RunFailure::Internal(format!("input was not the command body: {error}"))
+        })?;
+        by_json(state, &typed, ctx)
+    });
+    let typed: TypedFn<A> = Arc::new(move |state, input, ctx| {
+        input
+            .downcast_ref::<I>()
+            .map(|input| decide(state, input, ctx))
+    });
+    (run, typed)
+}
+
+fn finish<A, I>(
+    meta: Meta,
+    (run, typed): (RunFn<A>, TypedFn<A>),
+    input_note: Option<String>,
+) -> Command<A, I>
 where
     A: Aggregate,
 {
@@ -336,6 +368,7 @@ where
         emits: meta.emits,
         behaviors: Vec::new(),
         run,
+        typed,
         input_note,
         _input: PhantomData,
     }
