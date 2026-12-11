@@ -32,8 +32,8 @@ pub use aggregate::{
     Aggregate, AggregateBlock, AggregateBuilder, BoundAggregate, NoEvolve, aggregate, cached,
 };
 pub use command::{
-    Behavior, BehaviorDraft, Command, CommandBuilder, Many, Missing, One, Set, command,
-    command_name,
+    Behavior, BehaviorDraft, Command, CommandBuilder, CommandVariant, Many, Missing, One, Set,
+    command, command_name,
 };
 pub use event::{Event, EventBlock, event};
 pub use phrase::TABLE as PHRASES;
@@ -52,6 +52,66 @@ pub use phrase::check_http;
 pub(crate) use phrase::check_outcome;
 pub(crate) use phrase::response_status;
 pub use process::ProcessModel;
+
+#[doc(hidden)]
+pub mod __dispatch {
+    //! Picks [`AggregateBlock::dispatch_typed`] for a [`CommandVariant`] enum and
+    //! [`AggregateBlock::dispatch`] for any other, at compile time (autoref specialization).
+
+    use serde::Serialize;
+
+    use super::{Aggregate, AggregateBlock, CommandVariant};
+    use crate::Ctx;
+
+    /// The command being dispatched.
+    pub struct Probe<'a, C>(pub &'a C);
+
+    /// Chosen when `C` is a `commands!` enum.
+    pub trait ByType<A: Aggregate> {
+        /// Runs the command.
+        #[allow(clippy::missing_errors_doc)]
+        fn run(
+            &self,
+            block: &AggregateBlock<A>,
+            state: &A,
+            ctx: &Ctx,
+        ) -> Result<Vec<A::Event>, A::Error>;
+    }
+
+    impl<A: Aggregate, C: CommandVariant + Serialize> ByType<A> for &Probe<'_, C> {
+        fn run(
+            &self,
+            block: &AggregateBlock<A>,
+            state: &A,
+            ctx: &Ctx,
+        ) -> Result<Vec<A::Event>, A::Error> {
+            block.dispatch_typed(state, self.0, ctx)
+        }
+    }
+
+    /// Chosen for any other serializable command enum.
+    pub trait ByJson<A: Aggregate> {
+        /// Runs the command.
+        #[allow(clippy::missing_errors_doc)]
+        fn run(
+            &self,
+            block: &AggregateBlock<A>,
+            state: &A,
+            ctx: &Ctx,
+        ) -> Result<Vec<A::Event>, A::Error>;
+    }
+
+    impl<A: Aggregate, C: Serialize> ByJson<A> for Probe<'_, C> {
+        fn run(
+            &self,
+            block: &AggregateBlock<A>,
+            state: &A,
+            ctx: &Ctx,
+        ) -> Result<Vec<A::Event>, A::Error> {
+            block.dispatch(state, self.0, ctx)
+        }
+    }
+}
 
 /// Builds the event enum and implements [`Event`](self::Event) for each payload.
 ///
@@ -98,6 +158,13 @@ macro_rules! commands {
         $vis enum $name {
             $($(#[$var_meta])* $variant($variant)),*
         }
+        impl $crate::blocks::CommandVariant for $name {
+            fn variant(&self) -> (&'static str, &dyn ::std::any::Any) {
+                match self {
+                    $($name::$variant(input) => (stringify!($variant), input)),*
+                }
+            }
+        }
         $(
             impl $crate::blocks::CommandInput<$name> for $variant {
                 fn into_command(self) -> $name {
@@ -141,8 +208,12 @@ macro_rules! bind_aggregate {
                 command: &Self::Command,
                 ctx: &$crate::Ctx,
             ) -> Result<Vec<Self::Event>, Self::Error> {
-                <$state as $crate::blocks::BoundAggregate>::bound_block()
-                    .dispatch(self, command, ctx)
+                // A `commands!` enum takes the typed path; a hand-written one goes through JSON.
+                // Method lookup on `&&Probe` prefers the `CommandVariant` impl when it applies.
+                #[allow(unused_imports)]
+                use $crate::blocks::__dispatch::{ByJson as _, ByType as _};
+                let block = <$state as $crate::blocks::BoundAggregate>::bound_block();
+                (&&$crate::blocks::__dispatch::Probe(command)).run(block, self, ctx)
             }
 
             fn evolve(&mut self, event: &Self::Event) {
