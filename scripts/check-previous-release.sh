@@ -22,5 +22,8 @@ cargo test --locked -p triad-rs-store-postgres --test previous_release -- --igno
 echo "Running unchanged Postgres tests from $release against the current schema"
 (
     cd "$previous"
-    cargo test --locked -p triad-rs-store-postgres
+    # A target directory of its own. Cargo names a path crate's artifacts by its path relative
+    # to the workspace, and `git archive` gives the release's files the tag's (older) mtime, so
+    # in the shared directory the release's tests could link this branch's `bank` and fail.
+    CARGO_TARGET_DIR="$CARGO_TARGET_DIR/previous-release" cargo test --locked -p triad-rs-store-postgres
 )
