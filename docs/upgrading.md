@@ -1,6 +1,6 @@
 # Upgrading from 0.1.0 to 0.2.0
 
-0.2.0 is a breaking release and **it is published**. A `cargo-triad` built from this repository pins new projects at `=0.2.4`. `cargo triad new --version 0.1.0` keeps the 0.1.0 crates, and `--git` or `--path-to-triad` uses this tree.
+0.2.0 is a breaking release and **it is published**. A `cargo-triad` built from this repository pins new projects at `=0.2.5`. `cargo triad new --version 0.1.0` keeps the 0.1.0 crates, and `--git` or `--path-to-triad` uses this tree.
 
 `ExecError` and `StoreError` are exhaustive enums. A `match` that listed every variant in 0.1.0 does not compile against 0.2.0 until it handles the new ones. `EventDecl` and `ExecuteOptions` grew fields, so a struct literal that named every field does not compile; the constructors (`EventDecl::new`, `ExecuteOptions::at_version`, `retrying`, `idempotent`) do.
 
