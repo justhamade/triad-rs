@@ -99,9 +99,12 @@ pub(crate) type TypedFn<A: Aggregate> =
 ///
 /// [`commands!`](crate::commands) implements it. [`crate::bind_aggregate`] then hands each
 /// command's input to its block as a reference, with no JSON round trip.
-pub trait CommandVariant {
-    /// The variant's wire name and its input.
-    fn variant(&self) -> (&'static str, &dyn Any);
+///
+/// The block's command is found by the serde wire name ([`Variants::variant`](crate::Variants),
+/// so `#[serde(rename)]` counts), the same name the catalog, the gate and the runtime use.
+pub trait CommandVariant: crate::Variants {
+    /// The variant's input.
+    fn input(&self) -> &dyn Any;
 }
 
 /// Fails when `decide` returned an event its command does not list in `.emits()`.

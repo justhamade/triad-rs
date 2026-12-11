@@ -159,9 +159,9 @@ macro_rules! commands {
             $($(#[$var_meta])* $variant($variant)),*
         }
         impl $crate::blocks::CommandVariant for $name {
-            fn variant(&self) -> (&'static str, &dyn ::std::any::Any) {
+            fn input(&self) -> &dyn ::std::any::Any {
                 match self {
-                    $($name::$variant(input) => (stringify!($variant), input)),*
+                    $($name::$variant(input) => input),*
                 }
             }
         }

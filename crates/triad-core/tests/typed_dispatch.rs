@@ -156,3 +156,53 @@ fn typed_and_json_dispatch_agree() {
         Ok(vec![MeterEvent::WasReset(WasReset {})])
     );
 }
+
+/// The same input as `Tap` under another type, sent as the wire name `Tap`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+struct TapAlias {
+    times: u32,
+}
+
+triad_core::commands! {
+    /// Variants renamed with serde: the wire name, not the Rust name, finds the block's command.
+    enum RenamedCommand for Meter {
+        #[serde(rename = "Knock")]
+        Tap,
+        #[serde(rename = "Tap")]
+        TapAlias,
+    }
+}
+
+fn knocker() -> AggregateBlock<Meter> {
+    aggregate::<Meter>().evolve(|_, _| {}).command(
+        command::<Meter>("Knock")
+            .input::<Tap>()
+            .emits::<Tapped>()
+            .decide(|_meter, input| Ok(Tapped { times: input.times })),
+    )
+}
+
+#[test]
+fn a_renamed_variant_finds_its_command_by_the_wire_name() {
+    let block = knocker();
+    let state = <Meter as Aggregate>::initial();
+    let ctx = Ctx::new(0);
+    let command = RenamedCommand::Tap(Tap { times: 4 });
+    let before = SERIALIZED.load(Ordering::SeqCst);
+    let typed = block.dispatch_typed(&state, &command, &ctx);
+    assert_eq!(SERIALIZED.load(Ordering::SeqCst), before);
+    assert_eq!(typed, Ok(vec![MeterEvent::Tapped(Tapped { times: 4 })]));
+    assert_eq!(typed, block.dispatch(&state, &command, &ctx));
+}
+
+#[test]
+fn an_input_of_another_type_falls_back_to_json() {
+    let block = meter();
+    let state = <Meter as Aggregate>::initial();
+    let ctx = Ctx::new(0);
+    let command = RenamedCommand::TapAlias(TapAlias { times: 5 });
+    assert_eq!(
+        block.dispatch_typed(&state, &command, &ctx),
+        Ok(vec![MeterEvent::Tapped(Tapped { times: 5 })])
+    );
+}

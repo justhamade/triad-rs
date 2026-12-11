@@ -307,7 +307,8 @@ impl<A: Aggregate> AggregateBlock<A> {
     where
         C: super::command::CommandVariant + Serialize,
     {
-        let (name, input) = command.variant();
+        let name = crate::Variants::variant(command);
+        let input = command.input();
         let Some(handler) = self.commands.iter().find(|handler| handler.name == name) else {
             panic!(
                 "command `{name}` is not on the `{}` block; add it with .command(..)",
