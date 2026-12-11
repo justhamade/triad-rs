@@ -1031,7 +1031,10 @@ mod tests {
             serde_json::json!({ "Open": { "owner": "ada", "overdraft_limit_cents": 500 } })
         );
         let command: bank::AccountCommand = serde_json::from_value(value).unwrap();
-        assert!(matches!(command, bank::AccountCommand::Open { .. }));
+        assert!(matches!(
+            command,
+            bank::AccountCommand::Open(bank::Open { .. })
+        ));
     }
 
     #[test]

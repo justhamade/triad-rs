@@ -583,8 +583,9 @@ pub trait Aggregate:
     /// Error enum (public API: serialized into problem+json and described in the catalog).
     type Error: DomainError + Serialize + JsonSchema;
 
-    /// The state before any event. Model lifecycle explicitly (`Status::New`, or an enum with a
-    /// `New` variant) rather than with `Option`.
+    /// The state before any event. Model lifecycle explicitly rather than with `Option`: a
+    /// `Status::New` field, or, when phases carry different data, a state enum whose `New`
+    /// variant is the initial state (see "Enum state" in `docs/patterns.md`).
     fn initial() -> Self;
 
     /// Pure decision. No clocks, randomness, I/O: use `ctx` and the command for inputs.

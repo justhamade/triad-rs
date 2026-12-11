@@ -620,10 +620,10 @@ async fn a_form_at_a_stale_version_is_a_conflict_and_shows_the_saved_state() {
     runtime
         .execute::<Account>(
             &"a1".to_owned(),
-            &AccountCommand::Open {
+            &AccountCommand::Open(bank::Open {
                 owner: "ada".into(),
                 overdraft_limit_cents: 0,
-            },
+            }),
             &Ctx::new(0),
         )
         .await
@@ -1018,10 +1018,10 @@ async fn deposit(store: &Arc<MemoryStore>, cents: u64) {
         runtime
             .execute::<Account>(
                 &id,
-                &AccountCommand::Open {
+                &AccountCommand::Open(bank::Open {
                     owner: "ada".into(),
                     overdraft_limit_cents: 0,
-                },
+                }),
                 &Ctx::default(),
             )
             .await
@@ -1030,9 +1030,9 @@ async fn deposit(store: &Arc<MemoryStore>, cents: u64) {
     runtime
         .execute::<Account>(
             &id,
-            &AccountCommand::Deposit {
+            &AccountCommand::Deposit(bank::Deposit {
                 amount_cents: NonZeroU64::new(cents).expect("cents"),
-            },
+            }),
             &Ctx::default(),
         )
         .await

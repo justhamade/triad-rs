@@ -13,10 +13,10 @@ fn nz(v: u64) -> NonZeroU64 {
 }
 
 fn open() -> AccountCommand {
-    AccountCommand::Open {
+    AccountCommand::Open(bank::Open {
         owner: "alice".into(),
         overdraft_limit_cents: 0,
-    }
+    })
 }
 
 #[tokio::test]
@@ -26,16 +26,16 @@ async fn event_sourced_commands_append_events_and_reload() {
     let ctx = Ctx::default();
     let opened = rt.execute::<Account>(&id, &open(), &ctx).await.unwrap();
     assert_eq!(opened.version, 1);
-    let deposit = AccountCommand::Deposit {
+    let deposit = AccountCommand::Deposit(bank::Deposit {
         amount_cents: nz(500),
-    };
+    });
     let done = rt.execute::<Account>(&id, &deposit, &ctx).await.unwrap();
     assert_eq!(done.version, 2);
     assert_eq!(
         done.events,
-        [AccountEvent::Deposited {
+        [AccountEvent::Deposited(bank::Deposited {
             amount_cents: nz(500)
-        }]
+        })]
     );
     let loaded = rt.load::<Account>(&id).await.unwrap();
     assert_eq!((loaded.version, loaded.state.balance_cents), (2, 500));
@@ -47,9 +47,9 @@ async fn event_sourced_commands_append_events_and_reload() {
 async fn domain_errors_carry_their_code_and_save_nothing() {
     let rt = Runtime::new(&bank::app(), MemoryStore::new());
     let id = "acc-2".to_owned();
-    let withdraw = AccountCommand::Withdraw {
+    let withdraw = AccountCommand::Withdraw(bank::Withdraw {
         amount_cents: nz(1),
-    };
+    });
     let err = rt
         .execute::<Account>(&id, &withdraw, &Ctx::default())
         .await
@@ -115,9 +115,9 @@ async fn an_event_sourced_stream_replays_to_any_version() {
     let ctx = Ctx::default();
     rt.execute::<Account>(&id, &open(), &ctx).await.unwrap();
     for cents in [500, 250] {
-        let deposit = AccountCommand::Deposit {
+        let deposit = AccountCommand::Deposit(bank::Deposit {
             amount_cents: nz(cents),
-        };
+        });
         rt.execute::<Account>(&id, &deposit, &ctx).await.unwrap();
     }
 

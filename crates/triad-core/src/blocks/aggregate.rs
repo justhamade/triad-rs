@@ -518,7 +518,11 @@ pub trait BoundAggregate: Aggregate {
 /// Builds `block` once per aggregate type and returns a clone of that block.
 ///
 /// Every call takes a process-wide lock and copies the whole block. [`crate::bind_aggregate`]
-/// no longer calls it; it uses [`BoundAggregate`], which does neither.
+/// no longer calls it; it uses [`BoundAggregate`], which does neither. It will be removed in 0.3.
+#[deprecated(
+    since = "0.2.5",
+    note = "use `bind_aggregate!`, whose `BoundAggregate::bound_block` borrows the block without a lock or a copy"
+)]
 pub fn cached<A>(build: fn() -> AggregateBlock<A>) -> AggregateBlock<A>
 where
     A: Aggregate + 'static,

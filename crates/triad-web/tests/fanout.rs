@@ -172,10 +172,10 @@ async fn until(body: &mut Body, needle: &str) -> String {
 }
 
 async fn open_account(commands: &Runtime<Arc<MemoryStore>>) {
-    let open = AccountCommand::Open {
+    let open = AccountCommand::Open(bank::Open {
         owner: "ada".into(),
         overdraft_limit_cents: 0,
-    };
+    });
     commands
         .execute::<Account>(&"a1".to_owned(), &open, &Ctx::default())
         .await
@@ -183,9 +183,9 @@ async fn open_account(commands: &Runtime<Arc<MemoryStore>>) {
 }
 
 async fn deposit(commands: &Runtime<Arc<MemoryStore>>, cents: u64) {
-    let deposit = AccountCommand::Deposit {
+    let deposit = AccountCommand::Deposit(bank::Deposit {
         amount_cents: NonZeroU64::new(cents).expect("cents"),
-    };
+    });
     commands
         .execute::<Account>(&"a1".to_owned(), &deposit, &Ctx::default())
         .await

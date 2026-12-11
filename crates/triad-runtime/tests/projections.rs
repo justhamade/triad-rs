@@ -185,10 +185,10 @@ async fn inline_is_refused_and_a_command_still_commits_once() {
     runtime
         .execute::<bank::Account>(
             &id,
-            &bank::AccountCommand::Open {
+            &bank::AccountCommand::Open(bank::Open {
                 owner: "ada".into(),
                 overdraft_limit_cents: 0,
-            },
+            }),
             &triad_core::Ctx::new(1),
         )
         .await

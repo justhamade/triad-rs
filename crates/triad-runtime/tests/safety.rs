@@ -390,19 +390,19 @@ async fn decide_and_evolve_panics_become_triad_internal_and_save_nothing() {
 async fn expected_version_conflicts_before_decide() {
     let rt = Runtime::new(&bank::app(), MemoryStore::new());
     let id = "acc".to_owned();
-    let open = AccountCommand::Open {
+    let open = AccountCommand::Open(bank::Open {
         owner: "ada".into(),
         overdraft_limit_cents: 0,
-    };
+    });
     rt.execute::<Account>(&id, &open, &Ctx::default())
         .await
         .unwrap();
     let err = rt
         .execute_with::<Account>(
             &id,
-            &AccountCommand::Deposit {
+            &AccountCommand::Deposit(bank::Deposit {
                 amount_cents: nz(10),
-            },
+            }),
             &Ctx::default(),
             ExecuteOptions::at_version(0),
         )
@@ -413,9 +413,9 @@ async fn expected_version_conflicts_before_decide() {
     let done = rt
         .execute_with::<Account>(
             &id,
-            &AccountCommand::Deposit {
+            &AccountCommand::Deposit(bank::Deposit {
                 amount_cents: nz(10),
-            },
+            }),
             &Ctx::default(),
             ExecuteOptions::at_version(1),
         )
@@ -520,10 +520,10 @@ async fn a_conflict_from_a_race_is_retried_and_saves_once() {
     let done = rt
         .execute_with::<Account>(
             &"acc".to_owned(),
-            &AccountCommand::Open {
+            &AccountCommand::Open(bank::Open {
                 owner: "ada".into(),
                 overdraft_limit_cents: 0,
-            },
+            }),
             &Ctx::default(),
             ExecuteOptions::retrying(RetryPolicy {
                 attempts: 3,
@@ -554,10 +554,10 @@ async fn the_log_records_both_persistence_modes_and_command_metadata() {
         .with_correlation_id("corr-1");
     rt.execute::<Account>(
         &"acc".to_owned(),
-        &AccountCommand::Open {
+        &AccountCommand::Open(bank::Open {
             owner: "ada".into(),
             overdraft_limit_cents: 0,
-        },
+        }),
         &ctx,
     )
     .await
@@ -584,7 +584,7 @@ impl Policy for OpenedToLedger {
     type Source = Account;
     fn react(event: &AccountEvent, ctx: &triad_runtime::PolicyContext<'_>) -> Vec<Intent> {
         match event {
-            AccountEvent::Opened { owner, .. } => vec![Intent {
+            AccountEvent::Opened(bank::Opened { owner, .. }) => vec![Intent {
                 aggregate: Ledger::NAME,
                 id: owner.clone(),
                 command: json!({
@@ -604,10 +604,10 @@ async fn two_apps_share_one_store_and_a_policy_reads_the_log() {
     accounts
         .execute::<Account>(
             &"acc".to_owned(),
-            &AccountCommand::Open {
+            &AccountCommand::Open(bank::Open {
                 owner: "ada".into(),
                 overdraft_limit_cents: 0,
-            },
+            }),
             &Ctx::default().with_tenant("acme"),
         )
         .await

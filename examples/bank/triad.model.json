@@ -3,7 +3,7 @@
   "generator": "triad-rs 0.2.4",
   "language": "rust",
   "app": "bank",
-  "model_hash": "fnv1a64:fa5b5dfeb81ebd38",
+  "model_hash": "fnv1a64:27694d31a3362170",
   "aggregates": [
     {
       "name": "Account",
@@ -66,30 +66,66 @@
           "type": "object"
         },
         "command": {
-          "description": "Commands accepted by [`Account`].\n\n`Variants` adds `AccountCommand::DEPOSIT` and friends, so web forms name commands without typos.\nThe variants stay struct-shaped: that is the JSON the compatibility route and the forms already send.",
+          "$defs": {
+            "Deposit": {
+              "description": "Deposit funds.",
+              "properties": {
+                "amount_cents": {
+                  "description": "Strictly positive amount in cents.",
+                  "format": "uint64",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "amount_cents"
+              ],
+              "type": "object"
+            },
+            "Open": {
+              "description": "Open the account with an overdraft limit.",
+              "properties": {
+                "overdraft_limit_cents": {
+                  "description": "Allowed overdraft in cents.",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "owner": {
+                  "description": "Owner reference.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "owner",
+                "overdraft_limit_cents"
+              ],
+              "type": "object"
+            },
+            "Withdraw": {
+              "description": "Withdraw funds.",
+              "properties": {
+                "amount_cents": {
+                  "description": "Strictly positive amount in cents.",
+                  "format": "uint64",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "amount_cents"
+              ],
+              "type": "object"
+            }
+          },
+          "description": "Commands accepted by [`Account`].\n\n`Variants` (derived by `commands!`) adds `AccountCommand::DEPOSIT` and friends, so web\nforms name commands without typos.",
           "oneOf": [
             {
               "additionalProperties": false,
               "description": "Open the account with an overdraft limit.",
               "properties": {
                 "Open": {
-                  "properties": {
-                    "overdraft_limit_cents": {
-                      "description": "Allowed overdraft in cents.",
-                      "format": "uint64",
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "owner": {
-                      "description": "Owner reference.",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "owner",
-                    "overdraft_limit_cents"
-                  ],
-                  "type": "object"
+                  "$ref": "#/$defs/Open"
                 }
               },
               "required": [
@@ -102,18 +138,7 @@
               "description": "Deposit funds.",
               "properties": {
                 "Deposit": {
-                  "properties": {
-                    "amount_cents": {
-                      "description": "Strictly positive amount in cents.",
-                      "format": "uint64",
-                      "minimum": 1,
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "amount_cents"
-                  ],
-                  "type": "object"
+                  "$ref": "#/$defs/Deposit"
                 }
               },
               "required": [
@@ -126,18 +151,7 @@
               "description": "Withdraw funds.",
               "properties": {
                 "Withdraw": {
-                  "properties": {
-                    "amount_cents": {
-                      "description": "Strictly positive amount in cents.",
-                      "format": "uint64",
-                      "minimum": 1,
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "amount_cents"
-                  ],
-                  "type": "object"
+                  "$ref": "#/$defs/Withdraw"
                 }
               },
               "required": [
@@ -149,6 +163,58 @@
           "title": "AccountCommand"
         },
         "event": {
+          "$defs": {
+            "Deposited": {
+              "description": "Funds were deposited.",
+              "properties": {
+                "amount_cents": {
+                  "description": "Amount in cents.",
+                  "format": "uint64",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "amount_cents"
+              ],
+              "type": "object"
+            },
+            "Opened": {
+              "description": "The account was opened.",
+              "properties": {
+                "overdraft_limit_cents": {
+                  "description": "Allowed overdraft in cents.",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "owner": {
+                  "description": "Owner reference.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "owner",
+                "overdraft_limit_cents"
+              ],
+              "type": "object"
+            },
+            "Withdrawn": {
+              "description": "Funds were withdrawn.",
+              "properties": {
+                "amount_cents": {
+                  "description": "Amount in cents.",
+                  "format": "uint64",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "amount_cents"
+              ],
+              "type": "object"
+            }
+          },
           "description": "Events emitted by [`crate::Account`].",
           "oneOf": [
             {
@@ -156,23 +222,7 @@
               "description": "The account was opened.",
               "properties": {
                 "Opened": {
-                  "properties": {
-                    "overdraft_limit_cents": {
-                      "description": "Allowed overdraft in cents.",
-                      "format": "uint64",
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "owner": {
-                      "description": "Owner reference.",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "owner",
-                    "overdraft_limit_cents"
-                  ],
-                  "type": "object"
+                  "$ref": "#/$defs/Opened"
                 }
               },
               "required": [
@@ -185,18 +235,7 @@
               "description": "Funds were deposited.",
               "properties": {
                 "Deposited": {
-                  "properties": {
-                    "amount_cents": {
-                      "description": "Amount in cents.",
-                      "format": "uint64",
-                      "minimum": 1,
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "amount_cents"
-                  ],
-                  "type": "object"
+                  "$ref": "#/$defs/Deposited"
                 }
               },
               "required": [
@@ -209,18 +248,7 @@
               "description": "Funds were withdrawn.",
               "properties": {
                 "Withdrawn": {
-                  "properties": {
-                    "amount_cents": {
-                      "description": "Amount in cents.",
-                      "format": "uint64",
-                      "minimum": 1,
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "amount_cents"
-                  ],
-                  "type": "object"
+                  "$ref": "#/$defs/Withdrawn"
                 }
               },
               "required": [

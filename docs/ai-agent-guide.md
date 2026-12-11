@@ -146,7 +146,7 @@ Where the code differs from the prototype in the ADR:
 
 - Command names are the serde wire names (`Withdraw`), which are PascalCase. `"withdraw"` fails the existing name gate and would rename `Account.Withdraw`.
 - One `.emits` makes `decide` return that event. A second `.emits` makes `decide` return `Vec<Event>`, checked at run time like undeclared behaviour. `.decide_with_ctx` passes `Ctx`.
-- `events!` / `commands!` build externally tagged newtype enums (same JSON as a struct variant). Bank keeps struct variants so `AccountEvent::Opened { owner, .. }` across the workspace still matches. Stored JSON is unchanged.
+- `events!` / `commands!` build externally tagged newtype enums (same JSON as a struct variant), so each payload struct is written once. Bank and Pawtrace use them: match `AccountEvent::Opened(Opened { owner, .. })`. Stored JSON is unchanged.
 - The legacy trait is not deprecated yet. Ledger, tasks and dunning still use it through 0.3. Deprecate it once they move. Do not remove it in 0.2.
 - `App::projection::<T>(lifecycle)` keeps its name. A block uses `App::projection_block`.
 - Query `authorize` takes `HeaderView` and returns `blocks::Problem`, not axum types, so the domain crate stays free of HTTP crates. `Api::query` maps that to problem+json.

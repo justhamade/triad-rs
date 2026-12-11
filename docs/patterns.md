@@ -49,6 +49,56 @@ moving from `String` to a newtype does not change stored data. The catalog's id 
 type's name and doc comment. For a format, make `FromStr` return an error and parse there: the
 HTTP route calls `FromStr` on the path segment, and a bad id is rejected before `decide` runs.
 
+## Enum state
+
+Most examples keep the aggregate as a struct with a `status` field. That works, but every
+field exists in every status: an order has `lines` while still `New`, and a rule that forgets
+to check the status reads a value that means nothing yet.
+
+When the phases carry different data, make the state an enum. Separate structs per phase
+(`DraftOrder`, `SubmittedOrder`) do not fit event sourcing, because replay folds every event
+into one type that starts at `initial()`. An enum is that one type:
+
+```rust
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub enum Subscription {
+    New,
+    Trial { ends_ms: i64 },
+    Suspended,
+    Ended,
+}
+
+fn initial() -> Self {
+    Self::New
+}
+
+fn decide(&self, command: &SubscriptionCommand, _ctx: &Ctx) -> Result<Vec<SubscriptionEvent>, SubscriptionError> {
+    match (self, command) {
+        (Self::New, StartTrial { ends_ms }) => Ok(vec![SubscriptionEvent::TrialStarted { ends_ms: *ends_ms }]),
+        (_, StartTrial { .. }) => Err(SubscriptionError::AlreadyStarted),
+        (Self::Trial { .. }, Suspend) => Ok(vec![SubscriptionEvent::Suspended]),
+        // ...
+    }
+}
+```
+
+`decide` matches `(state, command)`, and a field is only in scope in the phase that has it, so
+no rule can read a trial end on a subscription that never started. The compiler checks that
+every command is matched, but a catch-all arm such as `(_, Suspend)` also covers any phase you
+add later, so look at those arms again when you add a variant. `evolve` still has to be total: an
+event that does not fit the current phase (which only bad history can produce) should leave the
+state alone or move it somewhere defined, never panic. `examples/dunning` (`Subscription`) uses
+this shape. The catalog and the runtime need nothing extra.
+
+Three costs to weigh. A state-stored aggregate keeps its state as JSON, so changing a struct to
+an enum changes the stored rows, and you need a data migration. Do not count on `check --against`
+to catch it: it compares the state only when the aggregate publishes `state_schema()` (the
+`Aggregate` trait returns `None` by default, as dunning does), and even then it looks for new
+required fields and changed property types, not a struct turning into an enum. Results cached
+under an idempotency key hold the old state too; replaying one after the change fails as
+`triad.corrupt` instead of returning it. And a web view matches `view.state` itself instead of
+`view.state.status`.
+
 ## Event evolution
 
 Stored events are immutable. `cargo triad check --against triad.model.json` compares the code's
@@ -323,6 +373,36 @@ input is one of that aggregate's command inputs (`commands!` implements `Command
 so the command name comes from the type, and an input for another aggregate does not compile.
 `ctx.send::<Aggregate, Input>` is deprecated: it looked the name up in a process-wide registry
 and sent `"Unregistered"` when no block had registered the input yet.
+
+`ProcessRunner` runs process blocks. Give it a checkpoint name, the processes, and a route for
+every aggregate they send to:
+
+```rust
+let runner = ProcessRunner::new("shop.processes", shop::processes::all())
+    .route::<Order>()
+    .route::<Payment>();
+let step = runner.step(&runtime, &now_ms).await?; // or catch_up
+```
+
+Each command runs with the key `{process}:{event id}:{index}`, so reading an event twice sends
+each command once. The runner sets `actor` to `process:{name}`, copies the tenant and
+correlation id from the cause, and sets `causation_id` to the cause's event id; `.context(..)`
+adjusts that. What happens to each command:
+
+| Outcome | What the runner does |
+|---|---|
+| Ran, or a domain error or invariant refused it | Answered. Logs a refusal at `info` and moves on |
+| `triad.conflict` | Retries with `.retry(RetryPolicy)` (3 attempts by default). Still conflicting: as a store failure |
+| `triad.store_unavailable` | Stops. The checkpoint stays before that event and `step` returns `ProcessError::Retry` |
+| No route, an id or command that does not decode, an undeclared event or error, a panic, a reused key | Cannot succeed as written. Logs at `error`, lists it in `ProcessStep::skipped`, moves on |
+
+Before `react` runs, the runner upcasts the event to its current schema, as `execute` does. An
+event the process still cannot decode is logged at `error`, listed in `ProcessStep::undecodable`,
+and passed over. The checkpoint only moves forward, so two runners sharing one checkpoint cannot
+wind it back.
+
+Skipped commands are not stored yet; read them from the step's report or the log. Pawtrace's
+driver (`demo/pawtrace/pawtrace-web/src/driver.rs`) uses the runner.
 
 `drive_policy` does not itself call `Runtime::execute`. The closure does, which keeps a policy
 from hiding a write inside `decide`. The dunning saga test

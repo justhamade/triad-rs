@@ -98,17 +98,17 @@ async fn runtime_round_trip_for_both_persistence_modes() {
     let Some(store) = store().await else { return };
     let bank_rt = Runtime::new(&bank::app(), store.clone());
     let id = unique("bank");
-    let open = AccountCommand::Open {
+    let open = AccountCommand::Open(bank::Open {
         owner: "alice".into(),
         overdraft_limit_cents: 0,
-    };
+    });
     bank_rt
         .execute::<Account>(&id, &open, &Ctx::default())
         .await
         .unwrap();
-    let deposit = AccountCommand::Deposit {
+    let deposit = AccountCommand::Deposit(bank::Deposit {
         amount_cents: NonZeroU64::new(250).unwrap(),
-    };
+    });
     let done = bank_rt
         .execute::<Account>(&id, &deposit, &Ctx::default())
         .await
@@ -555,10 +555,10 @@ async fn an_idempotency_key_commits_once_and_rejects_a_different_command() {
     };
     let rt = std::sync::Arc::new(Runtime::new(&bank::app(), store));
     let id = unique("idem");
-    let open = AccountCommand::Open {
+    let open = AccountCommand::Open(bank::Open {
         owner: "ada".into(),
         overdraft_limit_cents: 0,
-    };
+    });
     let options = ExecuteOptions::idempotent(format!("open-{id}"));
     let first_ctx = Ctx::new(0);
     let second_ctx = Ctx::new(1);
@@ -571,10 +571,10 @@ async fn an_idempotency_key_commits_once_and_rejects_a_different_command() {
     assert_eq!(left.version, 1);
     assert_eq!(right.version, 1);
     assert_eq!(rt.load::<Account>(&id).await.unwrap().version, 1);
-    let other = AccountCommand::Open {
+    let other = AccountCommand::Open(bank::Open {
         owner: "bob".into(),
         overdraft_limit_cents: 0,
-    };
+    });
     let err = rt
         .execute_with::<Account>(&id, &other, &Ctx::new(2), options)
         .await
@@ -610,10 +610,10 @@ async fn timers_follow_the_caller_clock_and_projections_checkpoint() {
     let rt = Runtime::new(&bank::app(), store);
     rt.execute::<Account>(
         &id,
-        &AccountCommand::Open {
+        &AccountCommand::Open(bank::Open {
             owner: "ada".into(),
             overdraft_limit_cents: 0,
-        },
+        }),
         &Ctx::new(0),
     )
     .await
@@ -830,10 +830,10 @@ async fn changes_wake_after_a_commit_and_readers_catch_up_with_read_all() {
 
     let rt = Runtime::new(&bank::app(), store.clone());
     let id = unique("live");
-    let open = AccountCommand::Open {
+    let open = AccountCommand::Open(bank::Open {
         owner: "ada".into(),
         overdraft_limit_cents: 0,
-    };
+    });
     rt.execute::<Account>(&id, &open, &Ctx::new(0))
         .await
         .unwrap();
