@@ -206,12 +206,12 @@ const JOURNEYS: &[Journey] = &[
                 title: "A process reacts",
                 body: &[
                     "The cart knows nothing about stock. The `stock` process sees `ItemAdded` and sends `Product.Reserve` to that product. A process is a pure function from an event to commands.",
-                    "The driver loop runs every process over each new event. Each command it sends has a key made of the process, the event and the command's index, so an event delivered twice sends nothing twice.",
+                    "triad-rs's `ProcessRunner` runs every process over each new event, with a route to each aggregate a process may send to. Each command it sends has a key made of the process, the event and the command's index, so an event delivered twice sends nothing twice. A conflict is retried, and when the store fails the runner stops before that event and sends its commands again on the next pass.",
                 ],
                 stages: &[Process],
                 code: &[
                     ("tour-stock-reserve", "The stock process"),
-                    ("tour-driver", "The driver runs the processes"),
+                    ("tour-driver", "The runner and its routes"),
                 ],
             },
             Step {

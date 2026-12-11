@@ -1,19 +1,19 @@
-//! Runs Pawtrace's processes: reads the event log after a checkpoint, asks every process what
-//! each event should send, and executes those commands. The domain's processes are pure
-//! functions; this loop is the only place they touch the store.
+//! Runs Pawtrace's processes with [`ProcessRunner`]: it reads the event log after a
+//! checkpoint, asks every process what each event should send, and executes those commands.
+//! The domain's processes are pure functions; the runner is the only place they touch the store.
 //!
-//! Delivery is at least once (the checkpoint is written after a batch), so every command runs
-//! with an idempotency key made from the process, the event id and the command's index. A
-//! command sent twice runs once.
+//! Delivery is at least once, so every command runs with an idempotency key made from the
+//! process, the event id and the command's index. A command sent twice runs once. A conflict
+//! is retried, and a store failure stops the step before that event, so no step is lost.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
 
 use serde_json::Value;
-use triad_core::blocks::{CommandIntent, Process};
+use triad_core::blocks::CommandIntent;
 use triad_core::{Aggregate, Ctx};
 use triad_http::Shared;
-use triad_runtime::{ExecuteOptions, LogRecord, Store};
+use triad_runtime::{LogRecord, ProcessError, ProcessRunner, Store};
 use triad_web::Shutdown;
 
 use crate::accounts::Accounts;
@@ -27,6 +27,26 @@ pub const CHECKPOINT: &str = "pawtrace.processes";
 
 /// Records read per pass.
 const BATCH: u32 = 200;
+
+/// The runner for every Pawtrace process, with a route to each aggregate they send to.
+#[must_use]
+pub fn runner<S: Store + 'static>() -> ProcessRunner<S> {
+    // region: tour-driver
+    ProcessRunner::new(CHECKPOINT, pawtrace::processes::all())
+        .batch(BATCH)
+        .route::<product::Product>()
+        .route::<cart::Cart>()
+        .route::<order::Order>()
+        .route::<payment::Payment>()
+        .route::<customer::Customer>()
+        .route::<follow_up::FollowUp>()
+        .route::<supplier::Supplier>()
+        .route::<staff::Staff>()
+        .route::<purchase_order::PurchaseOrder>()
+        // Pawtrace's access rules let the `process` tenant run process-only commands.
+        .context(|ctx, _process, _cause| ctx.tenant = Some("process".into()))
+    // endregion
+}
 
 /// How long to sleep when the store cannot notify.
 const POLL_EVERY: Duration = Duration::from_millis(250);
@@ -73,7 +93,7 @@ fn env_u64(name: &str, default: u64) -> u64 {
 
 /// Runs until `shutdown` fires.
 pub async fn run<S: Store + 'static>(runtime: Shared<S>, shutdown: Shutdown) {
-    let processes = pawtrace::processes::all();
+    let runner = runner();
     let mut changes = runtime.store().changes();
     let mut payments = PaymentWatch::default();
     // Starts at 0 in this process. `pawtrace.processes` is already past older events after a
@@ -84,13 +104,16 @@ pub async fn run<S: Store + 'static>(runtime: Shared<S>, shutdown: Shutdown) {
             return;
         }
         let config = payment_config();
-        let stepped = step(&runtime, &processes, &now_ms).await;
+        let stepped = step(&runtime, &runner, &now_ms).await;
         let settled = settle_due(&runtime, &now_ms, &config, &mut payments).await;
         let synced = sync_staff_roles(&runtime, Accounts::shared(), &mut roles).await;
         match (stepped, settled, synced) {
             (Ok(n), Ok(p), Ok(r)) if n > 0 || p > 0 || r > 0 => continue,
-            (Err(error), _, _) | (_, Err(error), _) | (_, _, Err(error)) => {
-                tracing::warn!(%error, "process driver could not read the log; retrying")
+            (Err(error), _, _) => {
+                tracing::warn!(%error, "process step stopped; it resumes from that event");
+            }
+            (_, Err(error), _) | (_, _, Err(error)) => {
+                tracing::warn!(%error, "process driver could not read the log; retrying");
             }
             _ => {}
         }
@@ -113,31 +136,15 @@ pub async fn run<S: Store + 'static>(runtime: Shared<S>, shutdown: Shutdown) {
 /// records it read.
 ///
 /// # Errors
-/// The store could not be read or the checkpoint could not be written.
+/// The store failed, or a command could not be answered now. The checkpoint stays before that
+/// record, so the next pass sends its commands again.
 pub async fn step<S: Store + 'static>(
     runtime: &Shared<S>,
-    processes: &[Process],
+    runner: &ProcessRunner<S>,
     clock: &(dyn Fn() -> i64 + Send + Sync),
-) -> Result<usize, triad_runtime::StoreError> {
-    let store = runtime.store();
-    let after = store.read_checkpoint(CHECKPOINT).await?;
-    let records = store.read_all(after, BATCH).await?;
-    let Some(last) = records.last().map(|r| r.position) else {
-        return Ok(0);
-    };
-    // region: tour-driver
-    for record in &records {
-        for process in processes {
-            let intents = process.react(&record.aggregate, &record.stream_id, &record.payload);
-            for (index, intent) in intents.into_iter().enumerate() {
-                let key = format!("{}:{}:{index}", process.name(), record.event_id);
-                dispatch(runtime, process.name(), record, intent, key, clock()).await;
-            }
-        }
-    }
-    // endregion
-    store.write_checkpoint(CHECKPOINT, last).await?;
-    Ok(records.len())
+) -> Result<usize, ProcessError> {
+    let step = runner.step(runtime, clock).await?;
+    Ok(step.read)
 }
 
 /// Runs every pending process step until the log is quiet, with commands stamped by `clock`.
@@ -148,13 +155,13 @@ pub async fn step<S: Store + 'static>(
 pub async fn settle<S: Store + 'static>(
     runtime: &Shared<S>,
     clock: &(dyn Fn() -> i64 + Send + Sync),
-) -> Result<(), triad_runtime::StoreError> {
-    let processes = pawtrace::processes::all();
+) -> Result<(), ProcessError> {
+    let runner = runner();
     let config = payment_config();
     let mut payments = PaymentWatch::default();
     let mut roles = StaffRoleWatch::default();
     loop {
-        let stepped = step(runtime, &processes, clock).await?;
+        let stepped = step(runtime, &runner, clock).await?;
         let settled = settle_due(runtime, clock, &config, &mut payments).await?;
         let synced = sync_staff_roles(runtime, Accounts::shared(), &mut roles).await?;
         if stepped == 0 && settled == 0 && synced == 0 {
@@ -314,66 +321,6 @@ pub fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
-}
-
-async fn dispatch<S: Store + 'static>(
-    runtime: &Shared<S>,
-    process: &str,
-    cause: &LogRecord,
-    intent: CommandIntent,
-    key: String,
-    at_ms: i64,
-) {
-    let mut ctx = Ctx::new(at_ms);
-    ctx.actor = Some(format!("process:{process}"));
-    ctx.tenant = Some("process".into());
-    ctx.correlation_id.clone_from(&cause.meta.correlation_id);
-    ctx.causation_id = Some(cause.event_id.clone());
-    ctx.aggregate_id = Some(intent.id.clone());
-    let result = match intent.aggregate {
-        product::Product::NAME => exec::<product::Product, S>(runtime, &intent, &ctx, key).await,
-        cart::Cart::NAME => exec::<cart::Cart, S>(runtime, &intent, &ctx, key).await,
-        order::Order::NAME => exec::<order::Order, S>(runtime, &intent, &ctx, key).await,
-        payment::Payment::NAME => exec::<payment::Payment, S>(runtime, &intent, &ctx, key).await,
-        customer::Customer::NAME => {
-            exec::<customer::Customer, S>(runtime, &intent, &ctx, key).await
-        }
-        follow_up::FollowUp::NAME => {
-            exec::<follow_up::FollowUp, S>(runtime, &intent, &ctx, key).await
-        }
-        supplier::Supplier::NAME => {
-            exec::<supplier::Supplier, S>(runtime, &intent, &ctx, key).await
-        }
-        staff::Staff::NAME => exec::<staff::Staff, S>(runtime, &intent, &ctx, key).await,
-        purchase_order::PurchaseOrder::NAME => {
-            exec::<purchase_order::PurchaseOrder, S>(runtime, &intent, &ctx, key).await
-        }
-        other => Err(format!("unknown aggregate {other}")),
-    };
-    if let Err(error) = result {
-        // A refused command is an answer, not a failure: the process sent it, the aggregate
-        // said no. Log it and move on.
-        tracing::info!(process, aggregate = intent.aggregate, id = %intent.id, command = %intent.command_name(), %error, "process command refused");
-    }
-}
-
-async fn exec<A, S>(
-    runtime: &Shared<S>,
-    intent: &CommandIntent,
-    ctx: &Ctx,
-    key: String,
-) -> Result<(), String>
-where
-    A: Aggregate<Id = String>,
-    S: Store + 'static,
-{
-    let command: A::Command = serde_json::from_value::<A::Command>(intent.command.clone())
-        .map_err(|error| format!("{}: {error}", intent.command_name()))?;
-    runtime
-        .execute_with::<A>(&intent.id, &command, ctx, ExecuteOptions::idempotent(key))
-        .await
-        .map(|_| ())
-        .map_err(|error| error.to_string())
 }
 
 /// The command intents for one stored payload, for tests.
