@@ -20,7 +20,7 @@ You write a domain model **once** as ordinary Rust: an aggregate with `decide` a
 
 ## Aggregate: `decide` and `evolve` — works today
 
-An **aggregate** is a consistency boundary: one bank account, one task. Its state is a plain struct. Two functions define its behaviour:
+An **aggregate** is a consistency boundary: one bank account, one task. Its state is a plain Rust type: usually a struct, or an enum when each phase holds different data ([patterns.md](patterns.md#enum-state)). Two functions define its behaviour:
 
 - `decide(&self, command, ctx) -> Result<Vec<Event>, Error>` looks at the current state and a command, then either **rejects** the command with a domain error or **accepts** it by returning events. It has no clock, no randomness and no I/O. Anything non-deterministic arrives in `ctx` (`ctx.now_ms`, `ctx.actor`) or in the command.
 - `evolve(&mut self, event)` applies one event to the state. It must be **total**: it never fails and never panics, so use saturating arithmetic. Replaying the events always rebuilds the same state.
