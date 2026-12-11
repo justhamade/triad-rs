@@ -616,7 +616,7 @@ dependencies = [
 
 [[package]]
 name = "bank"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "schemars",
  "serde",
@@ -627,7 +627,7 @@ dependencies = [
 
 [[package]]
 name = "bank-server"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "aws-config",
  "aws-sdk-s3",
@@ -648,7 +648,7 @@ dependencies = [
 
 [[package]]
 name = "bank-triad"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bank",
  "serde_json",
@@ -657,7 +657,7 @@ dependencies = [
 
 [[package]]
 name = "bank-web"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "axum",
  "bank",
@@ -776,7 +776,7 @@ dependencies = [
 
 [[package]]
 name = "cargo-triad"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "serde_json",
  "sha2 0.11.0",
@@ -1029,7 +1029,7 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "dunning"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "schemars",
  "serde",
@@ -1040,7 +1040,7 @@ dependencies = [
 
 [[package]]
 name = "dunning-triad"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "dunning",
  "triad-rs-cli",
@@ -1798,7 +1798,7 @@ dependencies = [
 
 [[package]]
 name = "ledger"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "schemars",
  "serde",
@@ -1809,7 +1809,7 @@ dependencies = [
 
 [[package]]
 name = "ledger-triad"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "ledger",
  "serde_json",
@@ -2110,7 +2110,7 @@ dependencies = [
 
 [[package]]
 name = "pawtrace"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "schemars",
  "serde",
@@ -2121,7 +2121,7 @@ dependencies = [
 
 [[package]]
 name = "pawtrace-triad"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "pawtrace",
  "triad-rs-cli",
@@ -2129,7 +2129,7 @@ dependencies = [
 
 [[package]]
 name = "pawtrace-web"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "argon2",
  "axum",
@@ -3098,7 +3098,7 @@ dependencies = [
 
 [[package]]
 name = "tasks"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "schemars",
  "serde",
@@ -3109,7 +3109,7 @@ dependencies = [
 
 [[package]]
 name = "tasks-server"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "axum",
  "tasks",
@@ -3121,7 +3121,7 @@ dependencies = [
 
 [[package]]
 name = "tasks-triad"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "tasks",
  "triad-rs-cli",
@@ -3391,7 +3391,7 @@ dependencies = [
 
 [[package]]
 name = "triad-rs-cli"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bank",
  "schemars",
@@ -3402,7 +3402,7 @@ dependencies = [
 
 [[package]]
 name = "triad-rs-core"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "schemars",
  "serde",
@@ -3412,7 +3412,7 @@ dependencies = [
 
 [[package]]
 name = "triad-rs-http"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "axum",
  "bank",
@@ -3432,7 +3432,7 @@ dependencies = [
 
 [[package]]
 name = "triad-rs-macros"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3441,7 +3441,7 @@ dependencies = [
 
 [[package]]
 name = "triad-rs-runtime"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bank",
  "dunning",
@@ -3459,7 +3459,7 @@ dependencies = [
 
 [[package]]
 name = "triad-rs-store-postgres"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "axum",
  "bank",
@@ -3481,7 +3481,7 @@ dependencies = [
 
 [[package]]
 name = "triad-rs-web"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "axum",
  "bank",
