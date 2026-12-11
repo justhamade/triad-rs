@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/triad-core", "crates/triad-macros", "crates/triad-cli", "crates/cargo-triad", "examples/bank", "examples/bank-triad", "examples/ledger", "examples/ledger-triad", "examples/dunning", "examples/dunning-triad", "crates/triad-runtime", "crates/triad-store-postgres", "crates/triad-http", "examples/bank-server", "examples/tasks", "examples/tasks-triad", "examples/tasks-server", "crates/triad-web", "examples/bank-web", "demo/pawtrace/pawtrace", "demo/pawtrace/pawtrace-triad", "demo/pawtrace/pawtrace-web"]
 
 [workspace.package]
-version = "0.2.3"
+version = "0.2.4"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
@@ -15,13 +15,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"
 schemars = "1"
 thiserror = "2"
-triad-core = { package = "triad-rs-core", path = "crates/triad-core", version = "0.2.3" }
-triad-macros = { package = "triad-rs-macros", path = "crates/triad-macros", version = "0.2.3" }
-triad-cli = { package = "triad-rs-cli", path = "crates/triad-cli", version = "0.2.3" }
-triad-runtime = { package = "triad-rs-runtime", path = "crates/triad-runtime", version = "0.2.3" }
-triad-http = { package = "triad-rs-http", path = "crates/triad-http", version = "0.2.3" }
-triad-web = { package = "triad-rs-web", path = "crates/triad-web", version = "0.2.3" }
-triad-store-postgres = { package = "triad-rs-store-postgres", path = "crates/triad-store-postgres", version = "0.2.3" }
+triad-core = { package = "triad-rs-core", path = "crates/triad-core", version = "0.2.4" }
+triad-macros = { package = "triad-rs-macros", path = "crates/triad-macros", version = "0.2.4" }
+triad-cli = { package = "triad-rs-cli", path = "crates/triad-cli", version = "0.2.4" }
+triad-runtime = { package = "triad-rs-runtime", path = "crates/triad-runtime", version = "0.2.4" }
+triad-http = { package = "triad-rs-http", path = "crates/triad-http", version = "0.2.4" }
+triad-web = { package = "triad-rs-web", path = "crates/triad-web", version = "0.2.4" }
+triad-store-postgres = { package = "triad-rs-store-postgres", path = "crates/triad-store-postgres", version = "0.2.4" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

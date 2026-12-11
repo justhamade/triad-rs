@@ -2,7 +2,7 @@
 
 Read in this order when you are new. Each page says whether a feature works today, is written but not yet run, or is planned. Those labels are defined in [status.md](status.md).
 
-crates.io has **0.2.2**, including `add`, `dev`, `new --with`, `describe --openapi`, `describe --mermaid`, `check --against`, `mcp`, declared projections and declared queries. `Lifecycle::Inline` is not available. The [quickstart](quickstart.md) is the path that builds from crates.io. Work on `main` that is not yet published is [unreleased.md](unreleased.md).
+crates.io has **0.2.4**, including `add`, `dev`, `new --with`, `describe --openapi`, `describe --mermaid`, `check --against`, `mcp`, declared projections and declared queries. `Lifecycle::Inline` is not available. The [quickstart](quickstart.md) is the path that builds from crates.io. Work on `main` that is not yet published is [unreleased.md](unreleased.md).
 
 ## Getting started
 
