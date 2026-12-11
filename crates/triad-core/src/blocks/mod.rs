@@ -28,8 +28,10 @@ mod process;
 mod projection;
 mod query;
 
+#[allow(deprecated)]
+pub use aggregate::cached;
 pub use aggregate::{
-    Aggregate, AggregateBlock, AggregateBuilder, BoundAggregate, NoEvolve, aggregate, cached,
+    Aggregate, AggregateBlock, AggregateBuilder, BoundAggregate, NoEvolve, aggregate,
 };
 pub use command::{
     Behavior, BehaviorDraft, Command, CommandBuilder, Many, Missing, One, Set, command,
