@@ -56,7 +56,7 @@ impl From<String> for SubscriptionId {
 /// The state is an enum, not a struct with a status field: each phase holds only the data
 /// that means something in it. `ends_ms` exists only while the trial runs, so no code can read
 /// a trial end on a subscription that never started. `decide` matches `(state, command)`, and
-/// `evolve` replaces the whole state. See "Enum state" in `docs/patterns.md`.
+/// `evolve` moves to the next phase, except on a failed payment, which leaves the state as it is. See "Enum state" in `docs/patterns.md`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub enum Subscription {
     /// Not started (the initial state).
@@ -219,7 +219,8 @@ impl Spec for Subscription {
         vec![
             Self::scenario("a trial can start")
                 .when(StartTrial { ends_ms: 1_000 })
-                .then_events([TrialStarted { ends_ms: 1_000 }]),
+                .then_events([TrialStarted { ends_ms: 1_000 }])
+                .then_state_eq(&Subscription::Trial { ends_ms: 1_000 }),
             Self::scenario("starting twice is rejected")
                 .given([TrialStarted { ends_ms: 1_000 }])
                 .when(StartTrial { ends_ms: 2_000 })
@@ -231,7 +232,8 @@ impl Spec for Subscription {
                 })
                 .then_events([PaymentFailed {
                     payment_id: "pay-1".into(),
-                }]),
+                }])
+                .then_state_eq(&Subscription::Trial { ends_ms: 1_000 }),
             Self::scenario("a payment cannot fail before the trial")
                 .when(FailPayment {
                     payment_id: "pay-1".into(),

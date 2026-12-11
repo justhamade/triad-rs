@@ -82,15 +82,22 @@ fn decide(&self, command: &SubscriptionCommand, _ctx: &Ctx) -> Result<Vec<Subscr
 }
 ```
 
-`decide` matches `(state, command)`, so the compiler lists every pair you have not handled,
-and a field is only in scope in the phase that has it. `evolve` still has to be total: an event
-that does not fit the current phase (which only bad history can produce) should leave the state
-alone or move it somewhere defined, never panic. `examples/dunning` (`Subscription`) uses this
-shape. The catalog, the gate and the runtime need nothing extra.
+`decide` matches `(state, command)`, and a field is only in scope in the phase that has it, so
+no rule can read a trial end on a subscription that never started. The compiler checks that
+every command is matched, but a catch-all arm such as `(_, Suspend)` also covers any phase you
+add later, so look at those arms again when you add a variant. `evolve` still has to be total: an
+event that does not fit the current phase (which only bad history can produce) should leave the
+state alone or move it somewhere defined, never panic. `examples/dunning` (`Subscription`) uses
+this shape. The catalog and the runtime need nothing extra.
 
-Two costs to weigh. A state-stored aggregate keeps its state as JSON, so changing a struct to
-an enum changes the stored rows; `check --against` flags it, and you need a data migration. And
-web views that read `state.status` read a variant instead.
+Three costs to weigh. A state-stored aggregate keeps its state as JSON, so changing a struct to
+an enum changes the stored rows, and you need a data migration. Do not count on `check --against`
+to catch it: it compares the state only when the aggregate publishes `state_schema()` (the
+`Aggregate` trait returns `None` by default, as dunning does), and even then it looks for new
+required fields and changed property types, not a struct turning into an enum. Results cached
+under an idempotency key hold the old state too; replaying one after the change fails as
+`triad.corrupt` instead of returning it. And a web view matches `view.state` itself instead of
+`view.state.status`.
 
 ## Event evolution
 

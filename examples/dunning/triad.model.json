@@ -3,7 +3,7 @@
   "generator": "triad-rs 0.2.4",
   "language": "rust",
   "app": "dunning",
-  "model_hash": "fnv1a64:5638afeaf43d97b2",
+  "model_hash": "fnv1a64:7428bff32c27a802",
   "aggregates": [
     {
       "name": "Subscription",
@@ -287,6 +287,13 @@
                       }
                     }
                   ]
+                },
+                {
+                  "state_eq": {
+                    "Trial": {
+                      "ends_ms": 1000
+                    }
+                  }
                 }
               ]
             }
@@ -347,6 +354,13 @@
                       }
                     }
                   ]
+                },
+                {
+                  "state_eq": {
+                    "Trial": {
+                      "ends_ms": 1000
+                    }
+                  }
                 }
               ]
             }
