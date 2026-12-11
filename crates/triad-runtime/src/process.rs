@@ -103,24 +103,29 @@ pub enum ProcessError {
     Store(#[from] StoreError),
     /// A command could not be answered now. The record is read again on the next step.
     #[error(
-        "process `{process}` could not send {command} to {aggregate} {id} (event at {position}): {code}: {message}"
+        "process `{}` could not send {} to {} {} (event at {}): {}: {}",
+        .0.process, .0.command, .0.aggregate, .0.id, .0.position, .0.code, .0.message
     )]
-    Retry {
-        /// Process that sent it.
-        process: &'static str,
-        /// Log position of the cause; the checkpoint stays before it.
-        position: u64,
-        /// Target aggregate.
-        aggregate: &'static str,
-        /// Target stream.
-        id: String,
-        /// Command wire name.
-        command: String,
-        /// `triad.conflict` or `triad.store_unavailable`.
-        code: &'static str,
-        /// Detail.
-        message: String,
-    },
+    Retry(Box<StoppedIntent>),
+}
+
+/// The intent that stopped a step, in [`ProcessError::Retry`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoppedIntent {
+    /// Process that sent it.
+    pub process: &'static str,
+    /// Log position of the cause; the checkpoint stays before it.
+    pub position: u64,
+    /// Target aggregate.
+    pub aggregate: &'static str,
+    /// Target stream.
+    pub id: String,
+    /// Command wire name.
+    pub command: String,
+    /// `triad.conflict` or `triad.store_unavailable`.
+    pub code: &'static str,
+    /// Detail.
+    pub message: String,
 }
 
 type RouteFuture<'a> =
@@ -360,7 +365,7 @@ impl<S: Store + 'static> ProcessRunner<S> {
                         });
                     }
                     Err(IntentFailure::Retry { code, message }) => {
-                        return Err(ProcessError::Retry {
+                        return Err(ProcessError::Retry(Box::new(StoppedIntent {
                             process: name,
                             position: record.position,
                             aggregate: intent.aggregate,
@@ -368,7 +373,7 @@ impl<S: Store + 'static> ProcessRunner<S> {
                             command,
                             code,
                             message,
-                        });
+                        })));
                     }
                 }
             }

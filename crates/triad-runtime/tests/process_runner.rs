@@ -130,11 +130,10 @@ impl Store for Switch {
         if self.broken.load(Ordering::SeqCst) {
             return Err(StoreError::Backend("database is down".into()));
         }
-        if self
-            .conflicts
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
-            .is_ok()
-        {
+        // The tests run one command at a time, so a load and a store are enough.
+        let conflicts = self.conflicts.load(Ordering::SeqCst);
+        if conflicts > 0 {
+            self.conflicts.store(conflicts - 1, Ordering::SeqCst);
             return Err(StoreError::Conflict {
                 expected: expected_version,
             });
@@ -244,9 +243,10 @@ async fn a_conflict_that_outlasts_the_retries_keeps_the_record_for_later() {
 
     let error = runner().step(&runtime, &|| 2).await.unwrap_err();
 
-    let ProcessError::Retry { code, position, .. } = error else {
+    let ProcessError::Retry(stopped) = error else {
         panic!("expected a retry, got {error:?}");
     };
+    let (code, position) = (stopped.code, stopped.position);
     assert_eq!(code, "triad.conflict");
     // The two Opened records had nothing to send, so the checkpoint moved up to the deposit.
     assert_eq!(
@@ -267,9 +267,10 @@ async fn a_store_failure_leaves_the_checkpoint_before_the_record() {
     runtime.store().broken.store(true, Ordering::SeqCst);
 
     let error = runner().step(&runtime, &|| 2).await.unwrap_err();
-    let ProcessError::Retry { code, position, .. } = error else {
+    let ProcessError::Retry(stopped) = error else {
         panic!("expected a retry, got {error:?}");
     };
+    let (code, position) = (stopped.code, stopped.position);
     assert_eq!(code, "triad.store_unavailable");
     let checkpoint = runtime.store().read_checkpoint(CHECKPOINT).await.unwrap();
     assert!(
