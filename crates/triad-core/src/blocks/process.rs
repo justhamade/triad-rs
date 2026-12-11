@@ -97,7 +97,7 @@ struct Reaction {
     aggregate: &'static str,
     event: &'static str,
     #[allow(clippy::type_complexity)]
-    react: Arc<dyn Fn(&Value, &str) -> Vec<CommandIntent> + Send + Sync>,
+    react: Arc<dyn Fn(&Value, &str) -> Result<Vec<CommandIntent>, String> + Send + Sync>,
 }
 
 /// A process: one event in, zero or more commands out.
@@ -165,11 +165,11 @@ impl Process {
             aggregate: E::AGGREGATE,
             event: E::NAME,
             react: Arc::new(move |payload, stream| {
-                let Ok(event) = serde_json::from_value::<E>(payload.clone()) else {
-                    return Vec::new();
-                };
+                let event = serde_json::from_value::<E>(payload.clone()).map_err(|error| {
+                    format!("{}.{} did not decode: {error}", E::AGGREGATE, E::NAME)
+                })?;
                 let ctx = ReactCtx { stream_id: stream };
-                react(&event, &ctx)
+                Ok(react(&event, &ctx))
             }),
         });
         self
@@ -198,7 +198,9 @@ impl Process {
         self.doc
     }
 
-    /// Commands to send because this stored event happened. Empty when no reaction matches.
+    /// Commands to send because this stored event happened. Empty when no reaction matches,
+    /// and also when the payload does not decode; [`try_react`](Self::try_react) tells the two
+    /// apart.
     #[must_use]
     pub fn react(&self, aggregate: &str, stream_id: &str, payload: &Value) -> Vec<CommandIntent> {
         let event = event_name(payload).unwrap_or("");
@@ -206,8 +208,32 @@ impl Process {
         self.reactions
             .iter()
             .filter(|reaction| reaction.aggregate == aggregate && reaction.event == event)
-            .flat_map(|reaction| (reaction.react)(inner, stream_id))
+            .flat_map(|reaction| (reaction.react)(inner, stream_id).unwrap_or_default())
             .collect()
+    }
+
+    /// [`react`](Self::react), failing when a reaction matches the event but its payload does
+    /// not decode into that reaction's event type.
+    ///
+    /// # Errors
+    /// The decode error of the first reaction that could not read the payload.
+    pub fn try_react(
+        &self,
+        aggregate: &str,
+        stream_id: &str,
+        payload: &Value,
+    ) -> Result<Vec<CommandIntent>, String> {
+        let event = event_name(payload).unwrap_or("");
+        let inner = phrase::event_payload(payload);
+        let mut intents = Vec::new();
+        for reaction in self
+            .reactions
+            .iter()
+            .filter(|reaction| reaction.aggregate == aggregate && reaction.event == event)
+        {
+            intents.extend((reaction.react)(inner, stream_id)?);
+        }
+        Ok(intents)
     }
 
     pub(crate) fn run_scenarios(&self, runner: &str) -> Vec<ScenarioResult> {

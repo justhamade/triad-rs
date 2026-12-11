@@ -640,8 +640,7 @@ mod tests {
             .write_checkpoint(crate::driver::CHECKPOINT, head)
             .await
             .expect("checkpoint");
-        let processes = pawtrace::processes::all();
-        let read = crate::driver::step(&runtime, &processes, &|| 1)
+        let read = crate::driver::step(&runtime, &crate::driver::runner(), &|| 1)
             .await
             .expect("step");
         assert_eq!(
