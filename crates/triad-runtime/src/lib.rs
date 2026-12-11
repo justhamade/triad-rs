@@ -8,6 +8,7 @@
 //! * [`Store`] — the persistence port (event streams, state rows and an outbox).
 //! * [`MemoryStore`] — an in-process implementation for tests and local runs.
 //! * [`Runtime`] — executes commands for any aggregate registered in an [`App`](triad_core::App).
+//! * [`ProcessRunner`] — runs `process` blocks from the log, with retries and a checkpoint.
 //!
 //! Persistence (event-sourced vs state-stored) and the allowed events/errors come from the
 //! registry's catalog, so a command can never write something the model does not declare
@@ -49,6 +50,7 @@ mod cache;
 mod follow;
 mod memory;
 mod policy;
+mod process;
 mod projection;
 mod read;
 mod runtime;
@@ -60,6 +62,10 @@ pub use follow::{
 };
 pub use memory::MemoryStore;
 pub use policy::{Intent, Policy, PolicyContext, fold_log};
+pub use process::{
+    DEFAULT_PROCESS_BATCH, IntentFailure, IntentOutcome, ProcessError, ProcessRunner, ProcessStep,
+    SkippedIntent, StoppedIntent, UndecodableEvent,
+};
 pub use projection::{
     AsideEvent, AsideStatus, PrepareOutcome, ProjectionCommit, ProjectionError, ProjectionMeta,
     ProjectionRunner, ProjectionView, QueryExecError, StepReport, TableMigrate, execute_query,
