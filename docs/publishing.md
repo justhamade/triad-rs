@@ -7,7 +7,7 @@
 > run a command marked **(uploads)**. Revoke the API token used for the 0.2.0 publish after the
 > first successful Actions publish.
 
-`cargo install cargo-triad` installs **0.2.2**. That binary's `new` pins `=0.2.2` by default, and
+`cargo install cargo-triad` installs **0.2.4**. That binary's `new` pins `=0.2.4` by default, and
 `--version 0.1.0` writes the 0.1.0 crates.io lines. **Never run `cargo add triad-core` or
 `triad-cli`:** those names on crates.io belong to an unrelated project (see
 [Names](#crate-names)). A checkout of this repository may be newer than the latest crates.io
@@ -20,7 +20,7 @@ release; that code is not published until a release is cut.
 | 1 | ~~Two crate names are taken~~ **Resolved** | See [Crate names](#crate-names). |
 | 2 | ~~No LICENSE files~~ **Resolved** | The repository is MIT, matching TriadJS (`LICENSE` in that project is MIT, copyright "Triad contributors"). triad-rs uses a single [LICENSE](../LICENSE) (MIT, Copyright (c) 2026 Justin Hamade) rather than the Rust-community dual MIT OR Apache-2.0, so the siblings stay aligned. Every manifest has `license.workspace = true` (`license = "MIT"`). Cargo does not auto-include a workspace-root LICENSE in member packages, so each publishable crate also has a copy of that file as `crates/<name>/LICENSE`. `cargo package --list` includes it. The manifests use only the SPDX `license` field (not `license-file`), because Cargo warns when both are set for a standard SPDX expression. |
 | 3 | ~~First publish needs an API token~~ **Resolved** | All eight crates exist on crates.io, so Trusted Publishing can be used for later versions. A brand-new crate still needs a first manual publish with an API token, because Trusted Publishing only works for crates that already exist. |
-| 4 | ~~Version number~~ **Resolved for 0.1.0 and 0.2.0** | **0.2.2** is the current published release, and this repository's workspace is **0.2.2**. Under SemVer, 0.x still signals that the API may change without a 1.0 stability promise. See [upgrading.md](upgrading.md). |
+| 4 | ~~Version number~~ **Resolved for 0.1.0 and 0.2.0** | **0.2.4** is the current published release, and this repository's workspace is **0.2.4**. Under SemVer, 0.x still signals that the API may change without a 1.0 stability promise. See [upgrading.md](upgrading.md). |
 | 5 | MSRV of `bank-server` | Not published (`publish = false`), but the AWS SDK needs Rust 1.91.1. All publishable crates build on Rust 1.85. |
 
 ## Crate names
@@ -68,7 +68,7 @@ publish: a free name can be taken at any time.
 The examples (`bank`, `ledger`, `tasks`, their `*-triad` and `*-server` crates) are `publish = false`.
 Each publishable crate has `description`, `license`, `repository`, `readme`, `keywords`,
 `categories`, `rust-version` and `version` fields on its path dependencies (the workspace
-`version` is `0.2.2`).
+`version` is `0.2.4`).
 
 ## Order
 

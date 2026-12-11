@@ -6,7 +6,24 @@ updates it on the release PR.
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-11
+
+0.2.4 is the first crates.io release after 0.2.2. It contains everything in 0.2.3.
+
+### Features
+
+- **core:** Refuse a projection row change that keeps its version ([#136](https://github.com/justhamade/triad-rs/pull/136))
+
+
+### Miscellaneous Tasks
+
+- Sync the release version and `cargo vet` exemptions that the v0.2.3 release PR merged without
+
+
 ## [0.2.3] - 2026-12-10
+
+Tagged on GitHub but never published to crates.io: the release check failed because
+`SECURITY.md` and the `cargo vet` exemptions still named 0.2.2. Its changes ship in 0.2.4.
 
 ### Bug Fixes
 

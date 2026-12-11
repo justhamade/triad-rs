@@ -1,6 +1,6 @@
 {
   "catalog_version": 1,
-  "generator": "triad-rs 0.2.2",
+  "generator": "triad-rs 0.2.4",
   "language": "rust",
   "app": "dunning",
   "model_hash": "fnv1a64:5638afeaf43d97b2",

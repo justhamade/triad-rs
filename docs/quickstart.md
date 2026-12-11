@@ -2,7 +2,7 @@
 
 Install the published tool, create a project that builds from crates.io, run the gate, then add a command and watch the gate catch what you forgot. You need only Rust: no database, no Docker, and no clone.
 
-This page is crates.io **0.2.2** from start to finish. To install from git when you need work on `main` that is not yet published, see [unreleased.md](unreleased.md).
+This page is crates.io **0.2.4** from start to finish. To install from git when you need work on `main` that is not yet published, see [unreleased.md](unreleased.md).
 
 Self-contained blocks (one command, its route, its rule and its scenarios in one place) shipped in 0.2.0. See [ADR 0005](adr/0005-self-contained-ddd-blocks.md) and [the agent guide](ai-agent-guide.md#self-contained-blocks). `examples/bank` is written that way. `triad test` runs those scenarios.
 
@@ -20,13 +20,13 @@ cargo install cargo-triad
 
 ```console
 $ cargo triad --version
-cargo-triad 0.2.2
+cargo-triad 0.2.4
 ```
 
 <!-- check-cwd: @tmp -->
 ```console
 $ cargo triad new my-app
-Created `my-app` in ./my-app (22 files; triad-core and triad-cli from crates.io =0.2.2).
+Created `my-app` in ./my-app (22 files; triad-core and triad-cli from crates.io =0.2.4).
 
 Next:
   cd my-app
