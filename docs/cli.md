@@ -158,7 +158,7 @@ The human summary:
 
 ```console
 $ cargo triad -p bank-triad describe
-bank (fnv1a64:fa5b5dfeb81ebd38)
+bank (fnv1a64:27694d31a3362170)
 - Account [event_sourced]: A customer's bank account. The balance may go negative down to the overdraft limit.
     commands: Open, Deposit, Withdraw
     events:   Opened, Deposited, Withdrawn
@@ -182,7 +182,7 @@ $ cargo triad -p bank-triad describe --json --no-schemas --aggregate Account | h
   "generator": "triad-rs 0.2.4",
   "language": "rust",
   "app": "bank",
-  "model_hash": "fnv1a64:fa5b5dfeb81ebd38",
+  "model_hash": "fnv1a64:27694d31a3362170",
   "aggregates": [
     {
       "name": "Account",
@@ -293,7 +293,7 @@ Modes:
 ```console
 $ cargo triad -p bank-triad check --json | head -12
 {
-  "model_hash": "fnv1a64:fa5b5dfeb81ebd38",
+  "model_hash": "fnv1a64:27694d31a3362170",
   "passed": true,
   "scenarios_run": 16,
   "scenarios_failed": 0,
@@ -389,7 +389,7 @@ $ cargo triad -p bank-triad query scenarios_for Account.Open | head -30
 [
   {
     "name": "Open a new account",
-    "source": "examples/bank/src/commands.rs:93",
+    "source": "examples/bank/src/commands.rs:82",
     "kind": "command",
     "given": [],
     "steps": [

@@ -10,16 +10,16 @@ use triad_core::Ctx;
 use triad_runtime::{EnrichedEvent, MemoryStore, Runtime, Store, StoreError};
 
 fn deposit(cents: u64) -> AccountCommand {
-    AccountCommand::Deposit {
+    AccountCommand::Deposit(bank::Deposit {
         amount_cents: NonZeroU64::new(cents).unwrap(),
-    }
+    })
 }
 
 fn open() -> AccountCommand {
-    AccountCommand::Open {
+    AccountCommand::Open(bank::Open {
         owner: "alice".into(),
         overdraft_limit_cents: 0,
-    }
+    })
 }
 
 #[tokio::test]

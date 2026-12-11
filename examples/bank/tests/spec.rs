@@ -69,13 +69,13 @@ fn replay_checked_detects_a_corrupt_history() {
     use bank::{Account, AccountEvent};
     use std::num::NonZeroU64;
     let history = [
-        AccountEvent::Opened {
+        AccountEvent::Opened(bank::Opened {
             owner: "a".into(),
             overdraft_limit_cents: 0,
-        },
-        AccountEvent::Withdrawn {
+        }),
+        AccountEvent::Withdrawn(bank::Withdrawn {
             amount_cents: NonZeroU64::new(5).unwrap(),
-        },
+        }),
     ];
     let err = <Account as triad_core::Aggregate>::replay_checked(&history).unwrap_err();
     assert_eq!(err.invariant, "balance_within_overdraft");
@@ -89,18 +89,18 @@ fn decide_is_total_even_for_extreme_overdraft_limits() {
     use triad_core::{Aggregate, Ctx};
 
     let mut account = Account::initial();
-    account.evolve(&AccountEvent::Opened {
+    account.evolve(&AccountEvent::Opened(bank::Opened {
         owner: "alice".into(),
         overdraft_limit_cents: u64::MAX,
-    });
-    account.evolve(&AccountEvent::Deposited {
+    }));
+    account.evolve(&AccountEvent::Deposited(bank::Deposited {
         amount_cents: NonZeroU64::new(1).unwrap(),
-    });
+    }));
     // Must return a decision (no arithmetic overflow panic in debug, no wrap in release).
     let outcome = account.decide(
-        &AccountCommand::Withdraw {
+        &AccountCommand::Withdraw(bank::Withdraw {
             amount_cents: NonZeroU64::new(1).unwrap(),
-        },
+        }),
         &Ctx::default(),
     );
     assert!(outcome.is_ok(), "{outcome:?}");

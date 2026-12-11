@@ -56,6 +56,7 @@ These features shipped in 0.2.0 and are in the crates.io release. The git instal
 | Smaller fixes from a code review | A projection now sets aside an event its upcaster cannot read, instead of folding the un-upcast payload. `/_triad/source` reads the file with `tokio::fs`. `MemoryStore` builds results after its lock drops. The block registries recover from a poisoned lock instead of panicking. The dunning example keys both aggregates by a `SubscriptionId` newtype; [patterns.md](patterns.md#ids) says when a newtype id is worth it. Pawtrace parses emails into an `Email` type at every edge |
 | `triad-rs-web` | published in 0.2.0. `new --with web` from crates.io; `--git` the URL above for unreleased work |
 | Self-contained blocks | `triad_core::blocks`: aggregate, command, event, projection, query, process. `triad_http::endpoint` for health and other odd routes. `examples/bank` is written this way. `triad test` runs the behaviors (same gate as `check`). [ADR 0005](adr/0005-self-contained-ddd-blocks.md) |
+| Bank on `events!` and `commands!` | `examples/bank` builds its event and command enums with the macros, one payload struct per variant (`AccountEvent::Opened(Opened { .. })`). The stored JSON is unchanged; `check --against` the previous model passes. The previous-release check builds the archived release in its own target directory |
 
 `cargo triad new my-api --with http` writes `src/bin/server.rs`. The published `triad-rs-http` 0.2.0 has `Api`. 0.1.0 had `aggregate_routes` only.
 

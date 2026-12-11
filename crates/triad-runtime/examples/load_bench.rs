@@ -14,13 +14,13 @@ use triad_runtime::{MemoryStore, Runtime};
 
 async fn fill(rt: &Runtime<MemoryStore>, id: &str, events: u64) {
     let ctx = Ctx::new(1);
-    let open = AccountCommand::Open {
+    let open = AccountCommand::Open(bank::Open {
         owner: "o".into(),
         overdraft_limit_cents: 0,
-    };
-    let deposit = AccountCommand::Deposit {
+    });
+    let deposit = AccountCommand::Deposit(bank::Deposit {
         amount_cents: NonZeroU64::new(1).unwrap(),
-    };
+    });
     rt.execute::<Account>(&id.to_owned(), &open, &ctx)
         .await
         .unwrap();

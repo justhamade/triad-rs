@@ -188,16 +188,16 @@ async fn run(runtime: &Runtime<Switch>, id: &str, command: AccountCommand) {
 }
 
 fn open() -> AccountCommand {
-    AccountCommand::Open {
+    AccountCommand::Open(bank::Open {
         owner: "ada".into(),
         overdraft_limit_cents: 0,
-    }
+    })
 }
 
 fn deposit(cents: u64) -> AccountCommand {
-    AccountCommand::Deposit {
+    AccountCommand::Deposit(bank::Deposit {
         amount_cents: std::num::NonZeroU64::new(cents).unwrap(),
-    }
+    })
 }
 
 /// `a` and `a-mirror` are open, and `a` has one deposit of 5.
