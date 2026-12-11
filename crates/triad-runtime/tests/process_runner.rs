@@ -320,6 +320,10 @@ async fn an_unrouted_aggregate_is_skipped_and_reported() {
     assert_eq!(step.skipped[0].code, "triad.process.unrouted");
     assert_eq!(step.skipped[0].command, "Deposit");
     assert_eq!(mirror_balance(&runtime).await, 0);
+    assert_eq!(
+        runtime.store().read_checkpoint(CHECKPOINT).await.unwrap(),
+        3
+    );
 }
 
 #[tokio::test]
@@ -340,5 +344,82 @@ async fn the_command_carries_the_cause() {
     assert_eq!(
         effect.meta.causation_id.as_deref(),
         Some(cause.event_id.as_str())
+    );
+}
+
+/// Sends a command body that is not an `Account` command.
+fn garbled() -> Process {
+    process("garbled").on::<Deposited, _>(|_deposited, ctx| {
+        vec![CommandIntent {
+            aggregate: "Account",
+            id: ctx.stream_id().to_owned(),
+            command: json!({ "Deposit": { "amount_cents": "lots" } }),
+        }]
+    })
+}
+
+#[tokio::test]
+async fn a_command_that_does_not_decode_is_skipped_and_the_step_goes_on() {
+    let runtime = with_one_deposit().await;
+    let runner = ProcessRunner::<Switch>::new(CHECKPOINT, vec![garbled(), mirror()])
+        .route::<Account>()
+        .retry(quick_retry(3));
+
+    let step = runner.step(&runtime, &|| 2).await.expect("step");
+
+    assert_eq!(step.skipped.len(), 1);
+    assert_eq!(step.skipped[0].code, "triad.process.bad_command");
+    assert_eq!(step.ran, 1, "the other process still ran");
+    assert_eq!(
+        runtime.store().read_checkpoint(CHECKPOINT).await.unwrap(),
+        3
+    );
+}
+
+#[tokio::test]
+async fn an_event_a_process_cannot_decode_is_reported() {
+    let runtime = Runtime::new(&bank::app(), Switch::default());
+    run(&runtime, "a", open()).await;
+    // A `Deposited` whose stored shape no longer matches the event type.
+    runtime
+        .store()
+        .append_events(
+            "Account",
+            "a",
+            1,
+            &[NewEvent {
+                event_type: "Deposited".into(),
+                payload: json!({ "Deposited": { "amount_cents": "five" } }),
+            }],
+        )
+        .await
+        .unwrap();
+
+    let step = runner().step(&runtime, &|| 2).await.expect("step");
+
+    assert_eq!(step.undecodable.len(), 1);
+    assert_eq!(step.undecodable[0].process, "mirror");
+    assert_eq!(step.undecodable[0].event_type, "Deposited");
+    assert_eq!(step.ran, 0);
+}
+
+#[tokio::test]
+async fn the_checkpoint_never_moves_back() {
+    let runtime = with_one_deposit().await;
+    runner().catch_up(&runtime, &|| 2).await.expect("catch up");
+    let ahead = runtime.store().log_head().await.unwrap();
+    runtime
+        .store()
+        .write_checkpoint(CHECKPOINT, ahead + 10)
+        .await
+        .unwrap();
+
+    // A slower runner that read from an older position must not pull the cursor back.
+    let step = runner().step(&runtime, &|| 3).await.expect("step");
+
+    assert_eq!(step.read, 0);
+    assert_eq!(
+        runtime.store().read_checkpoint(CHECKPOINT).await.unwrap(),
+        ahead + 10
     );
 }

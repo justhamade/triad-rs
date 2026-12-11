@@ -346,6 +346,11 @@ adjusts that. What happens to each command:
 | `triad.store_unavailable` | Stops. The checkpoint stays before that event and `step` returns `ProcessError::Retry` |
 | No route, an id or command that does not decode, an undeclared event or error, a panic, a reused key | Cannot succeed as written. Logs at `error`, lists it in `ProcessStep::skipped`, moves on |
 
+Before `react` runs, the runner upcasts the event to its current schema, as `execute` does. An
+event the process still cannot decode is logged at `error`, listed in `ProcessStep::undecodable`,
+and passed over. The checkpoint only moves forward, so two runners sharing one checkpoint cannot
+wind it back.
+
 Skipped commands are not stored yet; read them from the step's report or the log. Pawtrace's
 driver (`demo/pawtrace/pawtrace-web/src/driver.rs`) uses the runner.
 

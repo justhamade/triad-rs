@@ -16,7 +16,8 @@
 //! * **Wiring bug.** No route for the aggregate, an id or command that does not decode, an
 //!   undeclared event or error, a panic, corrupt data, or a reused key. Retrying cannot fix
 //!   these, so the intent is logged at `error`, listed in [`ProcessStep::skipped`], and the
-//!   step goes on.
+//!   step goes on. An event a process reacts to but cannot decode (after the declared
+//!   upcasters) is logged the same way and listed in [`ProcessStep::undecodable`].
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -80,6 +81,21 @@ pub struct SkippedIntent {
     pub message: String,
 }
 
+/// An event a process reacts to, whose payload did not decode into that process's event type.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UndecodableEvent {
+    /// The process that could not read it.
+    pub process: &'static str,
+    /// Log position.
+    pub position: u64,
+    /// Aggregate name.
+    pub aggregate: String,
+    /// Event variant.
+    pub event_type: String,
+    /// The decode error.
+    pub message: String,
+}
+
 /// What one [`ProcessRunner::step`] did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProcessStep {
@@ -91,6 +107,8 @@ pub struct ProcessStep {
     pub refused: usize,
     /// Commands that can never run as written.
     pub skipped: Vec<SkippedIntent>,
+    /// Events a process reacts to but could not decode.
+    pub undecodable: Vec<UndecodableEvent>,
     /// The checkpoint after this step.
     pub position: u64,
 }
@@ -146,8 +164,9 @@ type ContextFn = Arc<dyn Fn(&mut Ctx, &'static str, &LogRecord) + Send + Sync>;
 /// let step = runner.step(&runtime, &now_ms).await?;
 /// ```
 ///
-/// One process should run a given checkpoint at a time. Two runners on one checkpoint stay
-/// correct (each command carries its idempotency key) but repeat work.
+/// One process should run a given checkpoint at a time. With two, each command still carries
+/// its idempotency key and the checkpoint only moves forward, but they repeat work, and a
+/// command the aggregate refused (refusals are not cached under the key) is decided again.
 pub struct ProcessRunner<S> {
     checkpoint: String,
     processes: Vec<Process>,
@@ -262,9 +281,7 @@ impl<S: Store + 'static> ProcessRunner<S> {
         for record in &records {
             if let Err(error) = self.handle(runtime, record, clock, &mut report).await {
                 if report.position != start {
-                    store
-                        .write_checkpoint(&self.checkpoint, report.position)
-                        .await?;
+                    self.advance(store, report.position).await?;
                 }
                 return Err(error);
             }
@@ -272,11 +289,18 @@ impl<S: Store + 'static> ProcessRunner<S> {
             report.read += 1;
         }
         if report.position != start {
-            store
-                .write_checkpoint(&self.checkpoint, report.position)
-                .await?;
+            self.advance(store, report.position).await?;
         }
         Ok(report)
+    }
+
+    /// Moves the checkpoint forward to `position`, never back: a slower runner on the same
+    /// checkpoint must not make a faster one's records run again.
+    async fn advance(&self, store: &S, position: u64) -> Result<(), StoreError> {
+        if store.read_checkpoint(&self.checkpoint).await? < position {
+            store.write_checkpoint(&self.checkpoint, position).await?;
+        }
+        Ok(())
     }
 
     /// Steps until a step reads nothing.
@@ -299,6 +323,7 @@ impl<S: Store + 'static> ProcessRunner<S> {
             total.ran += step.ran;
             total.refused += step.refused;
             total.skipped.extend(step.skipped);
+            total.undecodable.extend(step.undecodable);
         }
     }
 
@@ -309,8 +334,33 @@ impl<S: Store + 'static> ProcessRunner<S> {
         clock: &(dyn Fn() -> i64 + Send + Sync),
         report: &mut ProcessStep,
     ) -> Result<(), ProcessError> {
+        // Upcast first, as projections and `drive_policy` do. A failed chain falls back to the
+        // payload as stored; a process that still cannot read it reports it below.
+        let payload = runtime
+            .current_payload(record)
+            .unwrap_or_else(|_| record.payload.clone());
         for process in &self.processes {
-            let intents = process.react(&record.aggregate, &record.stream_id, &record.payload);
+            let intents = match process.try_react(&record.aggregate, &record.stream_id, &payload) {
+                Ok(intents) => intents,
+                Err(message) => {
+                    tracing::error!(
+                        process = process.name(),
+                        position = record.position,
+                        aggregate = %record.aggregate,
+                        event_type = %record.event_type,
+                        %message,
+                        "process could not decode an event it reacts to"
+                    );
+                    report.undecodable.push(UndecodableEvent {
+                        process: process.name(),
+                        position: record.position,
+                        aggregate: record.aggregate.clone(),
+                        event_type: record.event_type.clone(),
+                        message,
+                    });
+                    continue;
+                }
+            };
             for (index, intent) in intents.into_iter().enumerate() {
                 let name = process.name();
                 let ctx = self.ctx_for(name, record, &intent, clock());

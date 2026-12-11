@@ -64,7 +64,7 @@ pub use memory::MemoryStore;
 pub use policy::{Intent, Policy, PolicyContext, fold_log};
 pub use process::{
     DEFAULT_PROCESS_BATCH, IntentFailure, IntentOutcome, ProcessError, ProcessRunner, ProcessStep,
-    SkippedIntent, StoppedIntent,
+    SkippedIntent, StoppedIntent, UndecodableEvent,
 };
 pub use projection::{
     AsideEvent, AsideStatus, PrepareOutcome, ProjectionCommit, ProjectionError, ProjectionMeta,
