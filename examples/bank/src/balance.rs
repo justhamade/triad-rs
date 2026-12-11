@@ -35,16 +35,16 @@ pub fn account_balance() -> Projection<AccountBalance> {
             row.balance_cents = row.balance_cents.saturating_sub(cents(event.amount_cents));
         })
         .behaviors(|scenario| {
-            let opened = AccountEvent::Opened {
+            let opened = AccountEvent::Opened(Opened {
                 owner: "ada".into(),
                 overdraft_limit_cents: 100,
-            };
-            let deposited = AccountEvent::Deposited {
+            });
+            let deposited = AccountEvent::Deposited(Deposited {
                 amount_cents: NonZeroU64::new(500).expect("500"),
-            };
-            let withdrawn = AccountEvent::Withdrawn {
+            });
+            let withdrawn = AccountEvent::Withdrawn(Withdrawn {
                 amount_cents: NonZeroU64::new(200).expect("200"),
-            };
+            });
             vec![
                 scenario("a deposit sets the balance")
                     .given::<Account>("acc-1", opened.clone())
@@ -92,16 +92,16 @@ pub fn balance() -> Query<AccountBalance> {
                 scenario("balance after a deposit")
                     .given::<Account>(
                         "acc-1",
-                        AccountEvent::Opened {
+                        AccountEvent::Opened(Opened {
                             owner: "ada".into(),
                             overdraft_limit_cents: 0,
-                        },
+                        }),
                     )
                     .given::<Account>(
                         "acc-1",
-                        AccountEvent::Deposited {
+                        AccountEvent::Deposited(Deposited {
                             amount_cents: NonZeroU64::new(500).expect("500"),
-                        },
+                        }),
                     )
                     .param("id", "acc-1")
                     .then_row(

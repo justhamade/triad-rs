@@ -4,7 +4,6 @@ use std::num::NonZeroU64;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use triad_core::Variants;
 use triad_core::blocks::{Command, command};
 
 use crate::account::{Account, AccountError, MAX_AMOUNT_CENTS, MAX_BALANCE_CENTS};
@@ -33,29 +32,19 @@ pub struct Withdraw {
     pub amount_cents: NonZeroU64,
 }
 
-/// Commands accepted by [`Account`].
-///
-/// `Variants` adds `AccountCommand::DEPOSIT` and friends, so web forms name commands without typos.
-/// The variants stay struct-shaped: that is the JSON the compatibility route and the forms already send.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, Variants)]
-pub enum AccountCommand {
-    /// Open the account with an overdraft limit.
-    Open {
-        /// Owner reference.
-        owner: String,
-        /// Allowed overdraft in cents.
-        overdraft_limit_cents: u64,
-    },
-    /// Deposit funds.
-    Deposit {
-        /// Strictly positive amount in cents.
-        amount_cents: NonZeroU64,
-    },
-    /// Withdraw funds.
-    Withdraw {
-        /// Strictly positive amount in cents.
-        amount_cents: NonZeroU64,
-    },
+triad_core::commands! {
+    /// Commands accepted by [`Account`].
+    ///
+    /// `Variants` (derived by `commands!`) adds `AccountCommand::DEPOSIT` and friends, so web
+    /// forms name commands without typos.
+    pub enum AccountCommand for Account {
+        /// Open the account with an overdraft limit.
+        Open,
+        /// Deposit funds.
+        Deposit,
+        /// Withdraw funds.
+        Withdraw,
+    }
 }
 
 pub(crate) fn open() -> Command<Account, Open> {

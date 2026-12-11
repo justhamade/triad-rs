@@ -8,10 +8,10 @@ use triad_core::Ctx;
 use triad_runtime::{MemoryStore, Runtime, Store};
 
 fn open() -> AccountCommand {
-    AccountCommand::Open {
+    AccountCommand::Open(bank::Open {
         owner: "ada".into(),
         overdraft_limit_cents: 0,
-    }
+    })
 }
 
 #[tokio::test]
@@ -26,9 +26,9 @@ async fn memory_store_wakes_readers_after_each_write() {
     changes.changed().await.unwrap();
     assert_eq!(*changes.borrow_and_update(), 1);
 
-    let deposit = AccountCommand::Deposit {
+    let deposit = AccountCommand::Deposit(bank::Deposit {
         amount_cents: NonZeroU64::new(5).unwrap(),
-    };
+    });
     rt.execute::<Account>(&"a1".to_owned(), &deposit, &Ctx::new(0))
         .await
         .unwrap();
@@ -50,9 +50,9 @@ async fn memory_store_wakes_readers_after_each_write() {
 async fn a_rejected_command_does_not_wake_anyone() {
     let rt = Runtime::new(&bank::app(), MemoryStore::new());
     let changes = rt.store().changes().unwrap();
-    let deposit = AccountCommand::Deposit {
+    let deposit = AccountCommand::Deposit(bank::Deposit {
         amount_cents: NonZeroU64::new(5).unwrap(),
-    };
+    });
     assert!(
         rt.execute::<Account>(&"nope".to_owned(), &deposit, &Ctx::new(0))
             .await

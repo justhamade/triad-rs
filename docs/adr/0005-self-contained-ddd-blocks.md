@@ -270,7 +270,8 @@ These were open while the blocks were a proposal. The implementation answered th
 5. **`events!` and derives.** `events!` builds an externally tagged enum and implements `Event`
    for each payload. `#[derive(Variants)]` names variants without serializing them.
    `#[derive(Events)]` was not added. Bank writes the enum by hand so `AccountEvent::Opened { .. }`
-   still matches. Both styles store the same JSON.
+   still matches. Both styles store the same JSON. (Later: bank moved to `events!` and
+   `commands!` for #143; `check --against` the old model passed.)
 6. **Clock and actor.** `.decide_with_ctx(|state, input, ctx| ..)` exists. Most rules stay on
    `.decide`, which does not take `Ctx`.
 

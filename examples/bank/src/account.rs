@@ -117,19 +117,19 @@ pub fn account() -> AggregateBlock<Account> {
     aggregate::<Account>()
         .doc("A customer's bank account. The balance may go negative down to the overdraft limit.")
         .evolve(|account, event| match event {
-            Event::Opened {
+            Event::Opened(Opened {
                 overdraft_limit_cents,
                 ..
-            } => {
+            }) => {
                 account.status = Status::Open;
                 account.overdraft_limit_cents = *overdraft_limit_cents;
             }
-            Event::Deposited { amount_cents } => {
+            Event::Deposited(Deposited { amount_cents }) => {
                 account.balance_cents = account
                     .balance_cents
                     .saturating_add_unsigned(amount_cents.get());
             }
-            Event::Withdrawn { amount_cents } => {
+            Event::Withdrawn(Withdrawn { amount_cents }) => {
                 account.balance_cents = account
                     .balance_cents
                     .saturating_sub_unsigned(amount_cents.get());

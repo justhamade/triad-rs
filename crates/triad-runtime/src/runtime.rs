@@ -194,12 +194,12 @@ impl<E: DomainError> From<StoreError> for ExecError<E> {
 /// // Never written: version 0 and the initial state.
 /// assert_eq!(runtime.load::<Account>(&id).await?.version, 0);
 ///
-/// let open = AccountCommand::Open { owner: "ada".into(), overdraft_limit_cents: 0 };
+/// let open = AccountCommand::Open(bank::Open { owner: "ada".into(), overdraft_limit_cents: 0 });
 /// let opened = runtime.execute::<Account>(&id, &open, &ctx).await?;
 /// assert_eq!(opened.version, 1);
 ///
 /// // An edit that must not overwrite someone else's: run it only at the version it was read at.
-/// let deposit = AccountCommand::Deposit { amount_cents: NonZeroU64::new(500).unwrap() };
+/// let deposit = AccountCommand::Deposit(bank::Deposit { amount_cents: NonZeroU64::new(500).unwrap() });
 /// let stale = runtime.execute_with::<Account>(&id, &deposit, &ctx, ExecuteOptions::at_version(0)).await;
 /// assert!(matches!(stale, Err(ExecError::Conflict)));
 /// runtime.execute_with::<Account>(&id, &deposit, &ctx, ExecuteOptions::at_version(1)).await?;
