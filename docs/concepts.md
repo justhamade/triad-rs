@@ -54,7 +54,7 @@ A **scenario** is an executable example and the main way you test:
 ```rust
 Self::scenario("Withdrawal beyond the overdraft is rejected")
     .given([opened(100)])                         // past events
-    .when(AccountCommand::Withdraw { amount_cents: nz(101) })
+    .when(AccountCommand::Withdraw(Withdraw { amount_cents: nz(101) }))
     .then_error("account.insufficient_funds")     // the outcome
 ```
 

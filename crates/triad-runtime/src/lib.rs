@@ -8,6 +8,7 @@
 //! * [`Store`] — the persistence port (event streams, state rows and an outbox).
 //! * [`MemoryStore`] — an in-process implementation for tests and local runs.
 //! * [`Runtime`] — executes commands for any aggregate registered in an [`App`](triad_core::App).
+//! * [`ProcessRunner`] — runs `process` blocks from the log, with retries and a checkpoint.
 //!
 //! Persistence (event-sourced vs state-stored) and the allowed events/errors come from the
 //! registry's catalog, so a command can never write something the model does not declare
@@ -29,15 +30,15 @@
 //! let cents = |n| NonZeroU64::new(n).unwrap();
 //! let ctx = Ctx::new(1_700_000_000_000).with_actor("ada");
 //!
-//! let open = AccountCommand::Open { owner: "ada".into(), overdraft_limit_cents: 0 };
+//! let open = AccountCommand::Open(bank::Open { owner: "ada".into(), overdraft_limit_cents: 0 });
 //! runtime.execute::<Account>(&id, &open, &ctx).await?;
 //! let done = runtime
-//!     .execute::<Account>(&id, &AccountCommand::Deposit { amount_cents: cents(500) }, &ctx)
+//!     .execute::<Account>(&id, &AccountCommand::Deposit(bank::Deposit { amount_cents: cents(500) }), &ctx)
 //!     .await?;
 //! assert_eq!((done.version, done.state.balance_cents), (2, 500));
 //!
 //! // A domain rejection is a typed error with the declared code (and HTTP status, in triad-http).
-//! let too_much = AccountCommand::Withdraw { amount_cents: cents(9_999) };
+//! let too_much = AccountCommand::Withdraw(bank::Withdraw { amount_cents: cents(9_999) });
 //! let error = runtime.execute::<Account>(&id, &too_much, &ctx).await.unwrap_err();
 //! assert!(matches!(error, ExecError::Domain(_)));
 //! assert_eq!(error.code(), "account.insufficient_funds");
@@ -49,6 +50,7 @@ mod cache;
 mod follow;
 mod memory;
 mod policy;
+mod process;
 mod projection;
 mod read;
 mod runtime;
@@ -60,6 +62,10 @@ pub use follow::{
 };
 pub use memory::MemoryStore;
 pub use policy::{Intent, Policy, PolicyContext, fold_log};
+pub use process::{
+    DEFAULT_PROCESS_BATCH, IntentFailure, IntentOutcome, ProcessError, ProcessRunner, ProcessStep,
+    SkippedIntent, StoppedIntent, UndecodableEvent,
+};
 pub use projection::{
     AsideEvent, AsideStatus, PrepareOutcome, ProjectionCommit, ProjectionError, ProjectionMeta,
     ProjectionRunner, ProjectionView, QueryExecError, StepReport, TableMigrate, execute_query,

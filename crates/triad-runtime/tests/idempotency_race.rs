@@ -121,10 +121,10 @@ impl Store for HoldFirstLookup {
 #[tokio::test]
 async fn a_same_key_command_that_loads_after_the_commit_replays() {
     let runtime = Runtime::new(&bank::app(), HoldFirstLookup::new());
-    let open = AccountCommand::Open {
+    let open = AccountCommand::Open(bank::Open {
         owner: "ada".into(),
         overdraft_limit_cents: 0,
-    };
+    });
     let options = ExecuteOptions::idempotent("open-once");
     let id = "a".to_owned();
     let first = Ctx::new(0);

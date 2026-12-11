@@ -37,10 +37,10 @@ fn commands_are_traced_with_their_outcome() {
         runtime.block_on(async {
             let rt = Runtime::new(&bank::app(), MemoryStore::new());
             let id = "acc-traced".to_owned();
-            let open = AccountCommand::Open {
+            let open = AccountCommand::Open(bank::Open {
                 owner: "ada".into(),
                 overdraft_limit_cents: 0,
-            };
+            });
             rt.execute::<Account>(&id, &open, &Ctx::default())
                 .await
                 .unwrap();
@@ -89,10 +89,10 @@ fn a_projection_batch_is_traced_with_its_positions() {
             let id = "acc-span".to_owned();
             rt.execute::<Account>(
                 &id,
-                &AccountCommand::Open {
+                &AccountCommand::Open(bank::Open {
                     owner: "ada".into(),
                     overdraft_limit_cents: 0,
-                },
+                }),
                 &Ctx::default(),
             )
             .await

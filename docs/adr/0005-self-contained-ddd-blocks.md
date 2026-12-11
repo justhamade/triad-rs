@@ -162,8 +162,8 @@ are in [design/adr-0005-blocks.md](../../design/adr-0005-blocks.md). The code th
    list of commands. It has no route.
 2. **Command.** One business rule: the input, what it emits and rejects, `decide`, an optional
    route, and the scenarios. A command without `.post(..)` has no route.
-3. **Event.** What happened. A payload struct, a version and upcasters. `events!` can build the
-   enum; bank writes the enum by hand so existing patterns still match.
+3. **Event.** What happened. A payload struct, a version and upcasters. `events!` builds the
+   enum; bank uses it, with one payload struct per variant.
 4. **Projection.** A read model folded from events. `reads` comes from typed `.on::<Event>()`
    calls. The lifecycle is the one from ADR 0003.
 5. **Query.** A GET over a projection, with authorize, scope and an optional live update.
@@ -269,8 +269,9 @@ These were open while the blocks were a proposal. The implementation answered th
    quickstart. Each command can still declare its own route.
 5. **`events!` and derives.** `events!` builds an externally tagged enum and implements `Event`
    for each payload. `#[derive(Variants)]` names variants without serializing them.
-   `#[derive(Events)]` was not added. Bank writes the enum by hand so `AccountEvent::Opened { .. }`
-   still matches. Both styles store the same JSON.
+   `#[derive(Events)]` was not added. At the time bank wrote the enum by hand so
+   `AccountEvent::Opened { .. }` still matched. Both styles store the same JSON. Bank has since
+   moved to `events!` and `commands!` (#143), and `check --against` the old model passed.
 6. **Clock and actor.** `.decide_with_ctx(|state, input, ctx| ..)` exists. Most rules stay on
    `.decide`, which does not take `Ctx`.
 

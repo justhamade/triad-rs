@@ -218,10 +218,10 @@ async fn exec_problem_for_needs_no_turbofish() {
     let id = "acc".to_owned();
     rt.execute::<Account>(
         &id,
-        &AccountCommand::Open {
+        &AccountCommand::Open(bank::Open {
             owner: "a".into(),
             overdraft_limit_cents: 0,
-        },
+        }),
         &Ctx::default(),
     )
     .await
@@ -229,9 +229,9 @@ async fn exec_problem_for_needs_no_turbofish() {
     let err = rt
         .execute_with::<Account>(
             &id,
-            &AccountCommand::Deposit {
+            &AccountCommand::Deposit(bank::Deposit {
                 amount_cents: std::num::NonZeroU64::new(1).unwrap(),
-            },
+            }),
             &Ctx::default(),
             ExecuteOptions::at_version(0),
         )
@@ -568,17 +568,17 @@ async fn a_stream_longer_than_one_page_keeps_every_record_and_its_version() {
         .build();
     rt.execute::<Account>(
         &"long".to_owned(),
-        &AccountCommand::Open {
+        &AccountCommand::Open(bank::Open {
             owner: "ada".into(),
             overdraft_limit_cents: 0,
-        },
+        }),
         &Ctx::new(0),
     )
     .await
     .unwrap();
-    let deposit = AccountCommand::Deposit {
+    let deposit = AccountCommand::Deposit(bank::Deposit {
         amount_cents: std::num::NonZeroU64::new(1).unwrap(),
-    };
+    });
     for _ in 0..500 {
         rt.execute::<Account>(&"long".to_owned(), &deposit, &Ctx::new(0))
             .await
@@ -677,9 +677,9 @@ async fn dev_dashboard_traces_an_event_through_its_causes_and_effects() {
     ctx.causation_id = Some(opened);
     rt.execute::<Account>(
         &"a1".to_owned(),
-        &AccountCommand::Deposit {
+        &AccountCommand::Deposit(bank::Deposit {
             amount_cents: std::num::NonZeroU64::new(100).unwrap(),
-        },
+        }),
         &ctx,
     )
     .await

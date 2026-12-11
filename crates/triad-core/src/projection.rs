@@ -781,7 +781,7 @@ impl<P: Projection> ProjectionScenario<P> {
         }
     }
 
-    /// Appends one event. `event` is the aggregate's event value (`AccountEvent::Deposited { .. }`).
+    /// Appends one event. `event` is the aggregate's event value (`AccountEvent::Deposited(Deposited { .. })`).
     #[must_use]
     pub fn given(
         mut self,

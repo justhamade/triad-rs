@@ -374,6 +374,36 @@ so the command name comes from the type, and an input for another aggregate does
 `ctx.send::<Aggregate, Input>` is deprecated: it looked the name up in a process-wide registry
 and sent `"Unregistered"` when no block had registered the input yet.
 
+`ProcessRunner` runs process blocks. Give it a checkpoint name, the processes, and a route for
+every aggregate they send to:
+
+```rust
+let runner = ProcessRunner::new("shop.processes", shop::processes::all())
+    .route::<Order>()
+    .route::<Payment>();
+let step = runner.step(&runtime, &now_ms).await?; // or catch_up
+```
+
+Each command runs with the key `{process}:{event id}:{index}`, so reading an event twice sends
+each command once. The runner sets `actor` to `process:{name}`, copies the tenant and
+correlation id from the cause, and sets `causation_id` to the cause's event id; `.context(..)`
+adjusts that. What happens to each command:
+
+| Outcome | What the runner does |
+|---|---|
+| Ran, or a domain error or invariant refused it | Answered. Logs a refusal at `info` and moves on |
+| `triad.conflict` | Retries with `.retry(RetryPolicy)` (3 attempts by default). Still conflicting: as a store failure |
+| `triad.store_unavailable` | Stops. The checkpoint stays before that event and `step` returns `ProcessError::Retry` |
+| No route, an id or command that does not decode, an undeclared event or error, a panic, a reused key | Cannot succeed as written. Logs at `error`, lists it in `ProcessStep::skipped`, moves on |
+
+Before `react` runs, the runner upcasts the event to its current schema, as `execute` does. An
+event the process still cannot decode is logged at `error`, listed in `ProcessStep::undecodable`,
+and passed over. The checkpoint only moves forward, so two runners sharing one checkpoint cannot
+wind it back.
+
+Skipped commands are not stored yet; read them from the step's report or the log. Pawtrace's
+driver (`demo/pawtrace/pawtrace-web/src/driver.rs`) uses the runner.
+
 `drive_policy` does not itself call `Runtime::execute`. The closure does, which keeps a policy
 from hiding a write inside `decide`. The dunning saga test
 (`crates/triad-runtime/tests/dunning.rs`) runs both policies on one `MemoryStore`.

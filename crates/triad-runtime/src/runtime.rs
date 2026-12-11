@@ -194,12 +194,12 @@ impl<E: DomainError> From<StoreError> for ExecError<E> {
 /// // Never written: version 0 and the initial state.
 /// assert_eq!(runtime.load::<Account>(&id).await?.version, 0);
 ///
-/// let open = AccountCommand::Open { owner: "ada".into(), overdraft_limit_cents: 0 };
+/// let open = AccountCommand::Open(bank::Open { owner: "ada".into(), overdraft_limit_cents: 0 });
 /// let opened = runtime.execute::<Account>(&id, &open, &ctx).await?;
 /// assert_eq!(opened.version, 1);
 ///
 /// // An edit that must not overwrite someone else's: run it only at the version it was read at.
-/// let deposit = AccountCommand::Deposit { amount_cents: NonZeroU64::new(500).unwrap() };
+/// let deposit = AccountCommand::Deposit(bank::Deposit { amount_cents: NonZeroU64::new(500).unwrap() });
 /// let stale = runtime.execute_with::<Account>(&id, &deposit, &ctx, ExecuteOptions::at_version(0)).await;
 /// assert!(matches!(stale, Err(ExecError::Conflict)));
 /// runtime.execute_with::<Account>(&id, &deposit, &ctx, ExecuteOptions::at_version(1)).await?;
@@ -467,6 +467,36 @@ impl<S: Store> Runtime<S> {
     /// [`load_at`](Self::load_at) for an aggregate known only by name, with the state as
     /// JSON. The dev dashboard's time travel uses it.
     ///
+    /// A log record's payload in its event's current schema, with the declared upcasters run.
+    ///
+    /// Log payloads are stored as written. Use this before handing a record to code that
+    /// decodes the current event type, such as a process.
+    ///
+    /// A record of an aggregate this runtime does not register (another app on the same
+    /// store) comes back as stored.
+    ///
+    /// # Errors
+    /// The upcaster chain failed for an event the aggregate no longer declares.
+    pub fn current_payload(
+        &self,
+        record: &crate::store::LogRecord,
+    ) -> Result<serde_json::Value, String> {
+        let Some(declaration) = self.declarations.get(record.aggregate.as_str()) else {
+            return Ok(record.payload.clone());
+        };
+        upcast_json(
+            declaration,
+            &EnrichedEvent {
+                version: record.stream_version,
+                event_type: record.event_type.clone(),
+                payload: record.payload.clone(),
+                schema_version: record.schema_version,
+                event_id: record.event_id.clone(),
+                meta: record.meta.clone(),
+            },
+        )
+    }
+
     /// # Errors
     /// See [`StateAtError`].
     pub async fn state_at(
