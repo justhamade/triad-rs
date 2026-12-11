@@ -52,16 +52,23 @@ impl From<String> for SubscriptionId {
 }
 
 /// A subscription that can be on trial, suspended, or ended.
+///
+/// The state is an enum, not a struct with a status field: each phase holds only the data
+/// that means something in it. `ends_ms` exists only while the trial runs, so no code can read
+/// a trial end on a subscription that never started. `decide` matches `(state, command)`, and
+/// `evolve` replaces the whole state. See "Enum state" in `docs/patterns.md`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct Subscription {
-    phase: Phase,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-enum Phase {
+pub enum Subscription {
+    /// Not started (the initial state).
     New,
-    Trial,
+    /// On trial until `ends_ms`.
+    Trial {
+        /// Logical trial end, milliseconds since the Unix epoch.
+        ends_ms: i64,
+    },
+    /// Suspended after dunning gave up.
     Suspended,
+    /// The trial ended on schedule.
     Ended,
 }
 
@@ -135,36 +142,36 @@ impl Aggregate for Subscription {
     type Error = SubscriptionError;
 
     fn initial() -> Self {
-        Self { phase: Phase::New }
+        Self::New
     }
 
     fn decide(&self, command: &Self::Command, _ctx: &Ctx) -> Result<Vec<Self::Event>, Self::Error> {
         use SubscriptionCommand::*;
-        match (&self.phase, command) {
-            (Phase::New, StartTrial { ends_ms }) => {
+        match (self, command) {
+            (Self::New, StartTrial { ends_ms }) => {
                 Ok(vec![SubscriptionEvent::TrialStarted { ends_ms: *ends_ms }])
             }
             (_, StartTrial { .. }) => Err(SubscriptionError::AlreadyStarted),
-            (Phase::Trial, FailPayment { payment_id }) => {
+            (Self::Trial { .. }, FailPayment { payment_id }) => {
                 Ok(vec![SubscriptionEvent::PaymentFailed {
                     payment_id: payment_id.clone(),
                 }])
             }
             (_, FailPayment { .. }) => Err(SubscriptionError::NotBillable),
-            (Phase::Trial, Suspend) => Ok(vec![SubscriptionEvent::Suspended]),
+            (Self::Trial { .. }, Suspend) => Ok(vec![SubscriptionEvent::Suspended]),
             (_, Suspend) => Err(SubscriptionError::NotBillable),
-            (Phase::Trial, EndTrial) => Ok(vec![SubscriptionEvent::TrialEnded]),
+            (Self::Trial { .. }, EndTrial) => Ok(vec![SubscriptionEvent::TrialEnded]),
             (_, EndTrial) => Err(SubscriptionError::NotInTrial),
         }
     }
 
     fn evolve(&mut self, event: &Self::Event) {
-        self.phase = match event {
-            SubscriptionEvent::TrialStarted { .. } | SubscriptionEvent::PaymentFailed { .. } => {
-                Phase::Trial
-            }
-            SubscriptionEvent::Suspended => Phase::Suspended,
-            SubscriptionEvent::TrialEnded => Phase::Ended,
+        *self = match event {
+            SubscriptionEvent::TrialStarted { ends_ms } => Self::Trial { ends_ms: *ends_ms },
+            // A failed payment changes nothing here; the dunning aggregate counts it.
+            SubscriptionEvent::PaymentFailed { .. } => return,
+            SubscriptionEvent::Suspended => Self::Suspended,
+            SubscriptionEvent::TrialEnded => Self::Ended,
         };
     }
 

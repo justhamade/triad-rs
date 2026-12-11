@@ -49,6 +49,49 @@ moving from `String` to a newtype does not change stored data. The catalog's id 
 type's name and doc comment. For a format, make `FromStr` return an error and parse there: the
 HTTP route calls `FromStr` on the path segment, and a bad id is rejected before `decide` runs.
 
+## Enum state
+
+Most examples keep the aggregate as a struct with a `status` field. That works, but every
+field exists in every status: an order has `lines` while still `New`, and a rule that forgets
+to check the status reads a value that means nothing yet.
+
+When the phases carry different data, make the state an enum. Separate structs per phase
+(`DraftOrder`, `SubmittedOrder`) do not fit event sourcing, because replay folds every event
+into one type that starts at `initial()`. An enum is that one type:
+
+```rust
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub enum Subscription {
+    New,
+    Trial { ends_ms: i64 },
+    Suspended,
+    Ended,
+}
+
+fn initial() -> Self {
+    Self::New
+}
+
+fn decide(&self, command: &SubscriptionCommand, _ctx: &Ctx) -> Result<Vec<SubscriptionEvent>, SubscriptionError> {
+    match (self, command) {
+        (Self::New, StartTrial { ends_ms }) => Ok(vec![SubscriptionEvent::TrialStarted { ends_ms: *ends_ms }]),
+        (_, StartTrial { .. }) => Err(SubscriptionError::AlreadyStarted),
+        (Self::Trial { .. }, Suspend) => Ok(vec![SubscriptionEvent::Suspended]),
+        // ...
+    }
+}
+```
+
+`decide` matches `(state, command)`, so the compiler lists every pair you have not handled,
+and a field is only in scope in the phase that has it. `evolve` still has to be total: an event
+that does not fit the current phase (which only bad history can produce) should leave the state
+alone or move it somewhere defined, never panic. `examples/dunning` (`Subscription`) uses this
+shape. The catalog, the gate and the runtime need nothing extra.
+
+Two costs to weigh. A state-stored aggregate keeps its state as JSON, so changing a struct to
+an enum changes the stored rows; `check --against` flags it, and you need a data migration. And
+web views that read `state.status` read a variant instead.
+
 ## Event evolution
 
 Stored events are immutable. `cargo triad check --against triad.model.json` compares the code's
