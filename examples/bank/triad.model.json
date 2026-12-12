@@ -1,6 +1,6 @@
 {
   "catalog_version": 1,
-  "generator": "triad-rs 0.2.4",
+  "generator": "triad-rs 0.2.5",
   "language": "rust",
   "app": "bank",
   "model_hash": "fnv1a64:27694d31a3362170",

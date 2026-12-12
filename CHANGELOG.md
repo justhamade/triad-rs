@@ -6,6 +6,31 @@ updates it on the release PR.
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-11
+
+### Documentation
+
+- **patterns:** Document enum state and use it for dunning's Subscription ([#149](https://github.com/justhamade/triad-rs/pull/149))
+
+
+### Features
+
+- **runtime:** Add ProcessRunner and move Pawtrace onto it ([#146](https://github.com/justhamade/triad-rs/pull/146))
+
+
+### Performance
+
+- **core:** Dispatch commands! enums to their block without JSON ([#150](https://github.com/justhamade/triad-rs/pull/150))
+
+
+### Refactor
+
+- **core:** Deprecate blocks::cached ([#147](https://github.com/justhamade/triad-rs/pull/147))
+
+- **bank:** Build the command and event enums with commands! and events! ([#148](https://github.com/justhamade/triad-rs/pull/148))
+
+
+
 ## [0.2.4] - 2026-12-11
 
 0.2.4 is the first crates.io release after 0.2.2. It contains everything in 0.2.3.

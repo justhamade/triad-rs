@@ -5,7 +5,7 @@ description: Use when running or interpreting the per-app triad-rs CLI (`cargo t
 
 # `cargo triad` and the per-app model binary
 
-Install the tool once: `cargo install cargo-triad` (crates.io, 0.2.4). Never run `cargo add triad-core` or `triad-cli`: those names on crates.io belong to an unrelated project; the packages are `triad-rs-core` and `triad-rs-cli`, which `cargo triad new` pins for you. `cargo triad` is a Cargo external subcommand with three jobs:
+Install the tool once: `cargo install cargo-triad` (crates.io, 0.2.5). Never run `cargo add triad-core` or `triad-cli`: those names on crates.io belong to an unrelated project; the packages are `triad-rs-core` and `triad-rs-cli`, which `cargo triad new` pins for you. `cargo triad` is a Cargo external subcommand with three jobs:
 
 | Command | Does |
 |---|---|

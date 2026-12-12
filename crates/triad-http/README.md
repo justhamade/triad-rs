@@ -11,6 +11,6 @@ let app = triad_http::Api::new(runtime)
     .build();
 ```
 
-Part of triad-rs. 0.2.4 is on crates.io, including `Api`, OpenAPI and the dev dashboard (0.1.0 had `aggregate_routes`, `GET /model` and problem+json). The source is https://github.com/justhamade/triad-rs.
+Part of triad-rs. 0.2.5 is on crates.io, including `Api`, OpenAPI and the dev dashboard (0.1.0 had `aggregate_routes`, `GET /model` and problem+json). The source is https://github.com/justhamade/triad-rs.
 
 License: MIT.
