@@ -1,14 +1,21 @@
 //! A `commands!` enum reaches its block without JSON; a hand-written enum still goes through it.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::cell::Cell;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, Serializer};
 use triad_core::blocks::{Aggregate as BlockAggregate, AggregateBlock, aggregate, command};
 use triad_core::prelude::*;
 
-/// Times any `Tap` input was serialized.
-static SERIALIZED: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    /// Times a `Tap` input was serialized on this thread. Per thread, because the test
+    /// harness runs tests in parallel and another test serializes a `Tap` on purpose.
+    static SERIALIZED: Cell<usize> = const { Cell::new(0) };
+}
+
+fn serialized() -> usize {
+    SERIALIZED.with(Cell::get)
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 struct Meter {
@@ -23,7 +30,7 @@ struct Tap {
 
 impl Serialize for Tap {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        SERIALIZED.fetch_add(1, Ordering::SeqCst);
+        SERIALIZED.with(|count| count.set(count.get() + 1));
         #[derive(Serialize)]
         struct Body {
             times: u32,
@@ -125,7 +132,7 @@ triad_core::bind_aggregate!(Meter, MeterCommand, meter);
 
 #[test]
 fn a_commands_enum_reaches_its_rule_without_serializing_the_input() {
-    let before = SERIALIZED.load(Ordering::SeqCst);
+    let before = serialized();
     let events = Aggregate::decide(
         &<Meter as Aggregate>::initial(),
         &MeterCommand::Tap(Tap { times: 3 }),
@@ -140,7 +147,7 @@ fn a_commands_enum_reaches_its_rule_without_serializing_the_input() {
     )
     .unwrap_err();
     assert_eq!(error, MeterError::TooMany);
-    assert_eq!(SERIALIZED.load(Ordering::SeqCst), before);
+    assert_eq!(serialized(), before);
 }
 
 #[test]
@@ -188,9 +195,9 @@ fn a_renamed_variant_finds_its_command_by_the_wire_name() {
     let state = <Meter as Aggregate>::initial();
     let ctx = Ctx::new(0);
     let command = RenamedCommand::Tap(Tap { times: 4 });
-    let before = SERIALIZED.load(Ordering::SeqCst);
+    let before = serialized();
     let typed = block.dispatch_typed(&state, &command, &ctx);
-    assert_eq!(SERIALIZED.load(Ordering::SeqCst), before);
+    assert_eq!(serialized(), before);
     assert_eq!(typed, Ok(vec![MeterEvent::Tapped(Tapped { times: 4 })]));
     assert_eq!(typed, block.dispatch(&state, &command, &ctx));
 }
