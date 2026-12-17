@@ -85,9 +85,10 @@ Rules (the gate enforces most of them):
 16. Every commit message follows Conventional Commits ([CONTRIBUTING.md](CONTRIBUTING.md#commit-messages)):
     `<type>(<scope>): <summary>`, for example `feat(examples): add the Pawtrace back office`.
     The type is one of `feat fix docs style refactor perf test build ci chore revert`; a wrong or
-    missing type fails CI. Summary case, a trailing full stop, line length and a header past 100
-    characters only warn. CI lints **every commit in a pull request**, not only its title, so
-    fixing a type later means rewriting the branch.
+    missing type, an empty summary, or a missing blank line before the body or footer fails CI.
+    A header past 100 characters warns; summary case, a trailing full stop and body line length
+    are not checked. CI lints **every commit in a pull request**, not only its title, so fixing
+    a message later means rewriting the branch.
     Check before you push: `npx --yes commitlint --from origin/main --to HEAD`.
 17. Open pull requests against `main`. A stacked pull request is retargeted with
     `gh pr edit <n> --base main` as soon as its parent merges. Merging into a parent

@@ -1,9 +1,6 @@
 /** Conventional Commits for triad-rs. Used by the commitlint CI workflow and locally. */
 export default {
   extends: ["@commitlint/config-conventional"],
-  // Dependabot writes its own messages (`build(deps):`, `ci(deps):`, long link
-  // lines). Skip them rather than fail a pull request nobody can reword.
-  ignores: [(message) => message.includes("Signed-off-by: dependabot[bot]")],
   rules: {
     // Types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert.
     "type-enum": [
@@ -45,17 +42,19 @@ export default {
         "deps-dev",
       ],
     ],
-    // Only the type has to be right: git-cliff and release-plz group commits by
-    // it (cliff.toml). The rest is style, so it warns or is off.
+    // git-cliff and release-plz need the type (cliff.toml groups by it) and the
+    // blank lines (without them a `BREAKING CHANGE:` footer is not parsed and the
+    // bump is too small). Those stay errors; the rest is style.
     // Any case in the summary ("docs: ADR 12 ..." is fine).
     "subject-case": [0],
     // A trailing full stop is allowed.
     "subject-full-stop": [0],
-    // Long headers, bodies and footers (Dependabot's release-note links) warn.
+    // A long header warns. Body and footer line length (Dependabot's release-note
+    // links) are not checked.
     "header-max-length": [1, "always", 100],
     "body-max-line-length": [0],
     "footer-max-line-length": [0],
-    "body-leading-blank": [1, "always"],
-    "footer-leading-blank": [1, "always"],
+    "body-leading-blank": [2, "always"],
+    "footer-leading-blank": [2, "always"],
   },
 };

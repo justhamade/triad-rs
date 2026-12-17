@@ -121,11 +121,10 @@ BREAKING CHANGE: what changed and how to adapt.
 ```
 
 The header should be at most 100 characters. A blank line separates the header
-from the body, and the body from any footer. Only the type, and a non-empty
-summary, fail the lint: git-cliff groups release notes by type. Summary case, a
-trailing full stop, a long header and the blank lines are warnings, and body and
-footer line length are not checked. Dependabot commits
-(`Signed-off-by: dependabot[bot]`) are skipped. `BREAKING CHANGE:` in the footer (or
+from the body, and the body from any footer. The lint fails only on the type,
+an empty summary, and those blank lines: git-cliff and release-plz need them to
+group release notes and to find `BREAKING CHANGE:`. A long header warns. Summary
+case, a trailing full stop, and body and footer line length are not checked. `BREAKING CHANGE:` in the footer (or
 `!` after the type, as in `refactor!: …`) marks a breaking change.
 
 ### Types
