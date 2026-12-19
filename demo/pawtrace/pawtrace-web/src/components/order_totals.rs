@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 /// Totals.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -18,7 +18,7 @@ pub struct OrderTotalsProps {
 
 /// Renders the totals as a description list.
 #[must_use]
-pub fn order_totals(props: &OrderTotalsProps) -> Markup {
+pub fn order_totals(props: &OrderTotalsProps) -> Html {
     let money = pawtrace::shared::money;
     html! {
         dl.totals {

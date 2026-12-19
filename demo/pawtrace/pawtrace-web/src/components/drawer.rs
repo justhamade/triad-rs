@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::icon::{Icon, svg};
 
@@ -23,7 +23,7 @@ pub struct DrawerProps {
 
 /// The drawer around `body`.
 #[must_use]
-pub fn drawer_with(props: &DrawerProps, body: Markup) -> Markup {
+pub fn drawer_with(props: &DrawerProps, body: Html) -> Html {
     html! {
         details.drawer open[props.open] {
             summary.drawer-summary {
@@ -39,7 +39,7 @@ pub fn drawer_with(props: &DrawerProps, body: Markup) -> Markup {
 
 /// One line of the inspector log.
 #[must_use]
-pub fn log_line(kind: &str, text: &str) -> Markup {
+pub fn log_line(kind: &str, text: &str) -> Html {
     html! {
         li class=(format!("log-line log-{kind}")) {
             span.log-kind { (kind) }
@@ -50,7 +50,7 @@ pub fn log_line(kind: &str, text: &str) -> Markup {
 
 /// Renders the drawer with its lines.
 #[must_use]
-pub fn drawer(props: &DrawerProps) -> Markup {
+pub fn drawer(props: &DrawerProps) -> Html {
     drawer_with(
         props,
         html! {

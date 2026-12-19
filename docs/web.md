@@ -147,7 +147,7 @@ pub fn task(view: View<'_, Task>) -> Markup {
 - With `#[derive(Variants)]` on the command enum, write `TaskCommand::CREATE` instead of
   `"Create"`. A typo then fails to compile.
 
-The crate that writes templates lists `maud = "0.27"` in its `[dependencies]`, because `html!`
+The crate that writes templates lists `maud = "0.27"` for published triad-rs releases through 0.2.5 (`maud = "0.28"` for this checkout) in its `[dependencies]`, because `html!`
 expands to `extern crate maud`. `cargo triad doctor` checks this.
 
 ## A feature
@@ -400,7 +400,7 @@ does not declare is rejected.
   - `Feature::map_id` scopes ids to the signed-in tenant.
 
   The default reads the unauthenticated `x-actor` header.
-- Templates escape every value. `PreEscaped` is the only way around that; keep it for markup
+- Templates escape every value. `Html::from_already_escaped` (Maud 0.28) or `PreEscaped` (0.27) bypasses that; keep it for markup
   you control.
 
 ## Component gallery

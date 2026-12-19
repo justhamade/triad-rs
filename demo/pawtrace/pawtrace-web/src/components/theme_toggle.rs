@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::icon::{Icon, svg};
 
@@ -55,7 +55,7 @@ pub struct ThemeToggleProps {
 /// Renders three toggle buttons. A click sets the cookie and the `data-theme` of the closest
 /// `.app` wrapper.
 #[must_use]
-pub fn theme_toggle(props: &ThemeToggleProps) -> Markup {
+pub fn theme_toggle(props: &ThemeToggleProps) -> Html {
     let choices = [
         (ThemeChoice::Light, Icon::Sun, "Light theme"),
         (ThemeChoice::Dark, Icon::Moon, "Dark theme"),

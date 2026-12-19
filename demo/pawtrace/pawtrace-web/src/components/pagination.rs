@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::icon::{Icon, svg};
 
@@ -61,8 +61,8 @@ pub fn fetch_link(
     class: &str,
     label: Option<&str>,
     current: bool,
-    body: Markup,
-) -> Markup {
+    body: Html,
+) -> Html {
     html! {
         a class=(class) href=(href) aria-label=[label] aria-current=[current.then_some("page")]
             data-on:click__prevent=[fetch.then(|| history_get(href))] { (body) }
@@ -71,7 +71,7 @@ pub fn fetch_link(
 
 /// Renders the pager (nothing for a single page).
 #[must_use]
-pub fn pagination(props: &PaginationProps) -> Markup {
+pub fn pagination(props: &PaginationProps) -> Html {
     if props.pages <= 1 {
         return html! {};
     }

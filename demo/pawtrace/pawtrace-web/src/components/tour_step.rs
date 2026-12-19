@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 use triad_web::teach::Stage;
 
 use super::code_block::{CodeBlockProps, code_block};
@@ -27,7 +27,7 @@ pub struct TourStepProps {
 
 /// Text with `backticks` as `code` elements.
 #[must_use]
-pub fn prose(text: &str) -> Markup {
+pub fn prose(text: &str) -> Html {
     html! {
         @for (index, part) in text.split('`').enumerate() {
             @if index % 2 == 1 { code { (part) } } @else { (part) }
@@ -37,7 +37,7 @@ pub fn prose(text: &str) -> Markup {
 
 /// Renders the step: the explanation beside its code.
 #[must_use]
-pub fn tour_step(props: &TourStepProps) -> Markup {
+pub fn tour_step(props: &TourStepProps) -> Html {
     let heading = format!("tour-step-{}", props.number);
     let stages: Vec<Stage> = props
         .stages

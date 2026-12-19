@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::Tone;
 use super::icon::{Icon, svg};
@@ -45,7 +45,7 @@ fn icon_for(tone: Tone) -> Icon {
 
 /// Renders the alert. Errors use `role="alert"`; the rest `role="status"`.
 #[must_use]
-pub fn alert(props: &AlertProps) -> Markup {
+pub fn alert(props: &AlertProps) -> Html {
     let role = if props.tone == Tone::Bad {
         "alert"
     } else {

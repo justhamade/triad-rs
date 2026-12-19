@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 /// The `type` of the input.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -92,7 +92,7 @@ impl InputProps {
 
 /// Renders the input.
 #[must_use]
-pub fn input(props: &InputProps) -> Markup {
+pub fn input(props: &InputProps) -> Html {
     if props.kind == InputKind::Multiline {
         return html! {
             textarea.input.input-multiline id=(props.dom_id()) name=(props.name) rows="3"

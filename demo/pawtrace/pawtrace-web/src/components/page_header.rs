@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::button::{ButtonProps, ButtonVariant, button};
 use super::link::{BreadcrumbProps, breadcrumb};
@@ -25,7 +25,7 @@ pub struct PageHeaderProps {
 
 /// The header with `extra` markup at the right (a form, a badge) after the action buttons.
 #[must_use]
-pub fn page_header_with(props: &PageHeaderProps, extra: Option<Markup>) -> Markup {
+pub fn page_header_with(props: &PageHeaderProps, extra: Option<Html>) -> Html {
     html! {
         header.page-header {
             @if let Some(crumbs) = &props.crumbs { (breadcrumb(crumbs)) }
@@ -48,7 +48,7 @@ pub fn page_header_with(props: &PageHeaderProps, extra: Option<Markup>) -> Marku
 
 /// Renders the header.
 #[must_use]
-pub fn page_header(props: &PageHeaderProps) -> Markup {
+pub fn page_header(props: &PageHeaderProps) -> Html {
     page_header_with(props, None)
 }
 

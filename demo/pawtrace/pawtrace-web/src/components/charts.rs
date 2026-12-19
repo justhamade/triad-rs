@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, PreEscaped, html};
+use triad_web::maud::{Html, html};
 
 /// How values are written.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -108,7 +108,7 @@ pub struct Series {
 }
 
 /// A table of the same numbers, for keyboards, screen readers and anyone who wants exact values.
-fn table_view(caption: &str, labels: &[String], series: &[Series], format: ValueFormat) -> Markup {
+fn table_view(caption: &str, labels: &[String], series: &[Series], format: ValueFormat) -> Html {
     html! {
         details.chart-table {
             summary { "Show as a table" }
@@ -135,7 +135,7 @@ fn table_view(caption: &str, labels: &[String], series: &[Series], format: Value
     }
 }
 
-fn legend(series: &[Series], line: bool) -> Markup {
+fn legend(series: &[Series], line: bool) -> Html {
     html! {
         @if series.len() > 1 {
             ul.chart-legend {
@@ -163,7 +163,7 @@ pub struct SparklineProps {
 
 /// Renders a sparkline (`role="img"`, named by `label`).
 #[must_use]
-pub fn sparkline(props: &SparklineProps) -> Markup {
+pub fn sparkline(props: &SparklineProps) -> Html {
     let (w, h, pad) = (120.0, 32.0, 4.0);
     let max = props.values.iter().copied().fold(f64::MIN, f64::max);
     let min = props.values.iter().copied().fold(f64::MAX, f64::min);
@@ -216,7 +216,7 @@ pub struct LineChartProps {
 /// Renders a line chart with a hover column per x (a hairline and a tooltip listing every
 /// series) and a table view.
 #[must_use]
-pub fn line_chart(props: &LineChartProps) -> Markup {
+pub fn line_chart(props: &LineChartProps) -> Html {
     let (w, h) = (640.0, 240.0);
     let (left, right, top, bottom) = (52.0, 56.0, 12.0, 28.0);
     let plot_w = w - left - right;
@@ -309,7 +309,7 @@ pub struct BarChartProps {
 
 /// Renders horizontal bars: label column, bar from one baseline, value at the tip.
 #[must_use]
-pub fn bar_chart(props: &BarChartProps) -> Markup {
+pub fn bar_chart(props: &BarChartProps) -> Html {
     let row = 36.0;
     let (w, label_w, value_w) = (640.0, 168.0, 72.0);
     let h = row * props.bars.len().max(1) as f64;
@@ -339,7 +339,7 @@ pub fn bar_chart(props: &BarChartProps) -> Markup {
                         text.chart-label x="0" y=(format!("{:.1}", top + thickness / 2.0 + 4.0)) { (bar.label) }
                         @if len > 0.0 {
                             path.chart-mark style=(format!("fill: {}", color(0)))
-                                d=(PreEscaped(rounded_bar(label_w, top, len, thickness))) {}
+                                d=(Html::from_already_escaped(rounded_bar(label_w, top, len, thickness))) {}
                         }
                         text.chart-value x=(format!("{:.1}", label_w + len + 8.0)) y=(format!("{:.1}", top + thickness / 2.0 + 4.0)) { (props.format.compact(bar.value)) }
                     }
@@ -408,7 +408,7 @@ pub struct ShareBarProps {
 
 /// Renders the share bar. Each block prints its share when it is wide enough.
 #[must_use]
-pub fn share_bar(props: &ShareBarProps) -> Markup {
+pub fn share_bar(props: &ShareBarProps) -> Html {
     let total: f64 = props
         .parts
         .iter()

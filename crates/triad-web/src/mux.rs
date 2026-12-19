@@ -14,7 +14,7 @@ use axum::http::{HeaderMap, Request, StatusCode, Uri, header};
 use axum::response::Response;
 use axum::routing::get;
 use futures_util::StreamExt as _;
-use maud::{Markup, html};
+use maud::{Html, html};
 use tower_service::Service as _;
 
 use crate::Shutdown;
@@ -143,8 +143,8 @@ async fn open(app: &Router, target: &str, headers: &HeaderMap) -> Option<Events>
 ///
 /// Empty when `body` has no live region, except in debug builds, where the stream also
 /// reloads the page after a restart.
-pub(crate) fn live_stream(body: &Markup) -> Markup {
-    let targets = regions(&body.0);
+pub(crate) fn live_stream(body: &Html) -> Html {
+    let targets = regions(&body.clone().into_string());
     if targets.is_empty() && !cfg!(debug_assertions) {
         return html! {};
     }
@@ -171,7 +171,7 @@ pub(crate) fn live_stream(body: &Markup) -> Markup {
     }
 }
 
-fn build_marker() -> Markup {
+fn build_marker() -> Html {
     html! { i id=(BUILD_ID) translate="no" { (crate::assets::build_id()) } }
 }
 
@@ -202,7 +202,7 @@ fn unescape(value: &str) -> String {
 }
 
 /// A live region: `inner` is replaced by the events of `url`, a `/live` route.
-pub(crate) fn region(url: &str, inner: Markup) -> Markup {
+pub(crate) fn region(url: &str, inner: Html) -> Html {
     html! {
         div class="triad-live" data-triad-live=(url) { (inner) }
     }

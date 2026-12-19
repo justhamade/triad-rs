@@ -14,7 +14,7 @@ use pawtrace::views::{CustomerRow, OrderRow};
 use serde_json::json;
 use triad_http::Shared;
 use triad_runtime::Store;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 use triad_web::{View, WebApp, live_query_path, live_view, query_element_id, view_frame};
 
 use super::forms::{self, CUSTOMERS, FOLLOW_UPS, ORDERS};
@@ -73,8 +73,8 @@ pub(super) async fn view_of<A, S>(
     (base, keep): (&str, Keep),
     id: &str,
     name: &'static str,
-    render: fn(View<'_, A>) -> Markup,
-) -> Markup
+    render: fn(View<'_, A>) -> Html,
+) -> Html
 where
     A: triad_core::Aggregate<Id = String> + Default,
     S: Store + 'static,
@@ -326,7 +326,7 @@ pub async fn customers<S: Store + 'static>(
     })
 }
 
-fn profile(row: Option<&CustomerRow>) -> Markup {
+fn profile(row: Option<&CustomerRow>) -> Html {
     let Some(c) = row else {
         return html! { p.muted { "No record yet." } };
     };
@@ -464,7 +464,7 @@ pub async fn customer<S: Store + 'static>(
     )
 }
 
-fn order_table(orders: &[OrderSummary]) -> Markup {
+fn order_table(orders: &[OrderSummary]) -> Html {
     let table = DataTableProps {
         id: "customer-orders".into(),
         caption: format!(

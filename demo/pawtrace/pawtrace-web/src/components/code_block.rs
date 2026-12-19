@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 use triad_web::teach;
 
 /// A code block.
@@ -31,7 +31,7 @@ impl CodeBlockProps {
 
 /// Renders the block. The `pre` is focusable so a keyboard can scroll a long line.
 #[must_use]
-pub fn code_block(props: &CodeBlockProps) -> Markup {
+pub fn code_block(props: &CodeBlockProps) -> Html {
     html! {
         figure.code-block {
             figcaption.code-caption {

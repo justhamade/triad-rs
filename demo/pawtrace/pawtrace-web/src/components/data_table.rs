@@ -5,7 +5,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::icon::{Icon, svg};
 use super::pagination::{PaginationProps, fetch_link, pagination};
@@ -167,7 +167,7 @@ pub fn encode(value: &str) -> String {
 
 /// The table with `rows` as markup cells (links, badges).
 #[must_use]
-pub fn data_table_with(props: &DataTableProps, rows: Vec<Vec<Markup>>) -> Markup {
+pub fn data_table_with(props: &DataTableProps, rows: Vec<Vec<Html>>) -> Html {
     let caption_id = format!("{}-caption", props.id);
     html! {
         div.data-table id=(props.id) {
@@ -235,7 +235,7 @@ pub fn data_table_with(props: &DataTableProps, rows: Vec<Vec<Markup>>) -> Markup
 
 /// Renders the table with its text rows.
 #[must_use]
-pub fn data_table(props: &DataTableProps) -> Markup {
+pub fn data_table(props: &DataTableProps) -> Html {
     let rows = props
         .rows
         .iter()

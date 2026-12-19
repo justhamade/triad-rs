@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::icon::{Icon, svg};
 
@@ -20,7 +20,7 @@ pub struct OrderStepsProps {
 
 /// Renders an ordered list; the step in progress has `aria-current="step"`.
 #[must_use]
-pub fn order_steps(props: &OrderStepsProps) -> Markup {
+pub fn order_steps(props: &OrderStepsProps) -> Html {
     html! {
         ol.order-steps {
             @for (i, step) in props.steps.iter().enumerate() {

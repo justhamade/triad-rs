@@ -90,7 +90,7 @@ The AWS SDK needs Rust 1.91.1+. The core crates still build on 1.87.
 ## Web UI
 
 **`error[E0463]: can't find crate for maud` on every `html!`**
-`html!` expands to `extern crate maud`. Add `maud = "0.27"` to the `[dependencies]` of the crate that writes templates. Cargo uses the same Maud as `triad-rs-web`. `cargo triad doctor` reports this.
+`html!` expands to `extern crate maud`. Add `maud = "0.27"` for published triad-rs releases through 0.2.5 (`maud = "0.28"` for this checkout) to the `[dependencies]` of the crate that writes templates. Cargo uses the same Maud as `triad-rs-web`. `cargo triad doctor` reports this.
 
 **A form shows "This form could not be sent"**
 An input does not match the command. In a debug build, the page says which field and suggests the right name. `WebApp::assert_forms()` in a test finds it before a user does ([web.md](web.md#the-form-check)).

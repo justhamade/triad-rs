@@ -15,7 +15,7 @@
 //! use triad_runtime::{MemoryStore, Runtime};
 //! use triad_web::prelude::*;
 //!
-//! fn account(view: View<'_, Account>) -> Markup {
+//! fn account(view: View<'_, Account>) -> Html {
 //!     let deposit = CommandForm::new::<Account>(view.id, "Deposit");
 //!     html! {
 //!         p { "Balance: " (view.state.balance_cents) " cents" }
@@ -48,7 +48,7 @@
 //!
 //! The Datastar bundle is vendored (version [`assets::DATASTAR_VERSION`], MIT) and served from
 //! the binary; nothing loads from a CDN. Maud is re-exported as [`maud`]; because `html!` expands
-//! to `extern crate maud`, add `maud = "0.27"` to the crate that writes templates (Cargo resolves
+//! to `extern crate maud`, add `maud = "0.28"` to the crate that writes templates (Cargo resolves
 //! it to the same version).
 
 mod compress;
@@ -81,18 +81,20 @@ pub use ui::{UiFeature, UiLiveQuery, UiManifest, UiView, assert_ui_snapshot};
 /// Everything a feature module usually needs: `use triad_web::prelude::*;`.
 ///
 /// `html!` expands to `extern crate maud`, so a crate that writes templates also lists
-/// `maud = "0.27"` in its `Cargo.toml`; Cargo then uses the same Maud as `triad-rs-web`.
+/// `maud = "0.28"` in its `Cargo.toml`; Cargo then uses the same Maud as `triad-rs-web`.
 ///
 /// ```
 /// use triad_web::prelude::*;
 ///
-/// fn balance(view: View<'_, bank::Account>) -> Markup {
+/// fn balance(view: View<'_, bank::Account>) -> Html {
 ///     html! { p id=(view_id::<bank::Account>(view.id)) { (view.state.balance_cents) } }
 /// }
 /// let _feature: Feature<bank::Account, triad_runtime::MemoryStore> = Feature::new(balance);
 /// ```
 pub mod prelude {
-    pub use crate::maud::{Markup, PreEscaped, html};
+    pub use crate::maud::{Html, html};
+    /// Compatibility name for templates generated with earlier releases.
+    pub type Markup = Html;
     pub use crate::{CommandForm, Denied, Feature, View, WebApp, busy, page, view_id};
 }
 
@@ -151,8 +153,8 @@ pub fn live_view<A: triad_core::Aggregate>(
     id: &A::Id,
     view: &str,
     version: u64,
-    markup: maud::Markup,
-) -> maud::Markup {
+    markup: maud::Html,
+) -> maud::Html {
     let mut url = format!(
         "{}/{}/live",
         base.trim_end_matches('/'),
@@ -189,7 +191,7 @@ pub fn live_view<A: triad_core::Aggregate>(
 /// assert!(html.contains("/_triad/web/live?s=%2Fq%2Fdashboard%2Flive&amp;s=%2Fq%2Ffunnel%2Flive"));
 /// ```
 #[must_use]
-pub fn live_stream(body: &maud::Markup) -> maud::Markup {
+pub fn live_stream(body: &maud::Html) -> maud::Html {
     mux::live_stream(body)
 }
 
@@ -211,8 +213,8 @@ pub fn view_frame<A: triad_core::Aggregate>(
     id: &A::Id,
     view: &str,
     version: u64,
-    markup: maud::Markup,
-) -> maud::Markup {
+    markup: maud::Html,
+) -> maud::Html {
     maud::html! {
         div id=(named_view_id::<A>(id, view)) class="triad-view" data-version=(version) { (markup) }
     }
@@ -317,7 +319,7 @@ pub fn live_query_path(route: &str, params: &[(&str, &str)]) -> String {
 /// assert!(html.contains("…"));
 /// ```
 #[must_use]
-pub fn query_host(url: &str, element_id: &str) -> maud::Markup {
+pub fn query_host(url: &str, element_id: &str) -> maud::Html {
     live_query_view(
         url,
         element_id,
@@ -342,7 +344,7 @@ pub fn query_host(url: &str, element_id: &str) -> maud::Markup {
 /// );
 /// ```
 #[must_use]
-pub fn live_query_view(url: &str, element_id: &str, markup: maud::Markup) -> maud::Markup {
+pub fn live_query_view(url: &str, element_id: &str, markup: maud::Html) -> maud::Html {
     mux::region(
         url,
         maud::html! {

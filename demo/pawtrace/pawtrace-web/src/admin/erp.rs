@@ -13,7 +13,7 @@ use pawtrace::views::{CatalogRow, ProductHistory, PurchaseOrderRow, SupplierRow}
 use serde_json::json;
 use triad_http::Shared;
 use triad_runtime::Store;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 use triad_web::{WebApp, live_query_path, query_element_id};
 
 use super::forms::{self, PRODUCTS, PURCHASE_ORDERS, STOCK, SUPPLIERS};
@@ -342,14 +342,14 @@ pub async fn new_product<S: Store + 'static>(
     )
 }
 
-async fn supplier_picker<S: Store + 'static>(runtime: &Shared<S>) -> Markup {
+async fn supplier_picker<S: Store + 'static>(runtime: &Shared<S>) -> Html {
     let suppliers: Vec<Keyed<SupplierRow>> = query(runtime, "Suppliers", json!({}))
         .await
         .unwrap_or_default();
     html! { datalist id="product-suppliers" { @for supplier in suppliers { option value=(supplier.id) { (supplier.row.name) } } } }
 }
 
-fn history(sku: &str, row: &ProductHistory, page: usize) -> Markup {
+fn history(sku: &str, row: &ProductHistory, page: usize) -> Html {
     let pages = row.stock.len().max(row.prices.len()).div_ceil(10).max(1);
     let page = page.clamp(1, pages);
     let skip = (page - 1).saturating_mul(10);
@@ -377,7 +377,7 @@ fn history(sku: &str, row: &ProductHistory, page: usize) -> Markup {
     }
 }
 
-fn movements(row: &CatalogRow) -> Markup {
+fn movements(row: &CatalogRow) -> Html {
     let table = DataTableProps {
         id: "movements".into(),
         caption: "The last stock movements, newest first".into(),
@@ -427,7 +427,7 @@ fn po_badge(status: PoStatus) -> BadgeProps {
     BadgeProps::pill(label, tone)
 }
 
-fn po_table(rows: &[Keyed<PurchaseOrderRow>]) -> Markup {
+fn po_table(rows: &[Keyed<PurchaseOrderRow>]) -> Html {
     let table = DataTableProps {
         id: "purchase-orders".into(),
         caption: plural(rows.len() as u64, "purchase order", "purchase orders"),

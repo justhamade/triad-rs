@@ -120,7 +120,7 @@ impl Store for Counting {
     }
 }
 
-fn balance(view: View<'_, Account>) -> Markup {
+fn balance(view: View<'_, Account>) -> Html {
     html! { p.balance { (view.state.balance_cents) } }
 }
 

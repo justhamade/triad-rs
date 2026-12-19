@@ -12,7 +12,7 @@
 //! The styles are [`SHELL_CSS`], scoped under `.xchrome` so a page's own stylesheet (Pawtrace's,
 //! or the `/_triad/x` sheet) neither restyles the bar nor is restyled by it.
 
-use maud::{Markup, PreEscaped, html};
+use maud::{Html, html};
 
 use crate::chrome::{ExplorerChrome, is_app_path};
 
@@ -56,7 +56,7 @@ pub fn explorer_shell(
     _tabs: Tabs,
     chrome: &ExplorerChrome,
     crumbs: &[Crumb<'_>],
-) -> Markup {
+) -> Html {
     let guide = chrome.guide_href.as_str();
     let app = if chrome.app.is_empty() {
         "app"
@@ -71,7 +71,7 @@ pub fn explorer_shell(
     html! {
         div class="xchrome" {
             header class="top" {
-                a class="wm" href=(guide) { (PreEscaped(LOGO)) "triad" }
+                a class="wm" href=(guide) { (Html::from_already_escaped_const(LOGO)) "triad" }
                 span class="appn" id="title" title="App mounted at /_triad" { (app) }
                 nav class="xtabs" aria-label="Explorer" {
                     @for (id, label, page) in TABS {
@@ -89,7 +89,7 @@ pub fn explorer_shell(
                     }
                 }
                 form class="find" id="find" role="search" method="get" action="/_triad/x/find" {
-                    (PreEscaped(SEARCH))
+                    (Html::from_already_escaped_const(SEARCH))
                     input id="find-input" name="q"
                         aria-label="Find a stream id, event id, log position or correlation id"
                         placeholder="stream id, event id, #position, correlation";

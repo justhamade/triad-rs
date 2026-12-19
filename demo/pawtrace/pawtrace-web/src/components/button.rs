@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::Size;
 use super::icon::{Icon, svg};
@@ -161,7 +161,7 @@ fn class(props: &ButtonProps) -> String {
 
 /// Renders a button, or a link styled as one when `href` is set.
 #[must_use]
-pub fn button(props: &ButtonProps) -> Markup {
+pub fn button(props: &ButtonProps) -> Html {
     let loading = props.state == ButtonState::Loading;
     let disabled = props.state != ButtonState::Idle;
     let inner = html! {

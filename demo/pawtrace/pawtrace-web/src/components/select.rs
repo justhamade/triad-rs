@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 /// How the choices are drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -71,7 +71,7 @@ pub struct SelectProps {
 
 /// Renders the control.
 #[must_use]
-pub fn select(props: &SelectProps) -> Markup {
+pub fn select(props: &SelectProps) -> Html {
     let selected = |c: &Choice| props.selected.as_deref() == Some(c.value.as_str());
     let label_class = if props.label_hidden {
         "sr-only"

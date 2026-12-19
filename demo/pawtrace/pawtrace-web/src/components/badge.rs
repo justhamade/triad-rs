@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::Tone;
 
@@ -54,7 +54,7 @@ impl BadgeProps {
 
 /// Renders a badge.
 #[must_use]
-pub fn badge(props: &BadgeProps) -> Markup {
+pub fn badge(props: &BadgeProps) -> Html {
     let tone = props.tone.class();
     match props.style {
         BadgeStyle::Pill => html! { span class=(format!("badge {tone}")) { (props.label) } },

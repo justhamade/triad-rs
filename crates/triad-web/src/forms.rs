@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use maud::{Markup, PreEscaped, html};
+use maud::{Html, html};
 use serde_json::{Map, Number, Value};
 use triad_core::Aggregate;
 use triad_core::catalog::{AggregateModel, Catalog};
@@ -197,10 +197,10 @@ impl CommandForm {
     /// changes that add up, such as a stock movement.
     ///
     /// ```
-    /// use triad_web::maud::{Markup, html};
+    /// use triad_web::maud::{Html, html};
     /// use triad_web::{CommandForm, View};
     ///
-    /// fn rename(view: View<'_, bank::Account>) -> Markup {
+    /// fn rename(view: View<'_, bank::Account>) -> Html {
     ///     CommandForm::new::<bank::Account>(view.id, "Deposit")
     ///         .expect_version(view.version)
     ///         .render(html! { input name="amount_cents" type="number" required; button { "Deposit" } })
@@ -302,7 +302,7 @@ impl CommandForm {
     /// assert!(html.contains(r#"role="alert""#));
     /// ```
     #[must_use]
-    pub fn render(&self, fields: Markup) -> Markup {
+    pub fn render(&self, fields: Html) -> Html {
         let action = format!(
             "@post('{}', {{contentType: 'form'}})",
             js_string(&self.url())
@@ -323,7 +323,7 @@ impl CommandForm {
 
 /// The hidden idempotency-key input, with a fresh key. Re-sent after every submit so a
 /// corrected form is a new command.
-pub(crate) fn key_input(form_dom_id: &str) -> Markup {
+pub(crate) fn key_input(form_dom_id: &str) -> Html {
     html! {
         input id=(format!("{form_dom_id}-key")) type="hidden" name=(IDEMPOTENCY_FIELD)
             value=(uuid::Uuid::now_v7().to_string());
@@ -331,7 +331,7 @@ pub(crate) fn key_input(form_dom_id: &str) -> Markup {
 }
 
 /// The element that shows a form's error. Empty means no error.
-pub(crate) fn error_slot(id: &str, message: &str) -> Markup {
+pub(crate) fn error_slot(id: &str, message: &str) -> Html {
     html! {
         p id=(id) class="triad-error" role="alert" aria-live="polite" { (message) }
     }
@@ -987,10 +987,10 @@ fn unescape(raw: &str) -> String {
         .replace("&amp;", "&")
 }
 
-/// Markup for a debug-only explanation, empty in release builds.
-pub(crate) fn dev_note(text: &str) -> Markup {
+/// Html for a debug-only explanation, empty in release builds.
+pub(crate) fn dev_note(text: &str) -> Html {
     if cfg!(debug_assertions) {
-        html! { (PreEscaped(" ")) small class="triad-dev" { "[dev] " (text) } }
+        html! { (Html::from_already_escaped_const(" ")) small class="triad-dev" { "[dev] " (text) } }
     } else {
         html! {}
     }

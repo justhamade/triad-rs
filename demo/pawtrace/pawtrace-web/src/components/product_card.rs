@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::Tone;
 use super::badge::{BadgeProps, badge};
@@ -47,7 +47,7 @@ pub fn stock_badge(available: u32, low: bool) -> BadgeProps {
 
 /// Renders the card. The whole card is one link, named by the product.
 #[must_use]
-pub fn product_card(props: &ProductCardProps) -> Markup {
+pub fn product_card(props: &ProductCardProps) -> Html {
     html! {
         a.product-card href=(format!("/products/{}", props.sku)) {
             span.product-tile aria-hidden="true" { (svg(props.icon, 40)) }

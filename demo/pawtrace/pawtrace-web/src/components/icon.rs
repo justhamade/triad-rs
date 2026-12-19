@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, PreEscaped, html};
+use triad_web::maud::{Html, html};
 
 /// Every icon the app draws.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -200,7 +200,7 @@ impl Default for IconProps {
 
 /// `icon(Icon::Cart, 20)`: the common case.
 #[must_use]
-pub fn svg(icon: Icon, size: u16) -> Markup {
+pub fn svg(icon: Icon, size: u16) -> Html {
     icon_view(&IconProps {
         icon,
         size,
@@ -210,17 +210,17 @@ pub fn svg(icon: Icon, size: u16) -> Markup {
 
 /// Renders an icon with `aria-hidden`, drawn in `currentColor`.
 #[must_use]
-pub fn icon_view(props: &IconProps) -> Markup {
+pub fn icon_view(props: &IconProps) -> Html {
     html! {
         svg.icon aria-hidden="true" width=(props.size) height=(props.size) viewBox="0 0 24 24"
             fill="none" stroke="currentColor" stroke-width=(props.stroke)
             stroke-linecap="round" stroke-linejoin="round" {
-            (PreEscaped(props.icon.body()))
+            (Html::from_already_escaped_const(props.icon.body()))
         }
     }
 }
 
-fn sheet(props: &IconProps) -> Markup {
+fn sheet(props: &IconProps) -> Html {
     html! {
         ul.icon-sheet {
             @for icon in Icon::ALL {

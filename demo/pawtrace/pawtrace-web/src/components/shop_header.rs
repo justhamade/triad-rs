@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::icon::{Icon, svg};
 use super::theme_toggle::{ThemeChoice, ThemeToggleProps, theme_toggle};
@@ -53,7 +53,7 @@ fn products_here(props: &ShopHeaderProps) -> bool {
 
 /// The header with `cart` (the live mini-cart) at the right.
 #[must_use]
-pub fn shop_header_with(props: &ShopHeaderProps, cart: Markup) -> Markup {
+pub fn shop_header_with(props: &ShopHeaderProps, cart: Html) -> Html {
     html! {
         a.skip-link href="#main" { "Skip to content" }
         header.shop-header {
@@ -85,7 +85,7 @@ pub fn shop_header_with(props: &ShopHeaderProps, cart: Markup) -> Markup {
 
 /// A stand-in cart button for the gallery: the real header embeds the live cart view.
 #[must_use]
-pub fn cart_button(count: u32) -> Markup {
+pub fn cart_button(count: u32) -> Html {
     html! {
         a.cart-button href="/cart" aria-label=(format!("Cart, {count} items")) {
             (svg(Icon::Cart, 18))
@@ -97,13 +97,13 @@ pub fn cart_button(count: u32) -> Markup {
 
 /// Renders the header with a plain cart link.
 #[must_use]
-pub fn shop_header(props: &ShopHeaderProps) -> Markup {
+pub fn shop_header(props: &ShopHeaderProps) -> Html {
     shop_header_with(props, cart_button(props.cart_count))
 }
 
 /// The store footer.
 #[must_use]
-pub fn shop_footer() -> Markup {
+pub fn shop_footer() -> Html {
     html! {
         footer.shop-footer {
             div.shop-footer-inner {

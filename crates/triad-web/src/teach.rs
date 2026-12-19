@@ -19,7 +19,7 @@
 //! live pages diagram with some steps highlighted; put [`FLOW_CSS`] in the stylesheet and set
 //! the `--flow-*` variables for your colors.
 
-use maud::{Markup, PreEscaped};
+use maud::Html;
 
 pub use triad_http::code::{Snippet, dedent, region, snippet_at};
 pub use triad_http::flow::{CSS as FLOW_CSS, Stage};
@@ -34,8 +34,8 @@ pub use triad_http::flow::{CSS as FLOW_CSS, Stage};
 /// assert!(html.contains("<span class=\"hl-n\">1</span>"));
 /// ```
 #[must_use]
-pub fn rust(src: &str) -> Markup {
-    PreEscaped(triad_http::code::highlight_rust(src))
+pub fn rust(src: &str) -> Html {
+    Html::from_already_escaped(triad_http::code::highlight_rust(src))
 }
 
 /// The data-flow diagram with `on` highlighted, its element ids starting `{id}-` so a page can
@@ -51,8 +51,8 @@ pub fn rust(src: &str) -> Markup {
 /// assert!(svg.contains("data-stage=\"log\" class=\"flow-stage flow-on\""));
 /// ```
 #[must_use]
-pub fn flow(id: &str, on: &[Stage]) -> Markup {
-    PreEscaped(triad_http::flow::svg_with_id(id, on))
+pub fn flow(id: &str, on: &[Stage]) -> Html {
+    Html::from_already_escaped(triad_http::flow::svg_with_id(id, on))
 }
 
 #[cfg(test)]
@@ -64,7 +64,7 @@ mod tests {
         assert_eq!(
             rust("a < b").into_string(),
             "a &lt; b",
-            "the highlighter escapes; PreEscaped must not escape again"
+            "the highlighter escapes; Html must not escape again"
         );
         let svg = flow("step-2", &[Stage::Log]).into_string();
         assert!(svg.contains("id=\"step-2-t\""));

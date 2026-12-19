@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 /// One menu entry.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -33,7 +33,7 @@ pub struct DropdownProps {
 /// Renders the menu. Enter and Space open it (native), Tab moves through the links, Escape
 /// closes it.
 #[must_use]
-pub fn dropdown_menu(props: &DropdownProps) -> Markup {
+pub fn dropdown_menu(props: &DropdownProps) -> Html {
     html! {
         details.dropdown.dropdown-end[props.align_end] open[props.open]
             data-on:keydown="evt.key === 'Escape' && (el.open = false)" {

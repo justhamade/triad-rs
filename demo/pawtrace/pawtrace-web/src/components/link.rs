@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 /// Where the link sits.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -32,7 +32,7 @@ pub struct LinkProps {
 
 /// Renders a link.
 #[must_use]
-pub fn link(props: &LinkProps) -> Markup {
+pub fn link(props: &LinkProps) -> Html {
     let class = match props.kind {
         LinkKind::Inline => "link",
         LinkKind::Nav => "nav-link",
@@ -77,7 +77,7 @@ impl BreadcrumbProps {
 
 /// Renders a breadcrumb `nav`.
 #[must_use]
-pub fn breadcrumb(props: &BreadcrumbProps) -> Markup {
+pub fn breadcrumb(props: &BreadcrumbProps) -> Html {
     let last = props.crumbs.len().saturating_sub(1);
     html! {
         nav.breadcrumb aria-label="Breadcrumb" {

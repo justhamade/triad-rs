@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::badge::badge;
 use super::product_card::stock_badge;
@@ -21,7 +21,7 @@ pub struct StockCardProps {
 
 /// Renders the card: a badge, the numbers in words, and a meter.
 #[must_use]
-pub fn stock_card(props: &StockCardProps) -> Markup {
+pub fn stock_card(props: &StockCardProps) -> Html {
     let available = props.on_hand.saturating_sub(props.reserved);
     let low = available <= props.reorder_point;
     let pct = (available * 100).checked_div(props.on_hand).unwrap_or(0);

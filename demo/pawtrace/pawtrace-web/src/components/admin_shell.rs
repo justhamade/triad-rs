@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::dropdown_menu::{DropdownProps, MenuItem, dropdown_menu};
 use super::icon::{Icon, svg};
@@ -54,7 +54,7 @@ fn initials(name: &str) -> String {
     }
 }
 
-fn nav_link(path: &str, label: &str, icon: Icon, current: &str) -> Markup {
+fn nav_link(path: &str, label: &str, icon: Icon, current: &str) -> Html {
     let here = if path == "/admin" {
         current == "/admin" || current == "/admin/"
     } else {
@@ -72,7 +72,7 @@ fn nav_link(path: &str, label: &str, icon: Icon, current: &str) -> Markup {
 
 /// The frame around `body` (which holds the page's header and content).
 #[must_use]
-pub fn admin_shell_with(props: &AdminShellProps, body: Markup) -> Markup {
+pub fn admin_shell_with(props: &AdminShellProps, body: Html) -> Html {
     html! {
         a.skip-link href="#main" { "Skip to content" }
         div.admin-shell {
@@ -133,7 +133,7 @@ pub fn admin_shell_with(props: &AdminShellProps, body: Markup) -> Markup {
 
 /// Renders the frame with its body text.
 #[must_use]
-pub fn admin_shell(props: &AdminShellProps) -> Markup {
+pub fn admin_shell(props: &AdminShellProps) -> Html {
     admin_shell_with(
         props,
         html! { h1.page-title { "Overview" } p.muted { (props.body) } },

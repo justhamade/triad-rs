@@ -12,7 +12,7 @@ use serde::Deserialize;
 use triad_core::Ctx;
 use triad_http::Shared;
 use triad_runtime::Store;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 use triad_web::{CommandForm, Feature, View, WebApp};
 
 use pawtrace::customer::{Customer, CustomerCommand, Register, SaveAddress, UpdateProfile};
@@ -42,7 +42,7 @@ pub fn feature<S: Store + 'static>() -> Feature<Customer, S> {
         .map_id(own_customer)
 }
 
-fn profile_forms(view: View<'_, Customer>) -> Markup {
+fn profile_forms(view: View<'_, Customer>) -> Html {
     let profile = CommandForm::new::<Customer>(view.id, "UpdateProfile").at(FORMS);
     html! {
         (profile.render(html! {
@@ -57,7 +57,7 @@ fn profile_forms(view: View<'_, Customer>) -> Markup {
 }
 
 /// The address book, on its own page at `/account/addresses`.
-fn address_forms(view: View<'_, Customer>) -> Markup {
+fn address_forms(view: View<'_, Customer>) -> Html {
     let address = CommandForm::new::<Customer>(view.id, "SaveAddress").at(FORMS);
     html! {
         ul.address-list {
@@ -83,7 +83,7 @@ fn address_forms(view: View<'_, Customer>) -> Markup {
 
 /// Profile, orders and addresses. The current item is the one `path` is under.
 #[must_use]
-pub fn account_nav(path: &str) -> Markup {
+pub fn account_nav(path: &str) -> Html {
     let selected = if path.starts_with("/account/orders") {
         "orders"
     } else if path.starts_with("/account/addresses") {
@@ -120,7 +120,7 @@ pub fn account_nav(path: &str) -> Markup {
 }
 
 /// A labelled field, shared with the back-office login.
-pub fn field(label: &str, name: &str, kind: InputKind, value: &str, required: bool) -> Markup {
+pub fn field(label: &str, name: &str, kind: InputKind, value: &str, required: bool) -> Html {
     let mut props = FormFieldProps::new(label, name).kind(kind);
     if required {
         props = props.required();
@@ -501,7 +501,7 @@ async fn addresses<S: Store + 'static>(
     )
 }
 
-async fn cart_badge<S: Store + 'static>(runtime: &Shared<S>, session: &Session) -> Markup {
+async fn cart_badge<S: Store + 'static>(runtime: &Shared<S>, session: &Session) -> Html {
     let id = session.cart_id();
     let loaded = runtime.load::<pawtrace::cart::Cart>(&id).await.ok();
     let (state, version) = loaded.map_or_else(
