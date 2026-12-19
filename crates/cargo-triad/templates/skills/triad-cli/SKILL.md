@@ -10,7 +10,7 @@ Install the tool once: `cargo install cargo-triad` (crates.io, 0.2.5). Never run
 | Command | Does |
 |---|---|
 | `cargo triad new NAME [--git URL] [--branch B\|--tag T\|--rev R]` | Scaffold a standalone project (sample aggregate, 6 scenarios, binary, `AGENTS.md`, skills). Never overwrites a directory |
-| `cargo triad doctor [--build]` | Check rustc (1.85+), the project wiring and the dependencies; exit 1 on a failure |
+| `cargo triad doctor [--build]` | Check rustc (1.87+), the project wiring and the dependencies; exit 1 on a failure |
 | `cargo triad [-p PKG] <describe\|check\|query ...>` | Build and run the project's model binary; its exit code is passed through |
 
 The model binary is the app's own tiny `triad` binary (`main` calls `triad_cli::run(app(), args)`). `cargo triad` picks it from `[package.metadata.triad] bin`, else a bin named `triad`, else the only bin of a package named `*-triad`. In a workspace with several apps (this repo's `examples/`) use `-p`: `cargo triad -p bank-triad check`. Without the tool installed: `cargo run -q -p bank-triad -- check`. Exit 2 = usage error or no model binary found; 101 = the project did not compile.

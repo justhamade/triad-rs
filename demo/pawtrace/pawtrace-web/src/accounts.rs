@@ -7,8 +7,7 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-use argon2::password_hash::rand_core::OsRng;
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
 use argon2::{Algorithm, Argon2, Params, Version};
 use axum::http::HeaderMap;
 
@@ -476,9 +475,8 @@ fn hasher() -> Argon2<'static> {
 }
 
 fn hash_password(password: &str) -> String {
-    let salt = SaltString::generate(&mut OsRng);
     hasher()
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password(password.as_bytes())
         .expect("argon2 hash")
         .to_string()
 }
@@ -574,6 +572,18 @@ pub fn admin_cookie(headers: &HeaderMap) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn password_hashes_use_fresh_salts_and_verify() {
+        let first = super::hash_password("test-password");
+        let second = super::hash_password("test-password");
+        assert_ne!(first, second);
+        assert!(first.starts_with("$argon2id$v=19$m=8192,t=1,p=1$"));
+        assert!(super::verify_password("test-password", &first));
+        assert!(super::verify_password("test-password", &second));
+        assert!(!super::verify_password("wrong-password", &first));
+        assert!(!super::verify_password("test-password", "invalid hash"));
+    }
 
     #[test]
     fn a_role_change_refreshes_the_open_session() {

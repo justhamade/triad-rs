@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::{EXIT_BUILD_FAILED, EXIT_USAGE};
 
 /// Oldest rustc that triad-core supports.
-pub const MIN_RUSTC: (u32, u32, u32) = (1, 85, 0);
+pub const MIN_RUSTC: (u32, u32, u32) = (1, 87, 0);
 
 /// The model binary of a package.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -407,7 +407,7 @@ fn exit_code(status: std::process::ExitStatus) -> u8 {
     status.code().map_or(1, |c| u8::try_from(c).unwrap_or(1))
 }
 
-/// Parses `rustc 1.85.0 (hash date)` / `cargo 1.85.0 ...` into `(major, minor, patch)`.
+/// Parses `rustc 1.87.0 (hash date)` / `cargo 1.87.0 ...` into `(major, minor, patch)`.
 #[must_use]
 pub fn parse_version(output: &str) -> Option<(u32, u32, u32)> {
     let version = output.split_whitespace().nth(1)?;
@@ -466,10 +466,10 @@ pub fn doctor(
 
     match tool_version("rustc") {
         Some((text, version)) if version >= MIN_RUSTC => {
-            Report::ok(&format!("{text} (triad-rs needs 1.85 or newer)"));
+            Report::ok(&format!("{text} (triad-rs needs 1.87 or newer)"));
         }
         Some((text, _)) => report.fail(&format!(
-            "{text} is older than 1.85; run `rustup update stable`"
+            "{text} is older than 1.87; run `rustup update stable`"
         )),
         None => report.fail("rustc not found; install Rust from https://rustup.rs"),
     }
@@ -579,7 +579,7 @@ pub fn doctor(
                 let installed = tool_version("rustc").map(|(_, v)| v);
                 match (declared_v, installed) {
                     (Some(d), _) if d < MIN_RUSTC => report.fail(&format!(
-                        "rust-version = \"{declared}\" is below 1.85, which triad-rs-core needs"
+                        "rust-version = \"{declared}\" is below 1.87, which triad-rs-core needs"
                     )),
                     (Some(d), Some(i)) if d > i => report.fail(&format!(
                         "rust-version = \"{declared}\" is newer than the installed rustc"
@@ -587,7 +587,7 @@ pub fn doctor(
                     _ => Report::ok(&format!("rust-version = \"{declared}\"")),
                 }
             }
-            None => Report::warn("no rust-version in Cargo.toml (set it to \"1.85\" or newer)"),
+            None => Report::warn("no rust-version in Cargo.toml (set it to \"1.87\" or newer)"),
         }
     }
 
@@ -830,7 +830,7 @@ mod tests {
             parse_version("rustc 1.100.1 (abc 2026-11-25)"),
             Some((1, 100, 1))
         );
-        assert_eq!(parse_version("cargo 1.85.0-nightly (x)"), Some((1, 85, 0)));
+        assert_eq!(parse_version("cargo 1.87.0-nightly (x)"), Some((1, 87, 0)));
         assert_eq!(parse_version("rust 1.88"), Some((1, 88, 0)));
         assert_eq!(parse_version("nonsense"), None);
     }

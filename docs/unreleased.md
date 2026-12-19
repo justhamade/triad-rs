@@ -2,6 +2,9 @@
 
 0.2.5 is on crates.io. The [quickstart](quickstart.md) is the path that builds from those crates. This page is for installing from git when you need work on `main` that is not yet published. `cargo install --git` builds the current `main`, not a pinned commit. The repository is public.
 
+The workspace MSRV is now Rust 1.87 because the locked RustCrypto dependencies require it.
+The published 0.2.5 release declared Rust 1.85. The AWS example still requires Rust 1.91.1.
+
 ## Install the tool and the libraries from git
 
 ```sh
