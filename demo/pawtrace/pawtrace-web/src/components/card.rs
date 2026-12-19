@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 /// A card.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -59,7 +59,7 @@ impl CardProps {
 
 /// The card around `body`. `header_extra` goes at the right of the header (a badge, a toggle).
 #[must_use]
-pub fn card_with(props: &CardProps, header_extra: Option<Markup>, body: Markup) -> Markup {
+pub fn card_with(props: &CardProps, header_extra: Option<Html>, body: Html) -> Html {
     let class = if props.interactive {
         "card card-lift"
     } else {
@@ -86,7 +86,7 @@ pub fn card_with(props: &CardProps, header_extra: Option<Markup>, body: Markup) 
 
 /// Renders the card with its `body` text.
 #[must_use]
-pub fn card(props: &CardProps) -> Markup {
+pub fn card(props: &CardProps) -> Html {
     card_with(props, None, html! { p.muted { (props.body) } })
 }
 

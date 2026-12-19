@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::button::{ButtonProps, ButtonVariant, button};
 use super::icon::{Icon, svg};
@@ -23,7 +23,7 @@ pub struct EmptyStateProps {
 
 /// Renders the empty state.
 #[must_use]
-pub fn empty_state(props: &EmptyStateProps) -> Markup {
+pub fn empty_state(props: &EmptyStateProps) -> Html {
     html! {
         div.empty-state {
             span.empty-icon { (svg(props.icon, 32)) }

@@ -79,11 +79,11 @@ mod tests {
         Router::new()
             .route(
                 "/big",
-                get(|| async { maud::PreEscaped("<p>paw</p>".repeat(400)) }),
+                get(|| async { maud::Html::from_already_escaped("<p>paw</p>".repeat(400)) }),
             )
             .route(
                 "/small",
-                get(|| async { maud::PreEscaped("<p>paw</p>".to_owned()) }),
+                get(|| async { maud::Html::from_already_escaped("<p>paw</p>".to_owned()) }),
             )
             .layer(axum::middleware::from_fn(layer))
     }

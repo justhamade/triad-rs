@@ -343,7 +343,12 @@ pub fn write_project(
         // `html!` expands to `extern crate maud`, so the crate that writes templates lists it.
         for line in [
             source.dependency("triad-web"),
-            "maud = \"0.27\"".to_owned(),
+            // Published releases through 0.2.5 use Maud 0.27.
+            match source {
+                Source::Version(_) => "maud = \"0.27\"",
+                Source::Path(_) | Source::Git { .. } => "maud = \"0.28\"",
+            }
+            .to_owned(),
             "uuid = { version = \"1\", features = [\"v7\"] }".to_owned(),
         ] {
             deps.push('\n');
@@ -651,6 +656,42 @@ mod tests {
             include_str!("../README.md").contains(&pin),
             "README.md must say {pin}: run python3 scripts/sync_release_version.py"
         );
+    }
+
+    #[test]
+    fn web_dependency_matches_the_framework_source() {
+        let root = std::env::temp_dir().join(format!("triad-maud-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (name, source, maud) in [
+            ("published", Source::Version("=0.2.5".into()), "0.27"),
+            ("checkout", Source::Path(PathBuf::from("/triad")), "0.28"),
+            (
+                "git",
+                Source::Git {
+                    url: "https://example.com/triad-rs".into(),
+                    pin: None,
+                },
+                "0.28",
+            ),
+        ] {
+            let dir = root.join(name);
+            write_project(
+                &dir,
+                name,
+                &source,
+                Features {
+                    web: true,
+                    ..Features::default()
+                },
+            )
+            .unwrap();
+            let manifest = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
+            assert!(
+                manifest.contains(&format!("maud = \"{maud}\"")),
+                "{manifest}"
+            );
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

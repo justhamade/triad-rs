@@ -9,7 +9,7 @@ use axum::extract::{Path, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use maud::{Markup, html};
+use maud::{Html, html};
 use serde_json::{Map, Value};
 use triad_core::Lifecycle;
 use triad_core::catalog::Catalog;
@@ -28,10 +28,10 @@ use crate::sse::{Mode, PatchElements, patch_elements};
 /// What a view gets: the aggregate's id, its current state and version.
 ///
 /// ```
-/// use triad_web::maud::{Markup, html};
+/// use triad_web::maud::{Html, html};
 /// use triad_web::View;
 ///
-/// fn summary(view: View<'_, bank::Account>) -> Markup {
+/// fn summary(view: View<'_, bank::Account>) -> Html {
 ///     html! { p { (view.id) ": " (view.state.balance_cents) " cents, v" (view.version) } }
 /// }
 /// let id = "acc-1".to_owned();
@@ -102,8 +102,8 @@ impl Denied {
     }
 }
 
-type ViewFn<A> = Arc<dyn Fn(View<'_, A>) -> Markup + Send + Sync>;
-type PageFn<A> = Arc<dyn Fn(View<'_, A>, Markup) -> Markup + Send + Sync>;
+type ViewFn<A> = Arc<dyn Fn(View<'_, A>) -> Html + Send + Sync>;
+type PageFn<A> = Arc<dyn Fn(View<'_, A>, Html) -> Html + Send + Sync>;
 type AuthorizeFn = Arc<dyn Fn(&HeaderMap) -> Result<Ctx, Denied> + Send + Sync>;
 type MapIdFn<A> = Arc<dyn Fn(&Ctx, &str) -> Result<<A as Aggregate>::Id, Denied> + Send + Sync>;
 
@@ -159,7 +159,7 @@ impl<A: Aggregate, S: Store + 'static> Feature<A, S> {
     /// ```
     pub fn new<F>(view: F) -> Self
     where
-        F: Fn(View<'_, A>) -> Markup + Send + Sync + 'static,
+        F: Fn(View<'_, A>) -> Html + Send + Sync + 'static,
     {
         Self {
             base: triad_core::openapi::default_base_path(A::NAME),
@@ -199,7 +199,7 @@ impl<A: Aggregate, S: Store + 'static> Feature<A, S> {
     #[must_use]
     pub fn view<F>(mut self, name: &'static str, view: F) -> Self
     where
-        F: Fn(View<'_, A>) -> Markup + Send + Sync + 'static,
+        F: Fn(View<'_, A>) -> Html + Send + Sync + 'static,
     {
         self.views.push((name, Arc::new(view)));
         self
@@ -250,7 +250,7 @@ impl<A: Aggregate, S: Store + 'static> Feature<A, S> {
     #[must_use]
     pub fn page<F>(mut self, page: F) -> Self
     where
-        F: Fn(View<'_, A>, Markup) -> Markup + Send + Sync + 'static,
+        F: Fn(View<'_, A>, Html) -> Html + Send + Sync + 'static,
     {
         self.page = Some(Arc::new(page));
         self
@@ -354,11 +354,11 @@ impl<A: Aggregate, S: Store + 'static> Feature<A, S> {
         self
     }
 
-    fn render(view: &ViewFn<A>, id: &A::Id, state: &A, version: u64) -> Markup {
+    fn render(view: &ViewFn<A>, id: &A::Id, state: &A, version: u64) -> Html {
         Self::render_as(view, "", id, state, version)
     }
 
-    fn render_as(view: &ViewFn<A>, name: &str, id: &A::Id, state: &A, version: u64) -> Markup {
+    fn render_as(view: &ViewFn<A>, name: &str, id: &A::Id, state: &A, version: u64) -> Html {
         let markup = view(View { id, state, version });
         html! {
             div id=(crate::named_view_id::<A>(id, name)) class="triad-view" data-version=(version) { (markup) }
@@ -1013,7 +1013,7 @@ pub struct WebApp<S> {
 /// let html = balance("query-balance-id-acc-1".into(), Map::new(), Some(serde_json::json!({"balance_cents": 500})));
 /// assert_eq!(html.into_string(), r#"<div id="query-balance-id-acc-1">500 cents</div>"#);
 /// ```
-pub type QueryView = Arc<dyn Fn(String, Map<String, Value>, Option<Value>) -> Markup + Send + Sync>;
+pub type QueryView = Arc<dyn Fn(String, Map<String, Value>, Option<Value>) -> Html + Send + Sync>;
 
 struct MountedLive<S> {
     route: QueryRoute<S>,
@@ -1104,7 +1104,7 @@ impl<S: Store + 'static> WebApp<S> {
     #[must_use]
     pub fn live_query_rendered<F>(mut self, route: QueryRoute<S>, render: F) -> Self
     where
-        F: Fn(String, Map<String, Value>, Option<Value>) -> Markup + Send + Sync + 'static,
+        F: Fn(String, Map<String, Value>, Option<Value>) -> Html + Send + Sync + 'static,
     {
         self.live.push(MountedLive {
             route,
@@ -1254,11 +1254,11 @@ impl<S: Store + 'static> WebApp<S> {
     /// use triad_runtime::{MemoryStore, Runtime};
     /// use triad_web::WebApp;
     /// use triad_web::gallery::{Component, Gallery};
-    /// use triad_web::maud::{Markup, html};
+    /// use triad_web::maud::{Html, html};
     ///
     /// #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     /// struct BadgeProps { label: String }
-    /// fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+    /// fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
     ///
     /// let runtime = Arc::new(Runtime::new(&bank::app(), MemoryStore::new()));
     /// let gallery = Gallery::new()
@@ -1689,7 +1689,7 @@ fn paint(
     params: &Map<String, Value>,
     result: Option<Value>,
     view: &Option<QueryView>,
-) -> Markup {
+) -> Html {
     if let Some(view) = view {
         return view(element_id.to_owned(), params.clone(), result);
     }

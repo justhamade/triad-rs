@@ -1,12 +1,12 @@
 //! The page shell and the home page.
 
 use axum::Router;
-use axum::response::{Html, IntoResponse, Redirect};
+use axum::response::{Html as HtmlResponse, IntoResponse, Redirect};
 use axum::routing::get;
 use triad_web::prelude::*;
 
 /// Navigation and a main column around `content`.
-pub fn shell(content: Markup) -> Markup {
+pub fn shell(content: Html) -> Html {
     html! {
         header.top { a href="/" { "triad bank" } }
         main { (content) }
@@ -21,7 +21,7 @@ pub fn routes() -> Router {
 }
 
 async fn home() -> impl IntoResponse {
-    Html(
+    HtmlResponse(
         page(
             "triad bank",
             shell(html! {

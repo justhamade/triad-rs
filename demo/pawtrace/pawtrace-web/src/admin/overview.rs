@@ -10,7 +10,7 @@ use pawtrace::views::CatalogRow;
 use serde_json::json;
 use triad_http::Shared;
 use triad_runtime::Store;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 use triad_web::{WebApp, live_query_path, query_element_id};
 
 use super::{TableParams, change, respond, short_day};
@@ -50,7 +50,7 @@ pub fn live<S: Store + 'static>(web: WebApp<S>, runtime: &Shared<S>) -> WebApp<S
     })
 }
 
-fn kpis(d: Option<&Dashboard>) -> Markup {
+fn kpis(d: Option<&Dashboard>) -> Html {
     let Some(d) = d else {
         return html! { p.muted { "No orders yet." } };
     };
@@ -86,7 +86,7 @@ fn kpis(d: Option<&Dashboard>) -> Markup {
     }
 }
 
-fn revenue_chart(d: &Dashboard) -> Markup {
+fn revenue_chart(d: &Dashboard) -> Html {
     line_chart(&LineChartProps {
         title: format!("Revenue per day, last {} days", d.days),
         labels: d.daily.iter().map(|t| short_day(&t.day)).collect(),
@@ -102,7 +102,7 @@ fn revenue_chart(d: &Dashboard) -> Markup {
     })
 }
 
-fn orders_chart(d: &Dashboard) -> Markup {
+fn orders_chart(d: &Dashboard) -> Html {
     line_chart(&LineChartProps {
         title: format!("Orders per day, last {} days", d.days),
         labels: d.daily.iter().map(|t| short_day(&t.day)).collect(),
@@ -114,7 +114,7 @@ fn orders_chart(d: &Dashboard) -> Markup {
     })
 }
 
-fn by_status(d: &Dashboard) -> Markup {
+fn by_status(d: &Dashboard) -> Html {
     share_bar(&ShareBarProps {
         title: "Orders by status".into(),
         parts: d
@@ -129,7 +129,7 @@ fn by_status(d: &Dashboard) -> Markup {
     })
 }
 
-fn reorder_list(items: &[Reorder]) -> Markup {
+fn reorder_list(items: &[Reorder]) -> Html {
     if items.is_empty() {
         return html! { p.muted { "Everything is above its reorder point." } };
     }
@@ -147,7 +147,7 @@ fn reorder_list(items: &[Reorder]) -> Markup {
     }
 }
 
-fn follow_up_list(items: &[FollowUpItem]) -> Markup {
+fn follow_up_list(items: &[FollowUpItem]) -> Html {
     let open: Vec<&FollowUpItem> = items.iter().filter(|f| !f.row.done).collect();
     if open.is_empty() {
         return html! { p.muted { "No follow-ups open." } };
@@ -165,7 +165,7 @@ fn follow_up_list(items: &[FollowUpItem]) -> Markup {
     }
 }
 
-fn funnel(steps: &[FunnelStep]) -> Markup {
+fn funnel(steps: &[FunnelStep]) -> Html {
     if steps.is_empty() {
         return html! { p.muted { "No carts yet." } };
     }
@@ -224,7 +224,7 @@ pub async fn page<S: Store + 'static>(
 
 /// One overview panel, rendered in full. The overview includes these on the first response;
 /// `/admin/panels/{name}` is the same markup for a direct load or a Datastar refresh.
-async fn panel_body<S: Store + 'static>(runtime: &Shared<S>, name: &str) -> Markup {
+async fn panel_body<S: Store + 'static>(runtime: &Shared<S>, name: &str) -> Html {
     let content = match name {
         "status" => {
             let d: Option<Dashboard> = query(runtime, "Dashboard", json!({})).await;
@@ -283,7 +283,7 @@ pub async fn panel<S: Store + 'static>(
     }
 }
 
-fn latest(orders: &[OrderSummary]) -> Markup {
+fn latest(orders: &[OrderSummary]) -> Html {
     let table = DataTableProps {
         id: "latest-orders".into(),
         caption: "The five most recent orders".into(),
@@ -389,7 +389,7 @@ pub async fn analytics<S: Store + 'static>(
     )
 }
 
-fn best_sellers(rows: &[Keyed<CatalogRow>]) -> Markup {
+fn best_sellers(rows: &[Keyed<CatalogRow>]) -> Html {
     let table = DataTableProps {
         id: "best-sellers".into(),
         caption: "Best sellers, all time".into(),

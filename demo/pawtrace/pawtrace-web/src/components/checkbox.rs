@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 /// A labelled checkbox.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -22,7 +22,7 @@ pub struct CheckboxProps {
 
 /// Renders the checkbox inside its label.
 #[must_use]
-pub fn checkbox(props: &CheckboxProps) -> Markup {
+pub fn checkbox(props: &CheckboxProps) -> Html {
     html! {
         label.checkbox {
             input type="checkbox" name=(props.name) value="true" checked[props.checked] disabled[props.disabled];

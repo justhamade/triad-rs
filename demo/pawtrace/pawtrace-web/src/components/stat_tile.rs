@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::charts::{SparklineProps, ValueFormat, sparkline};
 use super::icon::{Icon, svg};
@@ -30,7 +30,7 @@ pub struct StatTileProps {
 /// Renders the tile. The delta's colour says good or bad; its arrow and sign say up or down, so
 /// colour is never the only cue.
 #[must_use]
-pub fn stat_tile(props: &StatTileProps) -> Markup {
+pub fn stat_tile(props: &StatTileProps) -> Html {
     html! {
         div.stat-tile {
             p.stat-label { (props.label) }

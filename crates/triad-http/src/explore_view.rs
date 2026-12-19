@@ -1,6 +1,6 @@
 //! Maud pages for the dev dashboard explorer. Every view is a URL.
 
-use maud::{Markup, PreEscaped, html};
+use maud::{Html, html};
 use serde_json::Value;
 use triad_core::catalog::Catalog;
 use triad_runtime::{LogBucket, LogRecord, StreamSummary};
@@ -53,7 +53,7 @@ details > summary { cursor:pointer; color:var(--accent); }
 "#;
 
 /// A `/_triad/x` page: the explorer shell with `crumbs` after `Explorer`, then `body`.
-pub fn page(title: &str, active: &str, crumbs: &[Crumb<'_>], body: Markup) -> Markup {
+pub fn page(title: &str, active: &str, crumbs: &[Crumb<'_>], body: Html) -> Html {
     document(title, active, &crate::chrome::current(), crumbs, body)
 }
 
@@ -66,12 +66,12 @@ pub fn explorer_banner(
     active: &str,
     chrome: &crate::chrome::ExplorerChrome,
     crumbs: &[Crumb<'_>],
-) -> Markup {
+) -> Html {
     html! {
         style {
-            (PreEscaped(SHELL_CSS))
-            (PreEscaped(crate::chrome::BANNER_CSS))
-            (PreEscaped(crate::flow::CSS))
+            (Html::from_already_escaped_const(SHELL_CSS))
+            (Html::from_already_escaped_const(crate::chrome::BANNER_CSS))
+            (Html::from_already_escaped_const(crate::flow::CSS))
         }
         (explorer_shell(active, Tabs::Explorer, chrome, crumbs))
     }
@@ -79,13 +79,13 @@ pub fn explorer_banner(
 
 /// The guide half of the walkthrough: the flow, and where this app's model sits on it.
 #[must_use]
-pub fn guide_body(catalog: &Catalog) -> Markup {
+pub fn guide_body(catalog: &Catalog) -> Html {
     guide_body_with(catalog, &[])
 }
 
 /// [`guide_body`] plus the JSON routes the dashboard mounted, so the request step can name them.
 #[must_use]
-pub fn guide_body_with(catalog: &Catalog, routes: &[(&str, &str)]) -> Markup {
+pub fn guide_body_with(catalog: &Catalog, routes: &[(&str, &str)]) -> Html {
     let picture = crate::flow::svg_with_id("guide-flow", &[]);
     html! {
         section class="walkthrough" id="guide" {
@@ -95,7 +95,7 @@ pub fn guide_body_with(catalog: &Catalog, routes: &[(&str, &str)]) -> Markup {
                 code { "decide" }
                 " turns it into events; the events are appended to one log; and everything else (processes, read tables, queries, live pages) is fed from that log."
             }
-            figure class="tour-flow" { (PreEscaped(picture)) }
+            figure class="tour-flow" { (Html::from_already_escaped(picture)) }
             ol {
                 @for stage in crate::flow::Stage::ALL {
                     li id=(format!("stage-{}", stage.id())) {
@@ -110,7 +110,7 @@ pub fn guide_body_with(catalog: &Catalog, routes: &[(&str, &str)]) -> Markup {
     }
 }
 
-pub fn guide_page(catalog: &Catalog, routes: &[(&str, &str)]) -> Markup {
+pub fn guide_page(catalog: &Catalog, routes: &[(&str, &str)]) -> Html {
     page(
         "Guide",
         "guide",
@@ -138,8 +138,8 @@ fn document(
     active: &str,
     chrome: &crate::chrome::ExplorerChrome,
     crumbs: &[Crumb<'_>],
-    body: Markup,
-) -> Markup {
+    body: Html,
+) -> Html {
     html! {
         (maud::DOCTYPE)
         html lang="en" {
@@ -149,7 +149,7 @@ fn document(
                 // The app's icon, when it serves one (`WebApp::favicon` does).
                 link rel="icon" href="/favicon.ico";
                 title { "triad · " (title) }
-                style { (PreEscaped(STYLE)) (PreEscaped(SHELL_CSS)) (PreEscaped(crate::flow::CSS)) }
+                style { (Html::from_already_escaped_const(STYLE)) (Html::from_already_escaped_const(SHELL_CSS)) (Html::from_already_escaped_const(crate::flow::CSS)) }
                 script type="module" src="/_triad/datastar-1.0.4.js" {}
             }
             body {
@@ -249,7 +249,7 @@ fn in_this_app(catalog: &Catalog, routes: &[(&str, &str)], stage: crate::flow::S
     }
 }
 
-pub fn streams_home(catalog: &Catalog) -> Markup {
+pub fn streams_home(catalog: &Catalog) -> Html {
     page(
         "Streams",
         "streams",
@@ -272,7 +272,7 @@ pub fn streams_home(catalog: &Catalog) -> Markup {
     )
 }
 
-pub fn stream_list(aggregate: &str, search: &str, rows: &[StreamSummary], more: bool) -> Markup {
+pub fn stream_list(aggregate: &str, search: &str, rows: &[StreamSummary], more: bool) -> Html {
     let next = rows.last().map(|row| {
         format!(
             "/_triad/x/streams/{}?q={}&after={}",
@@ -350,7 +350,7 @@ pub struct Travel<'a> {
     pub event_type: Option<&'a str>,
 }
 
-fn travel_section(base: &str, version: u64, travel: Option<&Travel<'_>>) -> Markup {
+fn travel_section(base: &str, version: u64, travel: Option<&Travel<'_>>) -> Html {
     let Some(travel) = travel else {
         return html! {
             p {
@@ -381,7 +381,7 @@ fn travel_section(base: &str, version: u64, travel: Option<&Travel<'_>>) -> Mark
     }
 }
 
-pub fn stream_detail(detail: &StreamDetail<'_>) -> Markup {
+pub fn stream_detail(detail: &StreamDetail<'_>) -> Html {
     let aggregate = detail.aggregate;
     let id = detail.id;
     let persistence = detail.persistence;
@@ -443,7 +443,7 @@ pub fn stream_detail(detail: &StreamDetail<'_>) -> Markup {
     )
 }
 
-pub fn queries_home(catalog: &Catalog) -> Markup {
+pub fn queries_home(catalog: &Catalog) -> Html {
     page(
         "Queries",
         "queries",
@@ -559,7 +559,7 @@ pub fn param_label(param: &triad_core::query::QueryParamModel) -> String {
     }
 }
 
-fn param_input(field: &ParamField) -> Markup {
+fn param_input(field: &ParamField) -> Html {
     let name = field.name.as_str();
     let value = field.value.as_str();
     let required = field.required;
@@ -598,7 +598,7 @@ pub fn query_page(
     fields: &[ParamField],
     pick_q: &str,
     result: Option<&(StatusLine, Value)>,
-) -> Markup {
+) -> Html {
     let action = format!("/_triad/x/queries/{}", enc(name));
     page(
         name,
@@ -657,7 +657,7 @@ pub struct StatusLine {
     pub ok: bool,
 }
 
-pub fn projections_page(rows: &[Value]) -> Markup {
+pub fn projections_page(rows: &[Value]) -> Html {
     page(
         "Projections",
         "projections",
@@ -704,7 +704,7 @@ pub fn projection_rows_page(
     aggregate: Option<&str>,
     rows: &[(String, Value)],
     more: bool,
-) -> Markup {
+) -> Html {
     let next = rows.last().map(|(key, _)| {
         format!(
             "/_triad/x/projections/{}?q={}&after={}",
@@ -784,7 +784,7 @@ pub struct LogView<'a> {
     pub preserved: String,
 }
 
-pub fn log_page(view: &LogView<'_>) -> Markup {
+pub fn log_page(view: &LogView<'_>) -> Html {
     page(
         view.title,
         view.active,
@@ -855,7 +855,7 @@ pub fn log_page(view: &LogView<'_>) -> Markup {
     )
 }
 
-pub fn log_rows(records: &[LogRecord]) -> Markup {
+pub fn log_rows(records: &[LogRecord]) -> Html {
     html! {
         @for record in records {
             tr {
@@ -880,7 +880,7 @@ pub fn log_rows(records: &[LogRecord]) -> Markup {
     }
 }
 
-pub fn event_page(record: &LogRecord, caused: &[LogRecord], note: &Value) -> Markup {
+pub fn event_page(record: &LogRecord, caused: &[LogRecord], note: &Value) -> Html {
     page(
         &record.event_id,
         "events",
@@ -905,7 +905,7 @@ pub fn event_page(record: &LogRecord, caused: &[LogRecord], note: &Value) -> Mar
     )
 }
 
-pub fn trace_page(body: &Value) -> Markup {
+pub fn trace_page(body: &Value) -> Html {
     let events = body.get("events").and_then(Value::as_array);
     let position = body.get("position").and_then(Value::as_u64).unwrap_or(0);
     page(
@@ -941,7 +941,7 @@ pub fn trace_page(body: &Value) -> Markup {
     )
 }
 
-pub fn trace_home(records: &[LogRecord]) -> Markup {
+pub fn trace_home(records: &[LogRecord]) -> Html {
     page(
         "Trace",
         "trace",
@@ -954,7 +954,7 @@ pub fn trace_home(records: &[LogRecord]) -> Markup {
     )
 }
 
-pub fn correlation_page(id: &str, records: &[LogRecord], next: Option<&str>) -> Markup {
+pub fn correlation_page(id: &str, records: &[LogRecord], next: Option<&str>) -> Html {
     page(
         "Correlation",
         "events",
@@ -970,7 +970,7 @@ pub fn correlation_page(id: &str, records: &[LogRecord], next: Option<&str>) -> 
     )
 }
 
-pub fn find_page(query: &str, hits: &[(String, String)]) -> Markup {
+pub fn find_page(query: &str, hits: &[(String, String)]) -> Html {
     page(
         "Find",
         "streams",
@@ -993,7 +993,7 @@ pub fn try_page(
     ids: &[String],
     selected: &str,
     route: &str,
-) -> Markup {
+) -> Html {
     let href = if selected.is_empty() {
         format!("/_triad#try={aggregate}/{command}")
     } else {
@@ -1028,7 +1028,7 @@ pub fn try_page(
     )
 }
 
-pub fn missing(what: &str) -> Markup {
+pub fn missing(what: &str) -> Html {
     page(
         "Not found",
         "",
@@ -1040,7 +1040,7 @@ pub fn missing(what: &str) -> Markup {
     )
 }
 
-pub fn problem_page(status: u16, detail: &str) -> Markup {
+pub fn problem_page(status: u16, detail: &str) -> Html {
     page(
         "Error",
         "",
@@ -1052,7 +1052,7 @@ pub fn problem_page(status: u16, detail: &str) -> Markup {
     )
 }
 
-fn event_table(records: &[LogRecord]) -> Markup {
+fn event_table(records: &[LogRecord]) -> Html {
     html! {
         table {
             thead { tr {
@@ -1064,7 +1064,7 @@ fn event_table(records: &[LogRecord]) -> Markup {
     }
 }
 
-fn trace_event(event: &Value) -> Markup {
+fn trace_event(event: &Value) -> Html {
     let position = event.get("position").and_then(Value::as_u64).unwrap_or(0);
     let aggregate = event.get("aggregate").and_then(Value::as_str).unwrap_or("");
     let stream = event.get("stream_id").and_then(Value::as_str).unwrap_or("");
@@ -1125,7 +1125,7 @@ fn trace_event(event: &Value) -> Markup {
     }
 }
 
-fn links_for(record: &LogRecord) -> Markup {
+fn links_for(record: &LogRecord) -> Html {
     html! {
         p class="row" {
             a href=(stream_href(&record.aggregate, &record.stream_id)) { "stream" }
@@ -1141,7 +1141,7 @@ fn links_for(record: &LogRecord) -> Markup {
     }
 }
 
-fn links_for_value(event: &Value) -> Markup {
+fn links_for_value(event: &Value) -> Html {
     html! {
         p class="row" {
             @if let Some(id) = event.pointer("/meta/correlation_id").and_then(Value::as_str) {
@@ -1157,7 +1157,7 @@ fn links_for_value(event: &Value) -> Markup {
     }
 }
 
-fn meta_cell(record: &LogRecord) -> Markup {
+fn meta_cell(record: &LogRecord) -> Html {
     html! {
         details {
             summary { "metadata" }
@@ -1198,7 +1198,7 @@ fn meta_value(record: &LogRecord) -> Value {
     })
 }
 
-fn histogram(action: &str, preserved: &str, buckets: &[LogBucket]) -> Markup {
+fn histogram(action: &str, preserved: &str, buckets: &[LogBucket]) -> Html {
     let max = buckets
         .iter()
         .map(|bucket| bucket.count)
@@ -1229,7 +1229,7 @@ fn select_filter(
     options: &[String],
     selected: &str,
     blank_all: bool,
-) -> Markup {
+) -> Html {
     html! {
         select name=(name) aria-label=(label) {
             option value="" selected[selected.is_empty()] {
@@ -1242,7 +1242,7 @@ fn select_filter(
     }
 }
 
-fn json_details(summary: &str, value: &Value) -> Markup {
+fn json_details(summary: &str, value: &Value) -> Html {
     let text = serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string());
     html! {
         details {
@@ -1252,7 +1252,7 @@ fn json_details(summary: &str, value: &Value) -> Markup {
     }
 }
 
-fn value_table(value: &Value) -> Markup {
+fn value_table(value: &Value) -> Html {
     let rows: Vec<&Value> = match value {
         Value::Array(rows) => rows.iter().filter(|row| row.is_object()).collect(),
         Value::Object(_) => vec![value],

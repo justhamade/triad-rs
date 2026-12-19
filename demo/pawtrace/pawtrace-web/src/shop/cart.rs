@@ -12,7 +12,7 @@ use pawtrace::Delivery;
 use pawtrace::cart::{Cart, CartStatus};
 use pawtrace::shared::FREE_SHIPPING_CENTS;
 use triad_runtime::Store;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 use triad_web::{CommandForm, Feature, View, busy};
 
 use crate::components::Tone;
@@ -70,7 +70,7 @@ fn line_props(cart: &Cart) -> Vec<CartLineProps> {
         .collect()
 }
 
-fn notice(cart: &Cart) -> Markup {
+fn notice(cart: &Cart) -> Html {
     html! {
         @if let Some(text) = &cart.notice {
             @let declined = text.to_lowercase().contains("declin");
@@ -84,13 +84,13 @@ fn notice(cart: &Cart) -> Markup {
     }
 }
 
-fn icon_submit(label: &str, icon: Icon, form: &CommandForm, danger: bool) -> Markup {
+fn icon_submit(label: &str, icon: Icon, form: &CommandForm, danger: bool) -> Html {
     html! {
         button.icon-button.icon-button-danger[danger] type="submit" aria-label=(label) data-attr:disabled=(busy(form)) { (svg(icon, 16)) }
     }
 }
 
-fn controls(id: &String, line: &CartLineProps) -> Markup {
+fn controls(id: &String, line: &CartLineProps) -> Html {
     let less = CommandForm::new::<Cart>(id, "DecreaseItem")
         .at(BASE)
         .instance(&line.sku);
@@ -129,7 +129,7 @@ fn standard_shipping(subtotal: u64) -> u64 {
 
 /// The cart page's content.
 #[must_use]
-pub fn cart_view(view: View<'_, Cart>) -> Markup {
+pub fn cart_view(view: View<'_, Cart>) -> Html {
     let cart = view.state;
     if cart.status == CartStatus::CheckedOut {
         return placing(cart);
@@ -172,7 +172,7 @@ pub fn cart_view(view: View<'_, Cart>) -> Markup {
     }
 }
 
-fn placing(cart: &Cart) -> Markup {
+fn placing(cart: &Cart) -> Html {
     let order = cart.order_id.clone().unwrap_or_default();
     let href = format!("/account/orders/{order}");
     html! {
@@ -188,7 +188,7 @@ fn placing(cart: &Cart) -> Markup {
 
 /// The header's cart button.
 #[must_use]
-pub fn badge_view(view: View<'_, Cart>) -> Markup {
+pub fn badge_view(view: View<'_, Cart>) -> Html {
     cart_button(view.state.item_count())
 }
 
@@ -200,7 +200,7 @@ fn new_order_id() -> String {
 
 /// The checkout page's content: the form beside the order summary.
 #[must_use]
-pub fn checkout_view(view: View<'_, Cart>) -> Markup {
+pub fn checkout_view(view: View<'_, Cart>) -> Html {
     let cart = view.state;
     if cart.status == CartStatus::CheckedOut {
         return placing(cart);

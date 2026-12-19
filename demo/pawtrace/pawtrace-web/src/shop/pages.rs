@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use triad_http::{QueryRoute, Shared};
 use triad_runtime::Store;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 use triad_web::{CommandForm, View, WebApp, busy, live_query_path, live_view, query_element_id};
 
 use super::cart::{self as cart_views, BASE as CART_BASE};
@@ -81,7 +81,7 @@ pub fn routes<S: Store + 'static>(runtime: Shared<S>) -> Router {
 }
 
 /// The live cart button for the header.
-pub async fn cart_badge<S: Store + 'static>(runtime: &Shared<S>, session: &Session) -> Markup {
+pub async fn cart_badge<S: Store + 'static>(runtime: &Shared<S>, session: &Session) -> Html {
     let id = session.cart_id();
     let loaded = runtime.load::<Cart>(&id).await.ok();
     let (state, version) = loaded.map_or_else(|| (Cart::default(), 0), |l| (l.state, l.version));
@@ -117,11 +117,11 @@ fn card_props(row: &Keyed<CatalogRow>) -> ProductCardProps {
     }
 }
 
-fn grid(rows: &[Keyed<CatalogRow>]) -> Markup {
+fn grid(rows: &[Keyed<CatalogRow>]) -> Html {
     html! { div.product-grid { @for row in rows { (product_card(&card_props(row))) } } }
 }
 
-fn live_catalog(params: &[(&str, &str)], rows: &[Keyed<CatalogRow>]) -> Markup {
+fn live_catalog(params: &[(&str, &str)], rows: &[Keyed<CatalogRow>]) -> Html {
     live_query(
         &live_query_path("/q/catalog", params),
         &query_element_id("Catalog", params),
@@ -171,7 +171,7 @@ async fn home<S: Store + 'static>(
 }
 
 /// The sort control: a GET form that submits itself on change.
-fn sort_form(action: &str, sort: &str, q: Option<&str>) -> Markup {
+fn sort_form(action: &str, sort: &str, q: Option<&str>) -> Html {
     html! {
         form.sort-form action=(action) method="get" data-on:change="el.requestSubmit()" {
             @if let Some(q) = q { input type="hidden" name="q" value=(q); }
@@ -200,7 +200,7 @@ pub struct ListParams {
     q: Option<String>,
 }
 
-fn not_found(session: &Session, cart: Markup, what: &str) -> Response {
+fn not_found(session: &Session, cart: Html, what: &str) -> Response {
     let body = empty_state(&EmptyStateProps {
         icon: Icon::Search,
         title: format!("{what} not found"),
@@ -357,7 +357,7 @@ async fn search<S: Store + 'static>(
 
 /// The stock card for a product row, shared with the back office.
 #[must_use]
-pub fn stock_panel(row: Option<&CatalogRow>) -> Markup {
+pub fn stock_panel(row: Option<&CatalogRow>) -> Html {
     match row {
         Some(r) => html! {
             h1.product-title { (r.name) }
@@ -538,7 +538,7 @@ fn steps(row: &OrderRow) -> OrderStepsProps {
 
 /// The timeline of an order's steps.
 #[must_use]
-pub fn order_timeline(row: &OrderRow) -> Markup {
+pub fn order_timeline(row: &OrderRow) -> Html {
     timeline(&TimelineProps {
         items: row
             .steps
@@ -561,7 +561,7 @@ pub fn order_timeline(row: &OrderRow) -> Markup {
 
 /// An order's lines and totals.
 #[must_use]
-pub fn order_lines(row: &OrderRow) -> Markup {
+pub fn order_lines(row: &OrderRow) -> Html {
     html! {
         ul.cart-lines.cart-lines-compact {
             @for l in &row.lines {
@@ -573,7 +573,7 @@ pub fn order_lines(row: &OrderRow) -> Markup {
 }
 
 /// The order page's live part.
-fn order_body(order_id: &str, row: Option<&OrderRow>) -> Markup {
+fn order_body(order_id: &str, row: Option<&OrderRow>) -> Html {
     let Some(row) = row else {
         return html! {
             div.placing role="status" {

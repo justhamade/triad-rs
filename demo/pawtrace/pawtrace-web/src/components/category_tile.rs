@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::icon::{Icon, svg};
 
@@ -22,7 +22,7 @@ pub struct CategoryTileProps {
 
 /// Renders the tile.
 #[must_use]
-pub fn category_tile(props: &CategoryTileProps) -> Markup {
+pub fn category_tile(props: &CategoryTileProps) -> Html {
     html! {
         a.category-tile href=(format!("/products/{}", props.slug)) {
             span.category-icon aria-hidden="true" { (svg(props.icon, 28)) }

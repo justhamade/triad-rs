@@ -713,14 +713,14 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.maud]]
-version = "0.27.0"
+version = "0.28.0"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exemption updated for the dependency upgrade in PR #158. No audit is claimed; review this when the crate is upgraded."
 
 [[exemptions.maud_macros]]
-version = "0.27.0"
+version = "0.28.0"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exemption updated for the dependency upgrade in PR #158. No audit is claimed; review this when the crate is upgraded."
 
 [[exemptions.md-5]]
 version = "0.10.6"
@@ -863,9 +863,9 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.proc-macro2-diagnostics]]
-version = "0.10.1"
+version = "0.11.0"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exemption updated for the dependency upgrade in PR #158. No audit is claimed; review this when the crate is upgraded."
 
 [[exemptions.r-efi]]
 version = "6.0.0"
@@ -1203,9 +1203,9 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.tokio]]
-version = "1.54.1"
+version = "1.54.2"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exemption updated for the dependency upgrade in PR #158. No audit is claimed; review this when the crate is upgraded."
 
 [[exemptions.tokio-macros]]
 version = "2.7.2"
@@ -1248,14 +1248,14 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.tracing]]
-version = "0.1.44"
+version = "0.1.45"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exemption updated for the dependency upgrade in PR #158. No audit is claimed; review this when the crate is upgraded."
 
 [[exemptions.tracing-attributes]]
-version = "0.1.31"
+version = "0.1.32"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exemption updated for the dependency upgrade in PR #158. No audit is claimed; review this when the crate is upgraded."
 
 [[exemptions.tracing-serde]]
 version = "0.2.0"
@@ -1263,9 +1263,9 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.tracing-subscriber]]
-version = "0.3.23"
+version = "0.3.24"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exemption updated for the dependency upgrade in PR #158. No audit is claimed; review this when the crate is upgraded."
 
 [[exemptions.triad-rs-cli]]
 version = "0.2.1"

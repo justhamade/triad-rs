@@ -4,7 +4,7 @@
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use crate::components::admin_shell::{AdminShellProps, admin_shell_with};
 use crate::components::shop_header::{ShopHeaderProps, shop_footer, shop_header_with};
@@ -35,13 +35,7 @@ impl ShopNav {
 
 /// A shop page: header (with the live cart badge), `body` in `<main>`, footer.
 #[must_use]
-pub fn shop_page(
-    title: &str,
-    session: &Session,
-    nav: &ShopNav,
-    cart: Markup,
-    body: Markup,
-) -> Markup {
+pub fn shop_page(title: &str, session: &Session, nav: &ShopNav, cart: Html, body: Html) -> Html {
     let header = ShopHeaderProps {
         current: nav.category.clone(),
         search: nav.search.clone(),
@@ -63,7 +57,7 @@ pub fn shop_page(
 
 /// A sign-in page: the auth card only, no shop or admin navigation.
 #[must_use]
-pub fn auth_document(title: &str, theme: ThemeChoice, admin: bool, body: Markup) -> Markup {
+pub fn auth_document(title: &str, theme: ThemeChoice, admin: bool, body: Html) -> Html {
     let brand = if admin { "brand-admin" } else { "brand-shop" };
     triad_web::page(
         &format!("{title} · Pawtrace"),
@@ -75,13 +69,7 @@ pub fn auth_document(title: &str, theme: ThemeChoice, admin: bool, body: Markup)
 
 /// A back office page: sidebar, top bar, `body` in `<main>`.
 #[must_use]
-pub fn admin_page(
-    title: &str,
-    theme: ThemeChoice,
-    section: &str,
-    who: &str,
-    body: Markup,
-) -> Markup {
+pub fn admin_page(title: &str, theme: ThemeChoice, section: &str, who: &str, body: Html) -> Html {
     let props = AdminShellProps {
         current: section.to_owned(),
         theme,
@@ -98,7 +86,7 @@ pub fn admin_page(
 
 /// A full page with the session cookie set if it is new.
 #[must_use]
-pub fn respond(session: &Session, status: StatusCode, page: Markup) -> Response {
+pub fn respond(session: &Session, status: StatusCode, page: Html) -> Response {
     let mut response = (status, page).into_response();
     session.stamp(&mut response);
     response
@@ -124,7 +112,7 @@ pub fn auth_redirect(location: &str) -> String {
 
 /// An SSE response that patches `markup` into the page by its id.
 #[must_use]
-pub fn patch(markup: &Markup) -> Response {
+pub fn patch(markup: &Html) -> Response {
     (
         StatusCode::OK,
         [
@@ -140,6 +128,6 @@ pub fn patch(markup: &Markup) -> Response {
 /// `element_id` is [`triad_web::query_element_id`] for the same parameters. The page's one
 /// live stream carries it, with every other live region on the page.
 #[must_use]
-pub fn live_query(url: &str, element_id: &str, body: Markup) -> Markup {
+pub fn live_query(url: &str, element_id: &str, body: Html) -> Html {
     triad_web::live_query_view(url, element_id, body)
 }

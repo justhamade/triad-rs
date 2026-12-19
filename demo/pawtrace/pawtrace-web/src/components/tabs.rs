@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 /// Links to other pages, or panels on this page.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -46,7 +46,7 @@ pub struct TabsProps {
 
 /// The bar, plus one panel per tab from `panels` (in tab order) for in-page tabs.
 #[must_use]
-pub fn tabs_with(props: &TabsProps, panels: Vec<Markup>) -> Markup {
+pub fn tabs_with(props: &TabsProps, panels: Vec<Html>) -> Html {
     let signal = format!("_tab_{}", props.id.replace('-', "_"));
     match props.kind {
         TabsKind::Links => html! {
@@ -79,7 +79,7 @@ pub fn tabs_with(props: &TabsProps, panels: Vec<Markup>) -> Markup {
 
 /// Renders the tabs with each tab's body text as its panel.
 #[must_use]
-pub fn tabs(props: &TabsProps) -> Markup {
+pub fn tabs(props: &TabsProps) -> Html {
     let panels = props
         .tabs
         .iter()

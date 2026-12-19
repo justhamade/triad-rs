@@ -8,7 +8,7 @@ use triad_web::prelude::*;
 ///
 /// The balance figure itself is the live `Balance` query, drawn by [`balance`] and hosted
 /// from [`page`](self::page).
-pub fn account(view: View<'_, Account>) -> Markup {
+pub fn account(view: View<'_, Account>) -> Html {
     let account = view.state;
     if !account.is_open() {
         return open_form(view.id);
@@ -34,7 +34,7 @@ pub fn account(view: View<'_, Account>) -> Markup {
     }
 }
 
-fn open_form(id: &String) -> Markup {
+fn open_form(id: &String) -> Html {
     let open = CommandForm::new::<Account>(id, AccountCommand::OPEN);
     html! {
         p { "This account is not open yet." }
@@ -49,7 +49,7 @@ fn open_form(id: &String) -> Markup {
 }
 
 /// The projected balance. `result` is the `Balance` query's JSON, or `None` when there is no row yet.
-pub fn balance(element_id: String, _params: Map<String, Value>, result: Option<Value>) -> Markup {
+pub fn balance(element_id: String, _params: Map<String, Value>, result: Option<Value>) -> Html {
     let money = result
         .as_ref()
         .and_then(|value| value.get("balance_cents"))
@@ -70,7 +70,7 @@ pub fn balance(element_id: String, _params: Map<String, Value>, result: Option<V
 
 /// The page around the live view. The balance subscribes to the live query; the forms subscribe
 /// to the aggregate.
-pub fn page(view: View<'_, Account>, live: Markup) -> Markup {
+pub fn page(view: View<'_, Account>, live: Html) -> Html {
     let params = [("id", view.id.as_str())];
     let element = triad_web::query_element_id("Balance", &params);
     let url = triad_web::live_query_path("/accounts/{id}/balance", &params);

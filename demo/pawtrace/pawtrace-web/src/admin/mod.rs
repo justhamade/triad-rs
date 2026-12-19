@@ -20,7 +20,7 @@ use serde::Deserialize;
 use triad_http::Shared;
 use triad_runtime::Store;
 use triad_web::WebApp;
-use triad_web::maud::Markup;
+use triad_web::maud::Html;
 
 use crate::components::data_table::SortDir;
 use crate::components::empty_state::{EmptyStateProps, empty_state};
@@ -110,7 +110,7 @@ async fn payments<S: Store + 'static>(
 pub async fn audit<S: Store + 'static>(
     runtime: &Shared<S>,
     streams: &[(&str, &str)],
-) -> triad_web::maud::Markup {
+) -> triad_web::maud::Html {
     use triad_web::maud::html;
     let mut rows = Vec::new();
     for (aggregate, id) in streams {
@@ -138,7 +138,7 @@ fn respond(
     status: StatusCode,
     title: &str,
     section: &str,
-    body: Markup,
+    body: Html,
 ) -> Response {
     let session = Session::from_headers(headers);
     (
@@ -153,8 +153,8 @@ fn page_or_table(
     headers: &HeaderMap,
     title: &str,
     section: &str,
-    table: Markup,
-    page: impl FnOnce(Markup) -> Markup,
+    table: Html,
+    page: impl FnOnce(Html) -> Html,
 ) -> Response {
     if is_datastar(headers) {
         patch(&table)

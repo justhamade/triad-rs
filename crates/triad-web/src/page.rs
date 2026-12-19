@@ -1,6 +1,6 @@
 //! The HTML document around your views.
 
-use maud::{DOCTYPE, Markup, html};
+use maud::{DOCTYPE, Html, html};
 
 use crate::assets::{
     BASE_CSS_PATH, DATASTAR_PATH, FAVICON_ICO_PATH, RELOAD_SCRIPT_PATH, favicon_path,
@@ -21,7 +21,7 @@ use crate::assets::{
 /// assert!(html.contains("datastar-1.0.4.js"));
 /// ```
 #[must_use]
-pub fn page(title: &str, body: Markup) -> Markup {
+pub fn page(title: &str, body: Html) -> Html {
     html! {
         (DOCTYPE)
         html lang="en" {

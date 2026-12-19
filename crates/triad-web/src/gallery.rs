@@ -1,13 +1,13 @@
 //! A component gallery for development, in the spirit of Storybook but rendered by the server.
 //!
-//! A component is a plain function from a typed props struct to [`Markup`]. Its named examples
+//! A component is a plain function from a typed props struct to [`Html`]. Its named examples
 //! are declared next to it with a [`Component`] builder, and a [`Gallery`] lists the components:
 //!
 //! ```
 //! use schemars::JsonSchema;
 //! use serde::{Deserialize, Serialize};
 //! use triad_web::gallery::{Component, Gallery};
-//! use triad_web::maud::{Markup, html};
+//! use triad_web::maud::{Html, html};
 //!
 //! #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 //! pub struct BadgeProps {
@@ -24,7 +24,7 @@
 //!     Bad,
 //! }
 //!
-//! pub fn badge(props: &BadgeProps) -> Markup {
+//! pub fn badge(props: &BadgeProps) -> Html {
 //!     html! { span class=(format!("badge badge-{:?}", props.tone).to_lowercase()) { (props.label) } }
 //! }
 //!
@@ -60,7 +60,7 @@ use std::collections::BTreeSet;
 use std::fmt::Debug;
 use std::sync::Arc;
 
-use maud::{DOCTYPE, Markup, html};
+use maud::{DOCTYPE, Html, html};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -83,14 +83,14 @@ pub const GALLERY_PATH: &str = "/_triad/components";
 ///
 /// ```
 /// use triad_web::gallery::{Component, Props};
-/// use triad_web::maud::{Markup, html};
+/// use triad_web::maud::{Html, html};
 ///
 /// #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 /// struct ButtonProps {
 ///     label: String,
 ///     disabled: bool,
 /// }
-/// fn button(props: &ButtonProps) -> Markup {
+/// fn button(props: &ButtonProps) -> Html {
 ///     html! { button disabled[props.disabled] { (props.label) } }
 /// }
 /// fn takes_props<P: Props>() {}
@@ -111,11 +111,11 @@ impl<T> Props for T where
 ///
 /// ```
 /// use triad_web::gallery::{Component, Layout};
-/// use triad_web::maud::{Markup, html};
+/// use triad_web::maud::{Html, html};
 ///
 /// #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 /// struct BadgeProps { label: String }
-/// fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+/// fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
 ///
 /// let toast = Component::new("toast", badge)
 ///     .layout(Layout::Centered)
@@ -134,17 +134,17 @@ pub enum Layout {
     Fullscreen,
 }
 
-type Render<P> = Arc<dyn Fn(&P) -> Markup + Send + Sync>;
+type Render<P> = Arc<dyn Fn(&P) -> Html + Send + Sync>;
 
 /// One component and its named examples.
 ///
 /// ```
 /// use triad_web::gallery::{Component, Layout};
-/// use triad_web::maud::{Markup, html};
+/// use triad_web::maud::{Html, html};
 ///
 /// #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 /// struct BadgeProps { label: String }
-/// fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+/// fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
 ///
 /// let component = Component::new("badge", badge)
 ///     .group("Base")
@@ -168,11 +168,11 @@ impl<P: Props> Component<P> {
     ///
     /// ```
     /// use triad_web::gallery::Component;
-    /// use triad_web::maud::{Markup, html};
+    /// use triad_web::maud::{Html, html};
     ///
     /// #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     /// struct BadgeProps { label: String }
-    /// fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+    /// fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
     ///
     /// let component = Component::new("badge", badge).example("draft", BadgeProps { label: "Draft".into() });
     /// assert_eq!(component.name(), "badge");
@@ -180,7 +180,7 @@ impl<P: Props> Component<P> {
     #[must_use]
     pub fn new<F>(name: &'static str, render: F) -> Self
     where
-        F: Fn(&P) -> Markup + Send + Sync + 'static,
+        F: Fn(&P) -> Html + Send + Sync + 'static,
     {
         Self {
             name,
@@ -197,11 +197,11 @@ impl<P: Props> Component<P> {
     ///
     /// ```
     /// use triad_web::gallery::{Component, Gallery};
-    /// # use triad_web::maud::{Markup, html};
+    /// # use triad_web::maud::{Html, html};
     /// #
     /// # #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     /// # struct BadgeProps { label: String }
-    /// # fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+    /// # fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
     ///
     /// let gallery = Gallery::new()
     ///     .component(Component::new("badge", badge).group("Base").example("a", BadgeProps::default()));
@@ -217,11 +217,11 @@ impl<P: Props> Component<P> {
     ///
     /// ```
     /// use triad_web::gallery::Component;
-    /// # use triad_web::maud::{Markup, html};
+    /// # use triad_web::maud::{Html, html};
     /// #
     /// # #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     /// # struct BadgeProps { label: String }
-    /// # fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+    /// # fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
     ///
     /// let _badge = Component::new("badge", badge)
     ///     .notes("A short status label. Pair it with text: colour alone does not carry meaning.")
@@ -237,11 +237,11 @@ impl<P: Props> Component<P> {
     ///
     /// ```
     /// use triad_web::gallery::Component;
-    /// # use triad_web::maud::{Markup, html};
+    /// # use triad_web::maud::{Html, html};
     /// #
     /// # #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     /// # struct BadgeProps { label: String }
-    /// # fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+    /// # fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
     ///
     /// let _badge = Component::new("badge", badge)
     ///     .usage(r#"badge(&BadgeProps { label: order.status.to_string() })"#)
@@ -257,11 +257,11 @@ impl<P: Props> Component<P> {
     ///
     /// ```
     /// use triad_web::gallery::{Component, Layout};
-    /// # use triad_web::maud::{Markup, html};
+    /// # use triad_web::maud::{Html, html};
     /// #
     /// # #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     /// # struct BadgeProps { label: String }
-    /// # fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+    /// # fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
     ///
     /// let _nav = Component::new("nav", badge).layout(Layout::Fullscreen).example("a", BadgeProps::default());
     /// ```
@@ -275,11 +275,11 @@ impl<P: Props> Component<P> {
     ///
     /// ```
     /// use triad_web::gallery::{Component, Gallery};
-    /// # use triad_web::maud::{Markup, html};
+    /// # use triad_web::maud::{Html, html};
     /// #
     /// # #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     /// # struct BadgeProps { label: String }
-    /// # fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+    /// # fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
     ///
     /// let component = Component::new("badge", badge)
     ///     .example("short", BadgeProps { label: "New".into() })
@@ -296,11 +296,11 @@ impl<P: Props> Component<P> {
     ///
     /// ```
     /// use triad_web::gallery::Component;
-    /// # use triad_web::maud::{Markup, html};
+    /// # use triad_web::maud::{Html, html};
     /// #
     /// # #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     /// # struct BadgeProps { label: String }
-    /// # fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+    /// # fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
     ///
     /// assert_eq!(Component::new("badge", badge).name(), "badge");
     /// ```
@@ -313,18 +313,18 @@ impl<P: Props> Component<P> {
     ///
     /// ```
     /// use triad_web::gallery::Component;
-    /// # use triad_web::maud::{Markup, html};
+    /// # use triad_web::maud::{Html, html};
     /// #
     /// # #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     /// # struct BadgeProps { label: String }
-    /// # fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+    /// # fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
     ///
     /// let component = Component::new("badge", badge).example("new", BadgeProps { label: "New".into() });
     /// assert!(component.render("new").unwrap().into_string().contains("New"));
     /// assert!(component.render("missing").is_none());
     /// ```
     #[must_use]
-    pub fn render(&self, example: &str) -> Option<Markup> {
+    pub fn render(&self, example: &str) -> Option<Html> {
         self.examples
             .iter()
             .find(|(name, _)| *name == example)
@@ -339,9 +339,9 @@ trait Entry: Send + Sync {
     fn notes(&self) -> &'static str;
     fn layout(&self) -> Layout;
     fn example_names(&self) -> Vec<&'static str>;
-    fn render_example(&self, example: &str) -> Option<Markup>;
+    fn render_example(&self, example: &str) -> Option<Html>;
     fn example_json(&self, example: &str) -> Option<Map<String, Value>>;
-    fn render_json(&self, value: Value) -> Result<Markup, String>;
+    fn render_json(&self, value: Value) -> Result<Html, String>;
     fn usage(&self, example: &str) -> String;
     fn schema(&self) -> Value;
 }
@@ -362,7 +362,7 @@ impl<P: Props> Entry for Component<P> {
     fn example_names(&self) -> Vec<&'static str> {
         self.examples.iter().map(|(name, _)| *name).collect()
     }
-    fn render_example(&self, example: &str) -> Option<Markup> {
+    fn render_example(&self, example: &str) -> Option<Html> {
         self.render(example)
     }
     fn example_json(&self, example: &str) -> Option<Map<String, Value>> {
@@ -372,7 +372,7 @@ impl<P: Props> Entry for Component<P> {
             _ => None,
         }
     }
-    fn render_json(&self, value: Value) -> Result<Markup, String> {
+    fn render_json(&self, value: Value) -> Result<Html, String> {
         let props: P = serde_json::from_value(value).map_err(|error| error.to_string())?;
         Ok((self.render)(&props))
     }
@@ -395,11 +395,11 @@ impl<P: Props> Entry for Component<P> {
 ///
 /// ```
 /// use triad_web::gallery::{Component, Gallery};
-/// use triad_web::maud::{Markup, html};
+/// use triad_web::maud::{Html, html};
 ///
 /// #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 /// struct BadgeProps { label: String }
-/// fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+/// fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
 ///
 /// let gallery = Gallery::new()
 ///     .component(Component::new("badge", badge).example("new", BadgeProps { label: "New".into() }))
@@ -416,11 +416,11 @@ pub struct Gallery {
 ///
 /// ```
 /// use triad_web::gallery::{Component, Gallery};
-/// use triad_web::maud::{Markup, html};
+/// use triad_web::maud::{Html, html};
 ///
 /// #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 /// struct BadgeProps { label: String }
-/// fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+/// fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
 ///
 /// // One snapshot per example; `insta::assert_snapshot!(r.snapshot_name(), r.pretty())` in a real test.
 /// let gallery = Gallery::new().component(Component::new("badge", badge).example("new", BadgeProps { label: "New".into() }));
@@ -493,11 +493,11 @@ impl Gallery {
     ///
     /// ```
     /// use triad_web::gallery::{Component, Gallery};
-    /// # use triad_web::maud::{Markup, html};
+    /// # use triad_web::maud::{Html, html};
     /// #
     /// # #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     /// # struct BadgeProps { label: String }
-    /// # fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+    /// # fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
     ///
     /// let gallery = Gallery::new().component(Component::new("badge", badge).example("a", BadgeProps::default()));
     /// assert_eq!(gallery.component_names(), ["badge"]);
@@ -532,11 +532,11 @@ impl Gallery {
     ///
     /// ```
     /// use triad_web::gallery::{Component, Gallery, Theme};
-    /// # use triad_web::maud::{Markup, html};
+    /// # use triad_web::maud::{Html, html};
     /// #
     /// # #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     /// # struct BadgeProps { label: String }
-    /// # fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+    /// # fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
     ///
     /// let gallery = Gallery::new()
     ///     .brand("Shop", "brand-shop")
@@ -555,11 +555,11 @@ impl Gallery {
     ///
     /// ```
     /// use triad_web::gallery::{Component, Gallery};
-    /// # use triad_web::maud::{Markup, html};
+    /// # use triad_web::maud::{Html, html};
     /// #
     /// # #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     /// # struct BadgeProps { label: String }
-    /// # fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+    /// # fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
     ///
     /// let gallery = Gallery::new()
     ///     .component(Component::new("pill", badge).example("a", BadgeProps::default()))
@@ -575,11 +575,11 @@ impl Gallery {
     ///
     /// ```
     /// use triad_web::gallery::{Component, Gallery};
-    /// # use triad_web::maud::{Markup, html};
+    /// # use triad_web::maud::{Html, html};
     /// #
     /// # #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     /// # struct BadgeProps { label: String }
-    /// # fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+    /// # fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
     ///
     /// let gallery = Gallery::new().component(
     ///     Component::new("badge", badge)
@@ -610,11 +610,11 @@ impl Gallery {
     ///
     /// ```
     /// use triad_web::gallery::{Component, Gallery, Theme};
-    /// # use triad_web::maud::{Markup, html};
+    /// # use triad_web::maud::{Html, html};
     /// #
     /// # #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
     /// # struct BadgeProps { label: String }
-    /// # fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+    /// # fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
     ///
     /// let gallery = Gallery::new().component(Component::new("badge", badge).example("new", BadgeProps { label: "New".into() }));
     /// let frame = gallery.frame_html("badge", "new", Theme::Dark).unwrap();
@@ -640,11 +640,11 @@ impl Gallery {
 ///
 /// ```
 /// use triad_web::gallery::{Component, Gallery, Theme};
-/// use triad_web::maud::{Markup, html};
+/// use triad_web::maud::{Html, html};
 ///
 /// #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 /// struct BadgeProps { label: String }
-/// fn badge(props: &BadgeProps) -> Markup { html! { span.badge { (props.label) } } }
+/// fn badge(props: &BadgeProps) -> Html { html! { span.badge { (props.label) } } }
 ///
 /// let gallery = Gallery::new().component(Component::new("badge", badge).example("a", BadgeProps::default()));
 /// for theme in [Theme::Light, Theme::Dark] {
@@ -820,7 +820,7 @@ fn layout_class(layout: Layout) -> &'static str {
 }
 
 /// One example on its own page: the app's styles, Datastar, and the frame-sizing script.
-fn frame_document(entry: &dyn Entry, body: &Markup, theme: Theme, brand: &str) -> Markup {
+fn frame_document(entry: &dyn Entry, body: &Html, theme: Theme, brand: &str) -> Html {
     html! {
         (DOCTYPE)
         html lang="en" data-theme=(theme.as_str()) class=(brand) {
@@ -851,7 +851,7 @@ fn frame_document(entry: &dyn Entry, body: &Markup, theme: Theme, brand: &str) -
 }
 
 /// The gallery's own pages: its chrome stylesheet only, so the app's CSS cannot restyle it.
-fn chrome_document(title: &str, body: &Markup) -> Markup {
+fn chrome_document(title: &str, body: &Html) -> Html {
     html! {
         (DOCTYPE)
         html lang="en" {
@@ -871,7 +871,7 @@ fn chrome_document(title: &str, body: &Markup) -> Markup {
     }
 }
 
-fn sidebar(gallery: &Gallery, current: Option<&str>) -> Markup {
+fn sidebar(gallery: &Gallery, current: Option<&str>) -> Html {
     let mut groups: Vec<&'static str> = Vec::new();
     for entry in &gallery.entries {
         if !groups.contains(&entry.group()) {
@@ -903,7 +903,7 @@ fn sidebar(gallery: &Gallery, current: Option<&str>) -> Markup {
     }
 }
 
-fn index_page(gallery: &Gallery) -> Markup {
+fn index_page(gallery: &Gallery) -> Html {
     let examples: usize = gallery
         .entries
         .iter()
@@ -1005,7 +1005,7 @@ fn pick_example(entry: &dyn Entry, examples: &[&str], controls: &[Control]) -> S
     branches
 }
 
-fn component_page(gallery: &Gallery, entry: &dyn Entry) -> Markup {
+fn component_page(gallery: &Gallery, entry: &dyn Entry) -> Html {
     let name = entry.name();
     let schema = entry.schema();
     let controls = controls(&schema);
@@ -1126,7 +1126,7 @@ fn component_page(gallery: &Gallery, entry: &dyn Entry) -> Markup {
     chrome_document(name, &body)
 }
 
-fn control_input(control: &Control, values: &Map<String, Value>) -> Markup {
+fn control_input(control: &Control, values: &Map<String, Value>) -> Html {
     let signal = control.signal();
     let id = format!("prop-{}", control.field);
     html! {
@@ -1170,7 +1170,7 @@ fn control_input(control: &Control, values: &Map<String, Value>) -> Markup {
     }
 }
 
-fn frame_page(gallery: &Gallery, entry: &dyn Entry, pairs: &[(String, String)]) -> Markup {
+fn frame_page(gallery: &Gallery, entry: &dyn Entry, pairs: &[(String, String)]) -> Html {
     let get = |key: &str| {
         pairs
             .iter()
@@ -1214,7 +1214,7 @@ pub(crate) fn routes(gallery: Gallery) -> axum::Router {
     // allow same-origin framing; the app keeps `frame-ancestors 'none'`.
     const GALLERY_CSP: &str = crate::FRAMEABLE_CONTENT_SECURITY_POLICY;
 
-    fn html_response(markup: &Markup) -> Response {
+    fn html_response(markup: &Html) -> Response {
         let mut response = (
             [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
             markup.clone(),
@@ -1328,7 +1328,7 @@ mod tests {
         Danger,
     }
 
-    fn button(p: &ButtonProps) -> Markup {
+    fn button(p: &ButtonProps) -> Html {
         html! {
             button class=(format!("{:?}", p.variant)) disabled[p.disabled] {
                 (p.label) @if let Some(n) = p.count { " (" (n) ")" }

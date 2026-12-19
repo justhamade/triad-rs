@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::button::{ButtonProps, button};
 use super::form_field::{FormFieldProps, form_field};
@@ -61,7 +61,7 @@ pub struct AuthLayoutProps {
     pub next: String,
 }
 
-fn field(props: &AuthField) -> Markup {
+fn field(props: &AuthField) -> Html {
     let mut input = FormFieldProps::new(&props.label, &props.name)
         .kind(props.kind)
         .required();
@@ -76,7 +76,7 @@ fn field(props: &AuthField) -> Markup {
 
 /// The card. `extra` is markup after the fields and before the submit button (a hidden `next`).
 #[must_use]
-pub fn auth_layout_with(props: &AuthLayoutProps, extra: Markup) -> Markup {
+pub fn auth_layout_with(props: &AuthLayoutProps, extra: Html) -> Html {
     let home = if props.admin { "/admin" } else { "/" };
     html! {
         a.skip-link href="#main" { "Skip to the form" }
@@ -116,13 +116,13 @@ pub fn auth_layout_with(props: &AuthLayoutProps, extra: Markup) -> Markup {
     }
 }
 
-fn field_markup(props: &AuthField) -> Markup {
+fn field_markup(props: &AuthField) -> Html {
     field(props)
 }
 
 /// Renders the card from its props, including a hidden `next` when one is set.
 #[must_use]
-pub fn auth_layout(props: &AuthLayoutProps) -> Markup {
+pub fn auth_layout(props: &AuthLayoutProps) -> Html {
     let extra = if props.next.is_empty() {
         html! {}
     } else {

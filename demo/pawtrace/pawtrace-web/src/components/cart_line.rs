@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::Tone;
 use super::badge::{BadgeProps, badge};
@@ -26,7 +26,7 @@ pub struct CartLineProps {
 
 /// The line with `controls` (the quantity forms) at the right.
 #[must_use]
-pub fn cart_line_with(props: &CartLineProps, controls: Markup) -> Markup {
+pub fn cart_line_with(props: &CartLineProps, controls: Html) -> Html {
     let name = if props.name.is_empty() {
         props.sku.as_str()
     } else {
@@ -53,7 +53,7 @@ pub fn cart_line_with(props: &CartLineProps, controls: Markup) -> Markup {
 
 /// Renders the line with a read-only quantity, for the gallery and the checkout summary.
 #[must_use]
-pub fn cart_line(props: &CartLineProps) -> Markup {
+pub fn cart_line(props: &CartLineProps) -> Html {
     cart_line_with(props, html! { span.qty-readonly { "× " (props.qty) } })
 }
 

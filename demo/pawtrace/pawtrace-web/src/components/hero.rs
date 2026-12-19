@@ -4,7 +4,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::{Component, Layout};
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::Size;
 use super::button::{ButtonProps, ButtonVariant, button};
@@ -54,7 +54,7 @@ impl Default for HeroProps {
 
 /// Renders the hero.
 #[must_use]
-pub fn hero(props: &HeroProps) -> Markup {
+pub fn hero(props: &HeroProps) -> Html {
     html! {
         section.hero aria-labelledby="hero-title" {
             div.hero-text {

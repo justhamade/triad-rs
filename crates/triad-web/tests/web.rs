@@ -19,7 +19,7 @@ use triad_runtime::{
 use triad_web::prelude::*;
 use triad_web::{WebApp, assets};
 
-fn account(view: View<'_, Account>) -> Markup {
+fn account(view: View<'_, Account>) -> Html {
     let state = view.state;
     html! {
         p.balance { "Balance: " (state.balance_cents) }
@@ -604,7 +604,7 @@ async fn a_conflict_keeps_the_message_when_the_form_is_gone() {
     );
 }
 
-fn deposit_card(view: View<'_, Account>) -> Markup {
+fn deposit_card(view: View<'_, Account>) -> Html {
     html! {
         p.balance { "Balance: " (view.state.balance_cents) }
         (CommandForm::new::<Account>(view.id, "Deposit")
@@ -1097,7 +1097,7 @@ mod gallery {
         warn: bool,
     }
 
-    fn badge(props: &BadgeProps) -> Markup {
+    fn badge(props: &BadgeProps) -> Html {
         html! { span.badge.warn[props.warn] { (props.label) } }
     }
 
@@ -1312,7 +1312,7 @@ fn page_app() -> (
                 .view("badge", |view: View<'_, Account>| {
                     html! { span.badge { (view.state.balance_cents) } }
                 })
-                .page(|view: View<'_, Account>, live: Markup| {
+                .page(|view: View<'_, Account>, live: Html| {
                     let params = [("id", view.id.as_str())];
                     html! {
                         (triad_web::query_host(

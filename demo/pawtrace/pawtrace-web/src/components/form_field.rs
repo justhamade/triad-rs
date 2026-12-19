@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::input::{InputKind, InputProps, input};
 
@@ -90,8 +90,8 @@ pub fn field_with(
     required: bool,
     hint: Option<&str>,
     error: Option<&str>,
-    control: Markup,
-) -> Markup {
+    control: Html,
+) -> Html {
     html! {
         div.field.field-invalid[error.is_some()] {
             label.field-label for=(id) {
@@ -107,7 +107,7 @@ pub fn field_with(
 
 /// Renders the field.
 #[must_use]
-pub fn form_field(props: &FormFieldProps) -> Markup {
+pub fn form_field(props: &FormFieldProps) -> Html {
     let id = props.input.dom_id();
     let mut described = Vec::new();
     if props.hint.is_some() {

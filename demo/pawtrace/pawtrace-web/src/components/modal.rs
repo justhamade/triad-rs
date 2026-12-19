@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 /// A dialog and the button that opens it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -25,7 +25,7 @@ pub struct ModalProps {
 /// The dialog around `body`, with its trigger. `showModal()` and `close()` are the browser's;
 /// Datastar only calls them.
 #[must_use]
-pub fn modal_with(props: &ModalProps, body: Markup) -> Markup {
+pub fn modal_with(props: &ModalProps, body: Html) -> Html {
     let title_id = format!("{}-title", props.id);
     let el = format!("document.getElementById('{}')", props.id);
     html! {
@@ -53,7 +53,7 @@ pub fn modal_with(props: &ModalProps, body: Markup) -> Markup {
 
 /// Renders the dialog with its body text.
 #[must_use]
-pub fn modal(props: &ModalProps) -> Markup {
+pub fn modal(props: &ModalProps) -> Html {
     modal_with(props, html! { p { (props.body) } })
 }
 

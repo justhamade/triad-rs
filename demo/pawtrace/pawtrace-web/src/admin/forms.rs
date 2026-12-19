@@ -22,7 +22,7 @@ use pawtrace::product::Product;
 use pawtrace::purchase_order::{PoStatus, PurchaseOrder};
 use pawtrace::supplier::Supplier;
 use triad_runtime::Store;
-use triad_web::maud::{Markup, PreEscaped, html};
+use triad_web::maud::{Html, html};
 use triad_web::{CommandForm, Feature, View, WebApp, busy};
 
 use crate::components::Tone;
@@ -73,9 +73,9 @@ pub fn fresh_id(prefix: &str) -> String {
 
 /// After a create: a success line, a link, and a rule that hides the create form (whose id
 /// is spent) until the page is loaded again.
-fn created(form: &CommandForm, title: &str, link: Option<(&str, &str)>) -> Markup {
+fn created(form: &CommandForm, title: &str, link: Option<(&str, &str)>) -> Html {
     html! {
-        style { (PreEscaped(format!("#{} {{ display: none; }}", form.dom_id()))) }
+        style { (Html::from_already_escaped(format!("#{} {{ display: none; }}", form.dom_id()))) }
         (alert(&AlertProps {
             title: title.into(),
             body: None,
@@ -86,7 +86,7 @@ fn created(form: &CommandForm, title: &str, link: Option<(&str, &str)>) -> Marku
     }
 }
 
-fn submit(label: &str, form: &CommandForm, variant: ButtonVariant) -> Markup {
+fn submit(label: &str, form: &CommandForm, variant: ButtonVariant) -> Html {
     button(
         &ButtonProps::new(label)
             .variant(variant)
@@ -113,7 +113,7 @@ fn order_feature<S: Store + 'static>() -> Feature<Order, S> {
 
 /// What can be done with an order now: ship it once paid, mark it delivered once shipped.
 #[must_use]
-pub fn order_actions(view: View<'_, Order>) -> Markup {
+pub fn order_actions(view: View<'_, Order>) -> Html {
     match view.state.status {
         OrderStatus::Paid => {
             let form = CommandForm::new::<Order>(view.id, "Ship")
@@ -180,7 +180,7 @@ fn product_feature<S: Store + 'static>() -> Feature<Product, S> {
 
 /// The price, and a form to change it. The shopper types dollars; the form sends cents.
 #[must_use]
-pub fn price_view(view: View<'_, Product>) -> Markup {
+pub fn price_view(view: View<'_, Product>) -> Html {
     let product = view.state;
     if !product.listed || product.archived {
         return html! { p.muted { "Not listed." } };
@@ -209,7 +209,7 @@ pub fn price_view(view: View<'_, Product>) -> Markup {
 }
 
 /// Listing fields shared by the create and edit forms. The page supplies the supplier picker.
-fn listing_fields(product: &Product) -> Markup {
+fn listing_fields(product: &Product) -> Html {
     html! {
         (form_field(&FormFieldProps::new("Name", "name").value(&product.name).required()))
         (form_field(&FormFieldProps::new("Description", "description").value(&product.description).kind(InputKind::Multiline)))
@@ -228,7 +228,7 @@ fn listing_fields(product: &Product) -> Markup {
 
 /// Create a product at the SKU chosen on the preceding GET form.
 #[must_use]
-pub fn create_product_form(sku: &str) -> Markup {
+pub fn create_product_form(sku: &str) -> Html {
     let form = CommandForm::new::<Product>(&sku.to_owned(), "List")
         .at(PRODUCTS)
         .view("created");
@@ -243,7 +243,7 @@ pub fn create_product_form(sku: &str) -> Markup {
 
 /// Success after listing a SKU.
 #[must_use]
-pub fn product_created(view: View<'_, Product>) -> Markup {
+pub fn product_created(view: View<'_, Product>) -> Html {
     if !view.state.listed {
         return html! {};
     }
@@ -259,7 +259,7 @@ pub fn product_created(view: View<'_, Product>) -> Markup {
 
 /// Edit and archive at the version the admin saw. These forms deliberately do not live-patch.
 #[must_use]
-pub fn listing_view(view: View<'_, Product>) -> Markup {
+pub fn listing_view(view: View<'_, Product>) -> Html {
     if !view.state.listed {
         return create_product_form(view.id);
     }
@@ -299,7 +299,7 @@ fn stock_feature<S: Store + 'static>() -> Feature<Product, S> {
 
 /// Receive, adjust and set the threshold, with explicit optimistic concurrency.
 #[must_use]
-pub fn stock_view(view: View<'_, Product>) -> Markup {
+pub fn stock_view(view: View<'_, Product>) -> Html {
     if !view.state.listed {
         return html! {};
     }
@@ -357,7 +357,7 @@ fn customer_feature<S: Store + 'static>() -> Feature<Customer, S> {
 
 /// The add-a-note form. The note itself shows up in the live notes list beside it.
 #[must_use]
-pub fn note_view(view: View<'_, Customer>) -> Markup {
+pub fn note_view(view: View<'_, Customer>) -> Html {
     if !view.state.known {
         return html! { p.muted { "Notes can be kept once the customer has ordered." } };
     }
@@ -399,7 +399,7 @@ fn follow_up_feature<S: Store + 'static>() -> Feature<FollowUp, S> {
 /// The schedule form for a new follow-up with id `id`, for `customer_id`. Put it beside the
 /// `created` view of the same id, which shows the follow-up once it is scheduled.
 #[must_use]
-pub fn schedule_form(id: &str, customer_id: &str, today: &str) -> Markup {
+pub fn schedule_form(id: &str, customer_id: &str, today: &str) -> Html {
     let form = CommandForm::new::<FollowUp>(&id.to_owned(), "Schedule")
         .at(FOLLOW_UPS)
         .view("created");
@@ -415,13 +415,13 @@ pub fn schedule_form(id: &str, customer_id: &str, today: &str) -> Markup {
 
 /// One follow-up: when, and a form to close it with an outcome.
 #[must_use]
-pub fn follow_up_card(view: View<'_, FollowUp>) -> Markup {
+pub fn follow_up_card(view: View<'_, FollowUp>) -> Html {
     follow_up_body(&view, "card")
 }
 
 /// A follow-up being scheduled: nothing until it is, then a success line and its card.
 #[must_use]
-pub fn follow_up_created(view: View<'_, FollowUp>) -> Markup {
+pub fn follow_up_created(view: View<'_, FollowUp>) -> Html {
     let f = view.state;
     if !f.open && !f.done {
         return html! {};
@@ -437,7 +437,7 @@ pub fn follow_up_created(view: View<'_, FollowUp>) -> Markup {
 }
 
 /// `in_view` is the view this sits in, so the complete form asks for it back.
-fn follow_up_body(view: &View<'_, FollowUp>, in_view: &'static str) -> Markup {
+fn follow_up_body(view: &View<'_, FollowUp>, in_view: &'static str) -> Html {
     let f = view.state;
     if !f.open && !f.done {
         return html! {};
@@ -482,13 +482,7 @@ fn purchase_order_feature<S: Store + 'static>() -> Feature<PurchaseOrder, S> {
 /// The draft form for a new purchase order `id`, prefilled. Put it beside the `created` view
 /// of the same id.
 #[must_use]
-pub fn draft_form(
-    id: &str,
-    supplier_id: &str,
-    sku: &str,
-    qty: u32,
-    unit_cost_cents: u64,
-) -> Markup {
+pub fn draft_form(id: &str, supplier_id: &str, sku: &str, qty: u32, unit_cost_cents: u64) -> Html {
     let form = CommandForm::new::<PurchaseOrder>(&id.to_owned(), "Draft")
         .at(PURCHASE_ORDERS)
         .view("created");
@@ -505,7 +499,7 @@ pub fn draft_form(
 
 /// Where a purchase order is and what can happen next. Empty until drafted.
 #[must_use]
-pub fn purchase_order_card(view: View<'_, PurchaseOrder>) -> Markup {
+pub fn purchase_order_card(view: View<'_, PurchaseOrder>) -> Html {
     let po = view.state;
     let form = |command: &str| {
         CommandForm::new::<PurchaseOrder>(view.id, command)
@@ -556,7 +550,7 @@ pub fn purchase_order_card(view: View<'_, PurchaseOrder>) -> Markup {
 
 /// A purchase order being drafted: nothing until it is, then a success line with a link.
 #[must_use]
-pub fn purchase_order_created(view: View<'_, PurchaseOrder>) -> Markup {
+pub fn purchase_order_created(view: View<'_, PurchaseOrder>) -> Html {
     if view.state.status == PoStatus::New {
         return html! {};
     }
@@ -588,7 +582,7 @@ fn supplier_feature<S: Store + 'static>() -> Feature<Supplier, S> {
 
 /// The update-terms form, prefilled from the supplier's row; asks for `terms` back.
 #[must_use]
-pub fn terms_form(id: &str, email: &str, lead_time_days: u32) -> Markup {
+pub fn terms_form(id: &str, email: &str, lead_time_days: u32) -> Html {
     let form = CommandForm::new::<Supplier>(&id.to_owned(), "UpdateTerms")
         .at(SUPPLIERS)
         .view("terms");
@@ -603,7 +597,7 @@ pub fn terms_form(id: &str, email: &str, lead_time_days: u32) -> Markup {
 
 /// The register form for a new supplier `id`; asks for `created` back.
 #[must_use]
-pub fn register_form(id: &str) -> Markup {
+pub fn register_form(id: &str) -> Html {
     let form = CommandForm::new::<Supplier>(&id.to_owned(), "Register")
         .at(SUPPLIERS)
         .view("created");
@@ -619,7 +613,7 @@ pub fn register_form(id: &str) -> Markup {
 
 /// The supplier's lead time, as the aggregate holds it.
 #[must_use]
-pub fn supplier_terms(view: View<'_, Supplier>) -> Markup {
+pub fn supplier_terms(view: View<'_, Supplier>) -> Html {
     if !view.state.registered {
         return html! {};
     }
@@ -628,7 +622,7 @@ pub fn supplier_terms(view: View<'_, Supplier>) -> Markup {
 
 /// Nothing until the supplier is registered, then a success line.
 #[must_use]
-pub fn supplier_created(view: View<'_, Supplier>) -> Markup {
+pub fn supplier_created(view: View<'_, Supplier>) -> Html {
     if !view.state.registered {
         return html! {};
     }

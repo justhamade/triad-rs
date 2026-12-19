@@ -54,7 +54,7 @@ pub fn feature<S: Store + 'static>() -> Feature<Task, S> {
 // main: WebApp::new(runtime).stylesheet(include_str!("app.css")).feature(features::tasks::feature()).build()
 ```
 
-The crate that writes templates also needs `maud = "0.27"` in `[dependencies]`, because
+The crate that writes templates also needs `maud = "0.27"` for published triad-rs releases through 0.2.5 (`maud = "0.28"` for this checkout) in `[dependencies]`, because
 `html!` expands to `extern crate maud`. `cargo triad doctor` checks this.
 
 ## What happens

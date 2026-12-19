@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use triad_web::gallery::Component;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 
 use super::Tone;
 
@@ -29,7 +29,7 @@ pub struct TimelineProps {
 
 /// Renders an ordered list.
 #[must_use]
-pub fn timeline(props: &TimelineProps) -> Markup {
+pub fn timeline(props: &TimelineProps) -> Html {
     html! {
         ol.timeline {
             @for item in &props.items {

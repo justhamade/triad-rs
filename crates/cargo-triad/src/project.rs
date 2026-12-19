@@ -543,7 +543,7 @@ pub fn doctor(
             } else {
                 report.fail(
                     "web: the package uses triad-rs-web but not maud; `html!` expands to \
-                     `extern crate maud`, so add `maud = \"0.27\"` to [dependencies]",
+                     `extern crate maud`, so add `maud` to [dependencies] with the version used by triad-rs-web",
                 );
             }
             let package_dir = Path::new(

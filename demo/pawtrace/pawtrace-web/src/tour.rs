@@ -16,7 +16,7 @@ use axum::response::Response;
 use axum::routing::get;
 use triad_http::{Crumb, DashboardLink, ExplorerChrome, Shared, explorer_banner, guide_body};
 use triad_runtime::Store;
-use triad_web::maud::{Markup, html};
+use triad_web::maud::{Html, html};
 use triad_web::teach::{self, Stage};
 
 use crate::components::card::{CardProps, card_with};
@@ -63,8 +63,8 @@ fn tour_document(
     app: &str,
     crumbs: &[Crumb<'_>],
     session: &Session,
-    body: Markup,
-) -> Markup {
+    body: Html,
+) -> Html {
     triad_web::page(
         &format!("{title} · triad"),
         html! {
@@ -481,15 +481,15 @@ async fn latest<S: Store + 'static>(
 
 /// A walkthrough page. It is the explorer, not a frame inside the shop, so it uses the
 /// default policy (`frame-ancestors 'none'`).
-fn tour_page(session: &Session, status: StatusCode, page: Markup) -> Response {
+fn tour_page(session: &Session, status: StatusCode, page: Html) -> Response {
     respond(session, status, page)
 }
 
-fn top_link(label: &str, href: &str) -> Markup {
+fn top_link(label: &str, href: &str) -> Html {
     html! { a.link href=(href) { (label) } }
 }
 
-fn stage_list(stages: &[Stage]) -> Markup {
+fn stage_list(stages: &[Stage]) -> Html {
     html! {
         ol.tour-stages aria-label="Stages" {
             @for stage in stages { li.tour-stage { (stage.title()) } }
@@ -497,7 +497,7 @@ fn stage_list(stages: &[Stage]) -> Markup {
     }
 }
 
-fn index_body() -> Markup {
+fn index_body() -> Html {
     html! {
         (page_header(&PageHeaderProps {
             eyebrow: Some("Guided tour".into()),
@@ -528,7 +528,7 @@ fn index_body() -> Markup {
     }
 }
 
-fn journey_body(index: usize, journey: &Journey, traced: Option<u64>) -> Markup {
+fn journey_body(index: usize, journey: &Journey, traced: Option<u64>) -> Html {
     let next = JOURNEYS.get(index + 1);
     html! {
         (page_header(&PageHeaderProps {

@@ -15,7 +15,7 @@ use triad_web::{WebApp, assets};
 const SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>"#;
 const ICO: &[u8] = &[0, 0, 1, 0];
 
-fn account(_: View<'_, Account>) -> Markup {
+fn account(_: View<'_, Account>) -> Html {
     html! { p { "account" } }
 }
 
