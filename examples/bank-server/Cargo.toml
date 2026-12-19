@@ -3,7 +3,7 @@ name = "bank-server"
 description = "The bank example as an HTTP service: Postgres or in-memory store, SQS outbox relay, S3 exports."
 version.workspace = true
 edition.workspace = true
-rust-version = "1.91.1" # the AWS SDK needs 1.91.1 (aws-smithy-json 0.62.7, RUSTSEC-2026-0661); the rest of the workspace stays on 1.85
+rust-version = "1.91.1" # the AWS SDK needs 1.91.1 (aws-smithy-json 0.62.7, RUSTSEC-2026-0661); the rest of the workspace stays on 1.87
 license.workspace = true
 publish = false
 

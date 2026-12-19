@@ -30,7 +30,7 @@ pub fn stock_card(props: &StockCardProps) -> Markup {
             (badge(&stock_badge(available, low)))
             p.stock-figures {
                 // Alternates with the number, so a live change replays the tick.
-                strong.(if available % 2 == 0 { "tick-a" } else { "tick-b" }) { (available) " available" }
+                strong.(if available.is_multiple_of(2) { "tick-a" } else { "tick-b" }) { (available) " available" }
                 " · " (props.reserved) " in other carts · " (props.on_hand) " in the warehouse"
             }
             meter.stock-meter min="0" max=(props.on_hand.max(1)) value=(available) low=(props.reorder_point) optimum=(props.on_hand.max(1))

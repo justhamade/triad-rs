@@ -57,6 +57,11 @@ version = "0.5.3"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
+[[exemptions.argon2]]
+version = "0.6.0"
+criteria = "safe-to-deploy"
+notes = "Exempted for the Argon2 0.6 upgrade in the unpublished Pawtrace demo. No imported audit covers this version. Review when Argon2 is upgraded again."
+
 [[exemptions.atoi]]
 version = "2.0.0"
 criteria = "safe-to-deploy"
@@ -236,6 +241,11 @@ notes = "Starting exemption for a crate that was already in Cargo.lock when carg
 version = "0.10.6"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+
+[[exemptions.blake2]]
+version = "0.11.0"
+criteria = "safe-to-deploy"
+notes = "Exempted for the Argon2 0.6 upgrade in the unpublished Pawtrace demo. No imported audit covers this version. Review when Argon2 is upgraded again."
 
 [[exemptions.block-buffer]]
 version = "0.12.1"
@@ -791,6 +801,16 @@ notes = "Starting exemption for a crate that was already in Cargo.lock when carg
 version = "0.5.0"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+
+[[exemptions.password-hash]]
+version = "0.6.1"
+criteria = "safe-to-deploy"
+notes = "Exempted for the Argon2 0.6 upgrade in the unpublished Pawtrace demo. No imported audit covers this version. Review when Argon2 is upgraded again."
+
+[[exemptions.phc]]
+version = "0.6.1"
+criteria = "safe-to-deploy"
+notes = "Exempted for the Argon2 0.6 upgrade in the unpublished Pawtrace demo. No imported audit covers this version. Review when Argon2 is upgraded again."
 
 [[exemptions.pin-project-lite]]
 version = "0.2.19"

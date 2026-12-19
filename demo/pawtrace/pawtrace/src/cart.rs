@@ -501,7 +501,7 @@ pub fn card_digits(text: &str) -> Option<String> {
             }
         })
         .sum();
-    (sum % 10 == 0).then_some(digits)
+    sum.is_multiple_of(10).then_some(digits)
 }
 
 fn added(sku: &str, qty: u32) -> CartEvent {

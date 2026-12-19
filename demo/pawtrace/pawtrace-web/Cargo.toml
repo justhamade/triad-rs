@@ -27,8 +27,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v7"] }
 serde_urlencoded = "0.7"
 maud = "0.27"
-# Argon2id is not already in the workspace lockfile. It is the RustCrypto password hasher
-# (the OWASP recommendation). The demo uses a low memory cost so startup stays quick.
+# RustCrypto Argon2id; default features generate salts with OS randomness.
+# The demo uses a low memory cost so startup stays quick.
 argon2 = "0.6"
 
 [dev-dependencies]

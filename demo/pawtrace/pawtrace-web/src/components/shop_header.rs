@@ -90,7 +90,7 @@ pub fn cart_button(count: u32) -> Markup {
         a.cart-button href="/cart" aria-label=(format!("Cart, {count} items")) {
             (svg(Icon::Cart, 18))
             // The class alternates with the count, so a live update replays the bump.
-            @if count > 0 { span.cart-count.(if count % 2 == 0 { "bump-a" } else { "bump-b" }) aria-hidden="true" { (count) } }
+            @if count > 0 { span.cart-count.(if count.is_multiple_of(2) { "bump-a" } else { "bump-b" }) aria-hidden="true" { (count) } }
         }
     }
 }
