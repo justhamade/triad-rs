@@ -42,7 +42,18 @@ export default {
         "deps-dev",
       ],
     ],
-    "header-max-length": [2, "always", 100],
+    // git-cliff and release-plz need the type (cliff.toml groups by it) and the
+    // blank lines (without them a `BREAKING CHANGE:` footer is not parsed and the
+    // bump is too small). Those stay errors; the rest is style.
+    // Any case in the summary ("docs: ADR 12 ..." is fine).
+    "subject-case": [0],
+    // A trailing full stop is allowed.
+    "subject-full-stop": [0],
+    // A long header warns. Body and footer line length (Dependabot's release-note
+    // links) are not checked.
+    "header-max-length": [1, "always", 100],
+    "body-max-line-length": [0],
+    "footer-max-line-length": [0],
     "body-leading-blank": [2, "always"],
     "footer-leading-blank": [2, "always"],
   },
