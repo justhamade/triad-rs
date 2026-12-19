@@ -6,6 +6,24 @@ updates it on the release PR.
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-19
+
+### Bug Fixes
+
+- **deps:** Restore argon2 builds and align msrv and vet ([#159](https://github.com/justhamade/triad-rs/pull/159))
+
+
+### Build
+
+- **deps:** Bump the cargo group across 1 directory with 4 updates ([#158](https://github.com/justhamade/triad-rs/pull/158))
+
+
+### Testing
+
+- **core:** Count Tap serializations per thread in typed_dispatch ([#153](https://github.com/justhamade/triad-rs/pull/153))
+
+
+
 ## [0.2.5] - 2026-12-11
 
 ### Documentation
