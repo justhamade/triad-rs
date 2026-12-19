@@ -26,7 +26,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v7"] }
 serde_urlencoded = "0.7"
-maud = "0.27"
+maud = "0.28"
 # RustCrypto Argon2id; default features generate salts with OS randomness.
 # The demo uses a low memory cost so startup stays quick.
 argon2 = "0.6"
