@@ -2,6 +2,9 @@
 
 0.2.5 is on crates.io. The [quickstart](quickstart.md) is the path that builds from those crates. This page is for installing from git when you need work on `main` that is not yet published. `cargo install --git` builds the current `main`, not a pinned commit. The repository is public.
 
+The workspace MSRV is now Rust 1.87 because the locked RustCrypto dependencies require it.
+The published 0.2.5 release declared Rust 1.85. The AWS example still requires Rust 1.91.1.
+
 ## Install the tool and the libraries from git
 
 ```sh
@@ -56,6 +59,7 @@ These features shipped in 0.2.0 and are in the crates.io release. The git instal
 | `blocks::cached` deprecated | Since 0.2.5. It locks the registry and copies the whole block on each call. Use `bind_aggregate!`, whose `BoundAggregate::bound_block` borrows the block instead. It still works and is not removed yet |
 | Smaller fixes from a code review | A projection now sets aside an event its upcaster cannot read, instead of folding the un-upcast payload. `/_triad/source` reads the file with `tokio::fs`. `MemoryStore` builds results after its lock drops. The block registries recover from a poisoned lock instead of panicking. The dunning example keys both aggregates by a `SubscriptionId` newtype; [patterns.md](patterns.md#ids) says when a newtype id is worth it. Pawtrace parses emails into an `Email` type at every edge |
 | Enum state | `examples/dunning`'s `Subscription` is an enum (`New`, `Trial { ends_ms }`, `Suspended`, `Ended`) instead of a struct with a status field. [patterns.md](patterns.md#enum-state) says when to do this and what it costs a state-stored aggregate |
+| Looser commitlint | Contributors only. CI fails a commit only for a wrong or missing type, an empty summary, or a missing blank line before the body or footer (git-cliff needs it to see `BREAKING CHANGE:`). Summary case and a trailing full stop are allowed, a header past 100 characters warns, and body and footer line length are not checked. `commitlint.config.mjs`, [CONTRIBUTING.md](../CONTRIBUTING.md#commit-messages) |
 | `triad-rs-web` | published in 0.2.0. `new --with web` from crates.io; `--git` the URL above for unreleased work |
 | Self-contained blocks | `triad_core::blocks`: aggregate, command, event, projection, query, process. `triad_http::endpoint` for health and other odd routes. `examples/bank` is written this way. `triad test` runs the behaviors (same gate as `check`). [ADR 0005](adr/0005-self-contained-ddd-blocks.md) |
 | Bank on `events!` and `commands!` | `examples/bank` builds its event and command enums with the macros, one payload struct per variant (`AccountEvent::Opened(Opened { .. })`). The stored JSON is unchanged; `check --against` the previous model passes. The previous-release check builds the archived release in its own target directory |

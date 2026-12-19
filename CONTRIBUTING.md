@@ -10,7 +10,7 @@ cd triad-rs
 scripts/check.sh
 ```
 
-`scripts/check.sh` is the one command CI and agents run. It runs `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, every test with `--locked`, and the dependency denylist, and ends with `ALL CHECKS PASSED`. The first run compiles the AWS SDK for `bank-server` and takes a few minutes. MSRV is 1.85 for the core crates; `bank-server` needs 1.91.1.
+`scripts/check.sh` is the one command CI and agents run. It runs `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, every test with `--locked`, and the dependency denylist, and ends with `ALL CHECKS PASSED`. The first run compiles the AWS SDK for `bank-server` and takes a few minutes. MSRV is 1.87 for the core crates; `bank-server` needs 1.91.1.
 
 ## Supply-chain checks
 
@@ -120,8 +120,11 @@ Optional footer:
 BREAKING CHANGE: what changed and how to adapt.
 ```
 
-The header is at most 100 characters. A blank line separates the header from
-the body, and the body from any footer. `BREAKING CHANGE:` in the footer (or
+The header should be at most 100 characters. A blank line separates the header
+from the body, and the body from any footer. The lint fails only on the type,
+an empty summary, and those blank lines: git-cliff and release-plz need them to
+group release notes and to find `BREAKING CHANGE:`. A long header warns. Summary
+case, a trailing full stop, and body and footer line length are not checked. `BREAKING CHANGE:` in the footer (or
 `!` after the type, as in `refactor!: …`) marks a breaking change.
 
 ### Types

@@ -68,7 +68,7 @@ pub fn group(n: i64) -> String {
     let digits = n.unsigned_abs().to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -245,7 +245,7 @@ pub fn line_chart(props: &LineChartProps) -> Markup {
                 }
                 @for (i, label) in props.labels.iter().enumerate() {
                     // Counted from the end, so the latest day always has its label.
-                    @if (props.labels.len() - 1 - i) % every == 0 {
+                    @if (props.labels.len() - 1 - i).is_multiple_of(every) {
                         text.chart-tick x=(format!("{:.1}", x(i))) y=(h - 8.0) text-anchor="middle" { (label) }
                     }
                 }

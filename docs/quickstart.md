@@ -8,7 +8,7 @@ Self-contained blocks (one command, its route, its rule and its scenarios in one
 
 ## 0. Prerequisites
 
-- Rust stable, installed with [rustup](https://rustup.rs). MSRV is 1.85.
+- Rust stable, installed with [rustup](https://rustup.rs). The published release’s MSRV is 1.85; builds from this repository require 1.87.
 
 ## 1. Install and create a project
 
