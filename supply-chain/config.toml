@@ -1178,14 +1178,14 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.thiserror]]
-version = "2.0.21"
+version = "2.0.24"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exemption updated for the dependency upgrade in PR #160. No audit is claimed; review this when the crate is upgraded."
 
 [[exemptions.thiserror-impl]]
-version = "2.0.21"
+version = "2.0.24"
 criteria = "safe-to-deploy"
-notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+notes = "Exemption updated for the dependency upgrade in PR #160. No audit is claimed; review this when the crate is upgraded."
 
 [[exemptions.thread_local]]
 version = "1.1.10"
@@ -1208,9 +1208,9 @@ criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
 
 [[exemptions.tokio]]
-version = "1.54.2"
+version = "1.55.0"
 criteria = "safe-to-deploy"
-notes = "Exemption updated for the dependency upgrade in PR #158. No audit is claimed; review this when the crate is upgraded."
+notes = "Exemption updated for the dependency upgrade in PR #160. No audit is claimed; review this when the crate is upgraded."
 
 [[exemptions.tokio-macros]]
 version = "2.7.2"
@@ -1486,6 +1486,11 @@ notes = "Starting exemption for a crate that was already in Cargo.lock when carg
 version = "1.6.1"
 criteria = "safe-to-deploy"
 notes = "Starting exemption for a crate that was already in Cargo.lock when cargo vet was added. Imported audits cover what they cover. Review this when the crate is upgraded."
+
+[[exemptions.windows-link]]
+version = "0.101.0"
+criteria = "safe-to-deploy"
+notes = "Exemption added for the dependency upgrade in PR #160. No audit is claimed; review this when the crate is upgraded."
 
 [[exemptions.windows-sys]]
 version = "0.48.0"
