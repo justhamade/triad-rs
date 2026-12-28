@@ -41,8 +41,8 @@ jobs:
     # rustsec/audit-check v2.0.0 files a GitHub issue only on `schedule`.
     # Every other event posts a check, which needs `checks: write`. A manual
     # run of this workflow therefore grants that permission. cargo-audit does
-    # not read deny.toml, so `ignore` repeats the advisories that file already
-    # accepts until 2027-06-01. The pinned release still declares `node20`
+    # not read deny.toml, so `ignore` would have to repeat any advisory that
+    # file accepts; deny.toml has none now. The pinned release still declares `node20`
     # (rustsec/audit-check#53). cargo-deny above is the gate that honors
     # deny.toml. This job is not a second pull-request failure.
     #
@@ -55,13 +55,9 @@ jobs:
     # - RUSTSEC-2026-0459 (libsqlite3-sys) and RUSTSEC-2023-0071 (rsa): in
     #   Cargo.lock through sqlx-sqlite and sqlx-mysql, which no crate enables.
     #   `cargo tree -i libsqlite3-sys --target all` prints nothing.
-    # - RUSTSEC-2026-0253 (lru 0.16, unsound; fixed in lru 0.18.2) and
-    #   RUSTSEC-2026-0441 (pin-utils, unmaintained): only examples/bank-server
-    #   reaches them, through aws-sdk-s3 and aws-smithy-runtime. The lru fix
-    #   needs aws-sdk-s3 1.163, which needs Rust 1.94.1; bank-server is on
-    #   aws-sdk-s3 1.137 (Rust 1.91.1, its own rust-version). Revisit when
-    #   bank-server's rust-version moves, and by 2027-06-01 with the deny.toml
-    #   ignores. This ignore list has no expiry, so that date is a reminder.
+    # bank-server's old AWS SDK advisories (rustls 0.21 stack, crypto-bigint
+    # 0.5, lru 0.16, pin-utils) left the graph with aws-config 1.15 and
+    # aws-sdk-s3 1.167, so they are no longer ignored.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
@@ -73,4 +69,4 @@ jobs:
       - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          ignore: RUSTSEC-2026-0098,RUSTSEC-2026-0099,RUSTSEC-2026-0104,RUSTSEC-2026-0258,RUSTSEC-2026-0346,RUSTSEC-2026-0349,RUSTSEC-2026-0382,RUSTSEC-2026-0387,RUSTSEC-2026-0459,RUSTSEC-2023-0071,RUSTSEC-2026-0253,RUSTSEC-2026-0441
+          ignore: RUSTSEC-2026-0459,RUSTSEC-2023-0071
