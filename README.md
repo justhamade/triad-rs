@@ -10,6 +10,8 @@
 
 crates.io has **0.2.6**. Published MSRV 1.85; this checkout requires Rust 1.87. [status.md](docs/status.md) is the row-by-row list.
 
+To see a whole app, look at [Pawtrace](https://github.com/justhamade/triadrs-demo-pawtrace). It is a pet shop and its back office, built on the published crates, with its own repository.
+
 ## Principles
 
 The same list, written as decision rules, is in [the agent guide](docs/ai-agent-guide.md#principles).
@@ -168,7 +170,7 @@ The full table is [status.md](docs/status.md). Coming from another framework: [c
 | Guides | [discovery](docs/discovery.md) · [migration](docs/migration.md) · [patterns](docs/patterns.md) · [testing](docs/testing.md) · [web](docs/web.md) |
 | Reference | [CLI](docs/cli.md) · [FAQ](docs/faq.md) · [status](docs/status.md) · [upgrading](docs/upgrading.md) |
 | Operations | [infrastructure](docs/infra.md) |
-| Examples | [bank](examples/bank) · [bank-server](examples/bank-server/README.md) (HTTP, Postgres, SQS, S3) · [bank-web](examples/bank-web/README.md) (the web adapter `triad-rs-web`: forms as commands, a live balance) · [tasks](examples/tasks) (the tutorial) · [Pawtrace](demo/pawtrace/README.md) (a shop and back office in Maud and Datastar) · [all examples](docs/README.md#examples) |
+| Examples | [bank](examples/bank) · [bank-server](examples/bank-server/README.md) (HTTP, Postgres, SQS, S3) · [bank-web](examples/bank-web/README.md) (the web adapter `triad-rs-web`: forms as commands, a live balance) · [tasks](examples/tasks) (the tutorial) · [Pawtrace](https://github.com/justhamade/triadrs-demo-pawtrace) (a shop and back office in Maud and Datastar) · [all examples](docs/README.md#examples) |
 
 ## Performance
 
