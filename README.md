@@ -10,6 +10,8 @@
 
 crates.io has **0.2.6**. Published MSRV 1.85; this checkout requires Rust 1.87. [status.md](docs/status.md) is the row-by-row list.
 
+To see a whole app, look at [Pawtrace](https://github.com/justhamade/triadrs-demo-pawtrace). It is a pet shop and its back office, built on the published crates, with its own repository.
+
 ## Principles
 
 The same list, written as decision rules, is in [the agent guide](docs/ai-agent-guide.md#principles).
