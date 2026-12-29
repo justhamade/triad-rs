@@ -6,6 +6,16 @@ updates it on the release PR.
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-29
+
+### Build
+
+- **deps:** Move bank-server to aws-sdk-s3 1.167 and drop the advisory ignores ([#162](https://github.com/justhamade/triad-rs/pull/162))
+
+- **deps:** Bump the cargo group with 2 updates (thiserror 2.0.21 to 2.0.24, tokio 1.54.2 to 1.55.0) ([#160](https://github.com/justhamade/triad-rs/pull/160))
+
+- **demo:** Move the Pawtrace demo to its own repository ([#163](https://github.com/justhamade/triad-rs/pull/163))
+
 ## [0.2.6] - 2026-12-19
 
 ### Bug Fixes
