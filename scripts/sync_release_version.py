@@ -23,7 +23,7 @@ import sys
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-# examples/<app>/triad.model.json, and demo/pawtrace/pawtrace/triad.model.json one level deeper.
+# examples/<app>/triad.model.json, and any app one level deeper.
 MODELS = ("*/*/triad.model.json", "*/*/*/triad.model.json")
 GENERATOR = r'"generator": "triad-rs {V}"'
 

@@ -335,7 +335,7 @@ each has its own way to stay live:
 - **A live query lags its projection.** The answer changes when the projection batch commits,
   shortly after the command. A page opened right after a command can find no row yet.
   Pawtrace waits for it: `read::query_fresh` re-runs the query on each change for up to two
-  seconds (`demo/pawtrace/pawtrace-web/src/read.rs`). A page that must show the write it just
+  seconds ([`pawtrace-web/src/read.rs`](https://github.com/justhamade/triadrs-demo-pawtrace/blob/main/pawtrace-web/src/read.rs)). A page that must show the write it just
   made can render the aggregate's live view instead.
 - **Forms stay on the aggregate.** A command form posts to the aggregate and re-renders its live
   view, even on a page whose numbers come from a live query. `examples/bank-web` does both:
@@ -402,7 +402,7 @@ and passed over. The checkpoint only moves forward, so two runners sharing one c
 wind it back.
 
 Skipped commands are not stored yet; read them from the step's report or the log. Pawtrace's
-driver (`demo/pawtrace/pawtrace-web/src/driver.rs`) uses the runner.
+driver ([`pawtrace-web/src/driver.rs`](https://github.com/justhamade/triadrs-demo-pawtrace/blob/main/pawtrace-web/src/driver.rs)) uses the runner.
 
 `drive_policy` does not itself call `Runtime::execute`. The closure does, which keeps a policy
 from hiding a write inside `decide`. The dunning saga test

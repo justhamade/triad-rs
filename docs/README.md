@@ -42,7 +42,6 @@ Discovery chooses the model. Patterns is how you implement the pieces after that
 | [cli.md](cli.md) | `cargo triad` commands. The output blocks are re-run in CI against this repository's binary |
 | [faq.md](faq.md) | Common errors and the fix |
 | [status.md](status.md) | Works today, written but not yet run, planned |
-| [design-tokens.md](design-tokens.md) | Pawtrace's design tokens: colour, type, spacing, radii, shadows, motion, focus |
 | [upgrading.md](upgrading.md) | Breaking changes from 0.1.0 to this tree, including the database |
 
 ## Operations
@@ -61,7 +60,7 @@ Discovery chooses the model. Patterns is how you implement the pieces after that
 | [dunning](../examples/dunning) | Projection, policy and a timer | `cargo test` |
 | [tasks](../examples/tasks) + [tasks-server](../examples/tasks-server) | The tutorial's result | `cargo test`, a manual HTTP run, Postgres 17 |
 | [bank-web](../examples/bank-web/README.md) | The web adapter (`triad-rs-web`): a live account page whose forms are commands, and a live query | tests, plus a Playwright suite in headless Chromium (CI job `bank-web-e2e`) |
-| [Pawtrace](../demo/pawtrace/README.md) | A pet shop and back office built with `triad-rs-web` and gallery components | tests, plus a Playwright and axe suite run by hand |
+| [Pawtrace](https://github.com/justhamade/triadrs-demo-pawtrace) | A pet shop and back office built with `triad-rs-web` and gallery components | tests, plus a Playwright and axe suite run by hand |
 | [bank-server](../examples/bank-server/README.md) | Postgres, SQS relay, S3 export, health checks | tests, Ministack smoke, Postgres 17 |
 | [local-ministack](../examples/local-ministack/README.md) | S3 and SQS on localhost | smoke test, run by hand |
 | [docker](../examples/docker/README.md) | Image and Compose | config and hadolint only. Never started |

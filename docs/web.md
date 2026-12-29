@@ -468,7 +468,7 @@ year. Put a version in the path. Pages, JSON and problem+json are gzipped when t
 it.
 
 Pawtrace's tokens (colour for the shop, the back office and dark, type, spacing, radii, shadows,
-motion and focus) are listed in [design-tokens.md](design-tokens.md).
+motion and focus) are listed in [Pawtrace's design-tokens.md](https://github.com/justhamade/triadrs-demo-pawtrace/blob/main/docs/design-tokens.md).
 
 ## Testing contract
 
@@ -517,7 +517,7 @@ at the app's own page, and `Api::dashboard_link` adds a nav link only for a path
 `FRAMEABLE_CONTENT_SECURITY_POLICY` on `/_triad/components`, because the default policy forbids
 framing.
 
-Pawtrace's walkthrough is the worked example: `demo/pawtrace/pawtrace-web/src/tour.rs` serves
+Pawtrace's walkthrough is the worked example: [`pawtrace-web/src/tour.rs`](https://github.com/justhamade/triadrs-demo-pawtrace/blob/main/pawtrace-web/src/tour.rs) serves
 `/_triad/tour` (the guide, then the journeys) under `triad_http::explorer_banner`: the same
 header and `Explorer / Tour` breadcrumbs as every other `/_triad` page, not the shop header.
 
