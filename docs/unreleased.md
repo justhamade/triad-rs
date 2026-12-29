@@ -3,7 +3,7 @@
 0.2.6 is on crates.io. The [quickstart](quickstart.md) is the path that builds from those crates. This page is for installing from git when you need work on `main` that is not yet published. `cargo install --git` builds the current `main`, not a pinned commit. The repository is public.
 
 The workspace MSRV is now Rust 1.87 because the locked RustCrypto dependencies require it.
-The published 0.2.5 release declared Rust 1.85. The AWS example still requires Rust 1.91.1.
+The published 0.2.5 release declared Rust 1.85. The AWS example now requires Rust 1.94.1.
 
 ## Install the tool and the libraries from git
 
@@ -64,6 +64,7 @@ These features shipped in 0.2.0 and are in the crates.io release. The git instal
 | `triad-rs-web` | published in 0.2.0. `new --with web` from crates.io; `--git` the URL above for unreleased work |
 | Self-contained blocks | `triad_core::blocks`: aggregate, command, event, projection, query, process. `triad_http::endpoint` for health and other odd routes. `examples/bank` is written this way. `triad test` runs the behaviors (same gate as `check`). [ADR 0005](adr/0005-self-contained-ddd-blocks.md) |
 | Bank on `events!` and `commands!` | `examples/bank` builds its event and command enums with the macros, one payload struct per variant (`AccountEvent::Opened(Opened { .. })`). The stored JSON is unchanged; `check --against` the previous model passes. The previous-release check builds the archived release in its own target directory |
+| AWS example on the current SDK | `examples/bank-server` moves to aws-config 1.15, aws-sdk-s3 1.167 and aws-sdk-sqs 1.127, which needs Rust 1.94.1 for that example only. The legacy rustls 0.21 / h2 0.3 stack and crypto-bigint 0.5 leave the lockfile, so `deny.toml` has no advisory ignores left. The published crates stay on Rust 1.87 |
 
 `cargo triad new my-api --with http` writes `src/bin/server.rs`. The published `triad-rs-http` 0.2.0 has `Api`. 0.1.0 had `aggregate_routes` only.
 
