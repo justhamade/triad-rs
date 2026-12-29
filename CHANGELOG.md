@@ -6,6 +6,14 @@ updates it on the release PR.
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-29
+
+### Build
+
+- **deps:** Move bank-server to aws-sdk-s3 1.167 and drop the advisory ignores ([#162](https://github.com/justhamade/triad-rs/pull/162))
+
+
+
 ## [0.2.6] - 2026-12-19
 
 ### Bug Fixes
