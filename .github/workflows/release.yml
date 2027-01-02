@@ -40,7 +40,7 @@ jobs:
       # GitHub Release only. crates.io upload stays in the publish job below.
       - name: Tag the release
         id: release-plz
-        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+        uses: release-plz/action@657f8e1af14ddd2a742c9aa156dcf4074329f273 # v0.5.150
         with:
           command: release
           version: "0.5.0"
@@ -80,7 +80,7 @@ jobs:
         with:
           toolchain: stable
       - name: Open or update the release PR
-        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5.149
+        uses: release-plz/action@657f8e1af14ddd2a742c9aa156dcf4074329f273 # v0.5.150
         with:
           command: release-pr
           version: "0.5.0"
@@ -198,7 +198,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # action pin; toolchain input selects the compiler
         with:
           toolchain: stable
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: cargo-semver-checks@0.52.0
       - name: cargo semver-checks against crates.io
@@ -232,7 +232,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # action pin; toolchain input selects the compiler
         with:
           toolchain: stable
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: cargo-cyclonedx@0.5.10
       - name: Write one SBOM per crate
